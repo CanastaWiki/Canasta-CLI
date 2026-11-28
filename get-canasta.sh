@@ -3,13 +3,15 @@
 #
 # By default this installs the latest released version of the CLI (the
 # highest vX.Y.Z tag); pass --dev to track the development branch (the
-# head of main) instead. This mirrors 'canasta upgrade', which also
-# defaults to the latest release and takes --dev for development builds.
+# head of main) instead, or --version to install a given release. This
+# mirrors 'canasta upgrade', which also defaults to the latest release and
+# takes --dev for development builds.
 #
 # Usage:
 #   curl -fsSL https://get.canasta.wiki | bash
 #   curl -fsSL https://get.canasta.wiki | bash -s -- --native
 #   curl -fsSL https://get.canasta.wiki | bash -s -- --docker --dev
+#   curl -fsSL https://get.canasta.wiki | bash -s -- --docker --version 5.0.0-rc.1
 #   curl -fsSL https://get.canasta.wiki | bash -s -- --native --prefix /opt/canasta
 #
 # Documentation: https://canasta.wiki/wiki/Help:Installation
@@ -20,6 +22,11 @@
 #   --dev       Track the development branch (head of main) instead of the
 #               latest released version. Independent of the mode: combine it
 #               with --native or --docker.
+#   --version   Install this release (a vX.Y.Z tag, pre-releases included)
+#               instead of the latest one. Not combined with --dev.
+#               Installing an older release does not move instances back
+#               to it: going back is 'canasta backup restore' of a snapshot
+#               taken before they moved.
 #   --prefix    Directory to install canasta-native into. Native mode only;
 #               docker mode ignores it. Defaults to /opt/canasta-ansible on
 #               Linux and ~/canasta-ansible on macOS.
@@ -44,6 +51,7 @@ BIN_DIR="/usr/local/bin"
 MODE=""
 PREFIX=""
 DEV=false
+VERSION_TAG=""
 
 # --- Helpers -----------------------------------------------------------------
 
@@ -79,9 +87,32 @@ latest_release_tag() {
     printf '%s' "$tag"
 }
 
+# True when $1 is a release tag on the repo.
+release_tag_exists() {
+    local tag="$1"
+    if command -v git >/dev/null 2>&1; then
+        git ls-remote --tags --refs "$REPO_URL" "refs/tags/${tag}" 2>/dev/null \
+            | grep -q "refs/tags/${tag}$"
+        return
+    fi
+    curl -fsS -o /dev/null \
+        "https://api.github.com/repos/CanastaWiki/Canasta-CLI/git/ref/tags/${tag}" 2>/dev/null
+}
+
+# The release to install: the --version tag, or else the latest release
+# (empty when that cannot be determined).
+selected_release_tag() {
+    if [[ -n "$VERSION_TAG" ]]; then
+        release_tag_exists "$VERSION_TAG" || error "Release ${VERSION_TAG} does not exist."
+        printf '%s' "$VERSION_TAG"
+        return
+    fi
+    latest_release_tag
+}
+
 # Point a freshly cloned/updated native checkout at the selected channel:
-# the latest release tag by default (detached checkout), or the head of
-# main with --dev. $1 = install dir; $2 = sudo prefix ("$SUDO" or "").
+# the selected release tag (detached checkout), or the head of main with
+# --dev. $1 = install dir; $2 = sudo prefix ("$SUDO" or "").
 set_native_channel() {
     local install_dir="$1"
     local sudo_cmd="${2:-}"
@@ -92,12 +123,12 @@ set_native_channel() {
         return
     fi
     local tag
-    tag="$(latest_release_tag)"
+    tag="$(selected_release_tag)" || exit 1
     if [[ -z "$tag" ]]; then
         warn "Could not determine the latest release tag; staying on the default branch (development)."
         return
     fi
-    info "Checking out latest release ${tag}..."
+    info "Checking out release ${tag}..."
     $sudo_cmd git -C "$install_dir" fetch --tags --quiet origin || true
     $sudo_cmd git -C "$install_dir" checkout --quiet "$tag"
 }
@@ -273,10 +304,16 @@ parse_args() {
             --native) MODE="native" ;;
             --docker) MODE="docker" ;;
             --dev) DEV=true ;;
+            --version)
+                [[ -n "${2:-}" ]] || error "--version needs a release version."
+                VERSION_TAG="$2"; shift ;;
+            --version=*)
+                VERSION_TAG="${1#*=}"
+                [[ -n "$VERSION_TAG" ]] || error "--version needs a release version." ;;
             --prefix) PREFIX="$2"; shift ;;
             --prefix=*) PREFIX="${1#*=}" ;;
             -h|--help)
-                echo "Usage: get-canasta.sh [--native|--docker] [--dev] [--prefix PATH]"
+                echo "Usage: get-canasta.sh [--native|--docker] [--dev] [--version X.Y.Z] [--prefix PATH]"
                 exit 0
                 ;;
             *) error "Unknown option: $1" ;;
@@ -286,6 +323,13 @@ parse_args() {
 
     if [[ -z "$MODE" ]]; then
         MODE="docker"
+    fi
+
+    if [[ -n "$VERSION_TAG" ]]; then
+        [[ "$DEV" == true ]] && error "--version and --dev cannot be combined."
+        VERSION_TAG="v${VERSION_TAG#v}"
+        [[ "$VERSION_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] \
+            || error "Not a release version: ${VERSION_TAG#v}"
     fi
 }
 
@@ -298,13 +342,13 @@ install_docker_mode() {
     need_cmd curl
     need_sudo
 
-    # Select the channel: the latest released wrapper + image tag by
-    # default, or the head of main with --dev.
+    # Select the channel: the selected release's wrapper and image tag, or
+    # the head of main with --dev.
     local wrapper_ref="main"
     local pin_tag="latest"
     if [[ "$DEV" != true ]]; then
         local tag
-        tag="$(latest_release_tag)"
+        tag="$(selected_release_tag)" || exit 1
         if [[ -n "$tag" ]]; then
             wrapper_ref="$tag"
             pin_tag="${tag#v}"
