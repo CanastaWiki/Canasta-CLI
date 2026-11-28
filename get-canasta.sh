@@ -358,10 +358,14 @@ install_docker_mode() {
     fi
     local wrapper_url="https://raw.githubusercontent.com/CanastaWiki/Canasta-CLI/${wrapper_ref}/canasta-docker"
 
+    # A native install leaves canasta-docker a symlink into its checkout.
+    # The rename replaces the link, where writing to it would overwrite
+    # the checkout's own file.
     info "Downloading canasta-docker wrapper (${wrapper_ref})..."
     $SUDO curl -fsSL --retry 3 --retry-delay 5 \
-        -o "${BIN_DIR}/canasta-docker" "$wrapper_url"
-    $SUDO chmod +x "${BIN_DIR}/canasta-docker"
+        -o "${BIN_DIR}/canasta-docker.new" "$wrapper_url"
+    $SUDO chmod +x "${BIN_DIR}/canasta-docker.new"
+    $SUDO mv -f "${BIN_DIR}/canasta-docker.new" "${BIN_DIR}/canasta-docker"
 
     # Pin the image channel so the first command runs the chosen image.
     pin_docker_channel "$pin_tag"
