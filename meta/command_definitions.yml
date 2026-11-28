@@ -1153,6 +1153,10 @@ commands:
       Compose instance that does not answer through the HAProxy edge
       after the upgrade, as `canasta start` reports it.
 
+      Upgrade never moves an instance back to an older Canasta release. If
+      any instance runs a newer release than this CLI targets, no instance
+      is upgraded; going back is `canasta backup restore`.
+
       On Docker Compose, an instance whose new image may not fit on the
       filesystem that holds container images is not upgraded and keeps
       running as it is. The size of the image it runs now is the measure,

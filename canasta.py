@@ -52,6 +52,8 @@ from direct_commands._helpers import (  # noqa: E402
     _is_local_target,
     _k8s_first_live_pod,
     _read_env,
+    _read_env_file,
+    _read_registry,
     K8S_POD_JSONPATH,
     K8S_POD_PICK_SHELL,
     _resolve_compose_cmd,
@@ -2598,6 +2600,62 @@ def before_major_upgrade(ansible_playbook, command_name, args, data, major):
 
 MAJOR_MOVE_FILE = "major_move"
 
+_CANASTA_RELEASE_PIN = re.compile(
+    r"^ghcr\.io/canastawiki/(canasta|canasta-base):"
+    r"([0-9]+)\.([0-9]+)\.([0-9]+)(?:-[0-9A-Za-z.]+)?$")
+# canasta-base releases before this one have numbers of their own.
+_FIRST_SHARED_BASE_RELEASE = (3, 6, 0)
+
+
+def _release_version(image):
+    """(major, minor, patch) of a Canasta release pin, a pre-release
+    included, or None for any other image."""
+    match = _CANASTA_RELEASE_PIN.match(image.strip().strip("\"'"))
+    if not match:
+        return None
+    version = tuple(int(part) for part in match.groups()[1:])
+    if match.group(1) == "canasta-base" and version < _FIRST_SHARED_BASE_RELEASE:
+        return None
+    return version
+
+
+def check_newer_instances():
+    """Stop an upgrade by a CLI that targets an older Canasta release than an
+    instance runs. Its upgrade would move the instance back to that release,
+    whose MediaWiki and extensions cannot be trusted with a database the
+    newer release already updated. Going back is a restore."""
+    # From 5.0.0 on the CLI's own version is its target.
+    for name in ("CANASTA_VERSION", "VERSION"):
+        try:
+            with open(os.path.join(SCRIPT_DIR, name)) as f:
+                target = f.read().strip()
+            break
+        except OSError:
+            continue
+    else:
+        return
+    target_version = _release_version("ghcr.io/canastawiki/canasta:" + target)
+    if target_version is None:
+        return
+    newer = []
+    instances = _read_registry(get_config_file_path())
+    for iid in sorted(instances):
+        inst = instances[iid]
+        image = _read_env_file(inst.get("path", ""),
+                               inst.get("host") or "localhost").get("CANASTA_IMAGE", "")
+        version = _release_version(image)
+        if version is not None and version > target_version:
+            newer.append("  %s: %s" % (iid, image))
+    if not newer:
+        return
+    print("Error: these instances run a newer Canasta release than this CLI "
+          "targets (%s):\n%s\nUpgrading them would move them back to %s. No "
+          "instance was upgraded. Upgrade them with the CLI release they came "
+          "from, or go back with 'canasta backup restore' to a snapshot taken "
+          "before they moved." % (target, "\n".join(newer), target),
+          file=sys.stderr)
+    sys.exit(1)
+
 
 def record_major_move(major):
     """Record in the config dir that every instance passed the checks for
@@ -2984,6 +3042,7 @@ def main():
             before_major=lambda major: before_major_upgrade(
                 ansible_playbook, command_name, args, data, major),
         )
+        check_newer_instances()
 
     sys.stdout.flush()
     sys.stderr.flush()
