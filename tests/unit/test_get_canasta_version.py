@@ -28,6 +28,7 @@ need_cmd() {{ :; }}
 need_sudo() {{ SUDO=""; }}
 curl() {{ echo "fetch ${{@: -1}}"; }}
 chmod() {{ :; }}
+mv() {{ :; }}
 ln() {{ :; }}
 pin_docker_channel() {{ echo "pin $1"; }}
 parse_args "$@"
