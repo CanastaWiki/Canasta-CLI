@@ -519,10 +519,10 @@ def _sync(run, inspect, compose_command, os_dir, instance_id, instance_path, mem
     os.makedirs(os_dir, mode=0o700, exist_ok=True)
     os.chmod(os_dir, 0o700)
     stored, removed = read_members(os_dir)
-    stored.pop(instance_id, None)
+    was_member = stored.pop(instance_id, None) is not None
     if present:
         stored[instance_id] = instance_path
-    elif token:
+    elif token and was_member and token not in removed:
         removed.append(token)
     members = load_members(stored)
 
@@ -548,6 +548,19 @@ def _sync(run, inspect, compose_command, os_dir, instance_id, instance_path, mem
                 pass
             stop_cluster(run, compose_command, os_dir)
             result["changed"] = True
+        return result
+
+    if not present:
+        # The other members keep the cluster. This instance only gives up its
+        # user and indexes: now if the cluster answers, otherwise at the next
+        # member's sync, so its start or delete never waits on the cluster.
+        if removed and running(run, inspect):
+            try:
+                if wait_ready(run, inspect, timeout=30):
+                    result["removed_tokens"] = reconcile_users(run, inspect, members, removed)
+                    write_members(os_dir, {i: m["path"] for i, m in members.items()}, [])
+            except OpenSearchError:
+                pass
         return result
 
     if present:

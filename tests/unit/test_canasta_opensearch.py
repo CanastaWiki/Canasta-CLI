@@ -300,6 +300,62 @@ def test_leaving_removes_the_instance_but_keeps_the_cluster(tmp_path):
         "members": [{"id": "b", "path": b}], "removed": []}
 
 
+def test_an_instance_without_opensearch_leaves_the_others_cluster_alone(tmp_path):
+    run, os_dir = FakeCluster(), tmp_path / "opensearch"
+    _sync(run, os_dir, "a", _instance(tmp_path, "a"))
+    run.running = False
+    run.calls = []
+    result = _sync(run, os_dir, "b", _instance(tmp_path, "b", token=None,
+                                                password=None, enabled=False))
+    assert run.calls == []
+    assert not run.running
+    assert result["removed_tokens"] == []
+    assert yaml.safe_load(_read(os_dir, "members.yaml"))["members"] == [
+        {"id": "a", "path": str(tmp_path / "a")}]
+
+
+def test_leaving_while_the_cluster_is_down_defers_the_cleanup(tmp_path):
+    run = FakeCluster(counts={"toka_main_content": 5, "tokb_main_content": 7})
+    os_dir = tmp_path / "opensearch"
+    a, b = _instance(tmp_path, "a"), _instance(tmp_path, "b")
+    _sync(run, os_dir, "a", a)
+    _sync(run, os_dir, "b", b)
+    run.running = False
+    run.calls = []
+
+    _set_env(a, CANASTA_ENABLE_OPENSEARCH="false")
+    result = _sync(run, os_dir, "a", a)
+    assert result["removed_tokens"] == []
+    assert not run.running
+    assert run.compose_calls() == []
+    assert not os.path.exists(os.path.join(a, render.LAYER_FILE))
+    assert yaml.safe_load(_read(os_dir, "members.yaml")) == {
+        "members": [{"id": "b", "path": b}], "removed": ["toka"]}
+    # A second start of the instance records it once.
+    _sync(run, os_dir, "a", a)
+    assert yaml.safe_load(_read(os_dir, "members.yaml"))["removed"] == ["toka"]
+
+    result = _sync(run, os_dir, "b", b)
+    assert result["removed_tokens"] == ["toka"]
+    assert set(run.users) == {"tokb"}
+    assert run.counts == {"tokb_main_content": 7}
+    assert yaml.safe_load(_read(os_dir, "members.yaml"))["removed"] == []
+
+
+def test_leaving_never_fails_on_an_unhealthy_cluster(tmp_path):
+    run = FakeCluster()
+    os_dir = tmp_path / "opensearch"
+    a, b = _instance(tmp_path, "a"), _instance(tmp_path, "b")
+    _sync(run, os_dir, "a", a)
+    _sync(run, os_dir, "b", b)
+    run.secured = False
+
+    result = _sync(run, os_dir, "a", a, member="absent")
+    assert result["removed_tokens"] == []
+    assert not run.secured
+    assert yaml.safe_load(_read(os_dir, "members.yaml"))["removed"] == ["toka"]
+
+
 def test_the_last_member_leaving_stops_the_cluster(tmp_path):
     run = FakeCluster(counts={"toka_main_content": 5})
     os_dir = tmp_path / "opensearch"
