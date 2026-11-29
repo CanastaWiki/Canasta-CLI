@@ -45,6 +45,13 @@ INSTANCE_CLUSTER_PERMISSIONS = [
     "indices:data/read/scroll/clear",
 ]
 
+# CirrusSearch creates each wiki's indexes itself, behind aliases. Without
+# this, a write that comes first, such as the update job of an edit made
+# before the wiki's index is built, creates an ordinary index under the
+# alias's name, which CirrusSearch cannot build over. The cluster's plugins
+# create their own indexes explicitly.
+CLUSTER_SETTINGS = {"action.auto_create_index": "false"}
+
 # What CirrusSearch uses from the image's Wikimedia plugins.
 EXTRA_PLUGIN = {
     "regex": ["build", "use"],

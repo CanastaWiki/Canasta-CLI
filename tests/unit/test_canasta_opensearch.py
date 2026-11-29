@@ -19,7 +19,7 @@ class FakeCluster:
     """Records argv; keeps the containers, the security index and the
     indexes the commands would change."""
 
-    def __init__(self, counts=None, users=None):
+    def __init__(self, counts=None, users=None, aliases=None):
         self.calls = []
         self.stdin = []
         self.running = False
@@ -27,6 +27,9 @@ class FakeCluster:
         self.volume = False
         # {index name: document count}
         self.counts = dict(counts or {})
+        # {alias: index name}
+        self.aliases = dict(aliases or {})
+        self.settings = {}
         self.users = dict(users or {})
         self.roles = {}
         self.mappings = {}
@@ -105,8 +108,19 @@ class FakeCluster:
         if path.startswith("/_cat/indices/"):
             prefix = path[len("/_cat/indices/"):].split("*")[0]
             return 200, [{"index": i} for i in sorted(self.counts) if i.startswith(prefix)]
+        if path == "/_cluster/settings?flat_settings=true":
+            return 200, {"persistent": dict(self.settings), "transient": {}}
+        if path == "/_cluster/settings" and method == "PUT":
+            self.settings.update(body["persistent"])
+            return 200, {"acknowledged": True}
+        if path.startswith("/_alias/"):
+            name = path[len("/_alias/"):]
+            if name not in self.aliases:
+                return 404, {"error": "alias [%s] missing" % name, "status": 404}
+            return 200, {self.aliases[name]: {"aliases": {name: {}}}}
         if path.endswith("/_count"):
             name = path[1:-len("/_count")]
+            name = self.aliases.get(name, name)
             if name not in self.counts:
                 return 404, {"error": "index_not_found_exception"}
             return 200, {"count": self.counts[name]}
@@ -194,8 +208,15 @@ def test_passwords_go_on_stdin_never_in_argv(tmp_path):
     assert any("pw-a" in data for data in run.stdin)
 
 
+def _built(token, wiki, docs):
+    """A wiki index as CirrusSearch builds it: an alias of a versioned index."""
+    name = "%s_%s_content" % (token, wiki)
+    return {name + "_1": docs}, {name: name + "_1"}
+
+
 def test_an_indexed_wiki_searches_with_cirrussearch(tmp_path):
-    run = FakeCluster(counts={"toka_main_content": 12})
+    counts, aliases = _built("toka", "main", 12)
+    run = FakeCluster(counts=counts, aliases=aliases)
     a = _instance(tmp_path, "a", wikis=("main", "docs"))
     result = _sync(run, tmp_path / "opensearch", "a", a)
     assert result["indexed"] == ["main"]
@@ -203,8 +224,37 @@ def test_an_indexed_wiki_searches_with_cirrussearch(tmp_path):
     assert "$wgSearchType" not in _read(a, render.WIKI_SETTINGS % "docs")
 
 
+def test_an_auto_created_index_is_not_a_built_one(tmp_path):
+    # What a write made before the build leaves: an ordinary index under the
+    # alias's name, with documents.
+    run = FakeCluster(counts={"toka_main_content": 1})
+    a = _instance(tmp_path, "a")
+    result = _sync(run, tmp_path / "opensearch", "a", a)
+    assert result["indexed"] == []
+    assert "$wgSearchType" not in _read(a, render.WIKI_SETTINGS % "main")
+
+
+def test_an_empty_built_index_is_not_indexed_yet(tmp_path):
+    counts, aliases = _built("toka", "main", 0)
+    run = FakeCluster(counts=counts, aliases=aliases)
+    result = _sync(run, tmp_path / "opensearch", "a", _instance(tmp_path, "a"))
+    assert result["indexed"] == []
+
+
+def test_the_cluster_never_creates_indexes_on_write(tmp_path):
+    run, os_dir = FakeCluster(), tmp_path / "opensearch"
+    a = _instance(tmp_path, "a")
+    _sync(run, os_dir, "a", a)
+    assert run.settings == {"action.auto_create_index": "false"}
+    puts = [c for c in run.calls if "https://localhost:9200/_cluster/settings" in c]
+    # Already in place: not set again.
+    _sync(run, os_dir, "a", a)
+    assert [c for c in run.calls if "https://localhost:9200/_cluster/settings" in c] == puts
+
+
 def test_an_indexed_wiki_keeps_cirrussearch_when_the_cluster_cannot_be_reached(tmp_path):
-    run = FakeCluster(counts={"toka_main_content": 3})
+    counts, aliases = _built("toka", "main", 3)
+    run = FakeCluster(counts=counts, aliases=aliases)
     os_dir = tmp_path / "opensearch"
     a = _instance(tmp_path, "a")
     _sync(run, os_dir, "a", a)
