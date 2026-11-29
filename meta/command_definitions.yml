@@ -1213,6 +1213,8 @@ commands:
       on its own. Pass --allow-major to move to the latest release overall,
       including a new major version (which may include breaking changes).
       Pass --dev to track the development branch (head of main) instead.
+      `--dev` also stays within the current major: when the head of main
+      is another major, the CLI is not moved.
 
       A move to a new major version goes in steps. The CLI first updates to
       the latest release of its current major and upgrades every instance

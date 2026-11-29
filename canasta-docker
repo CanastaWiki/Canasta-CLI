@@ -677,9 +677,19 @@ for arg in "$@"; do
                 # User pinned the image explicitly; just refresh it.
                 WRAPPER_REF="main"
             elif [[ "$DEV_CHANNEL" == "true" ]]; then
-                echo "latest" > "$PINNED_TAG_FILE"
-                IMAGE="ghcr.io/canastawiki/canasta-ansible:latest"
-                WRAPPER_REF="main"
+                # The head of main is one release line; --dev never moves
+                # the CLI to another major, which would skip the checks
+                # 'upgrade --allow-major' runs before a major move.
+                DEV_VERSION="$(curl -fsSL "https://raw.githubusercontent.com/CanastaWiki/Canasta-CLI/main/VERSION" 2>/dev/null | tr -d '[:space:]' || true)"
+                CURRENT="$(installed_version)"
+                if [[ -z "$DEV_VERSION" || -z "$CURRENT" || "${DEV_VERSION%%.*}" != "${CURRENT%%.*}" ]]; then
+                    echo "Warning: the development branch (head of main) is version ${DEV_VERSION:-unknown}, and this CLI is version ${CURRENT:-unknown}. --dev stays within the installed major, so the CLI was not moved; keeping $IMAGE." >&2
+                    WRAPPER_REF=""
+                else
+                    echo "latest" > "$PINNED_TAG_FILE"
+                    IMAGE="ghcr.io/canastawiki/canasta-ansible:latest"
+                    WRAPPER_REF="main"
+                fi
             else
                 # The release channel stays within the installed major, as
                 # the native self-update does; --allow-major moves to a
@@ -725,7 +735,9 @@ for arg in "$@"; do
             if [[ "$ENV_IMAGE_OVERRIDE" == "true" ]]; then
                 echo "CLI image: $IMAGE (pinned by CANASTA_CLI_IMAGE; 'canasta upgrade' will not change it)."
             elif [[ "$DEV_CHANNEL" == "true" ]]; then
-                echo "CLI channel: development (head of main), image $IMAGE."
+                if [[ -n "$WRAPPER_REF" ]]; then
+                    echo "CLI channel: development (head of main), image $IMAGE."
+                fi
             else
                 echo "CLI channel: release, image $IMAGE."
                 if [[ -n "$NEWER_MAJOR" ]]; then

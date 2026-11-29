@@ -1348,6 +1348,7 @@ class TestSelfUpdateCli:
         runner, calls = self._make_runner([
             {"stdout": "old1234\n"},   # rev-parse current HEAD
             {"stdout": ""},              # fetch --tags
+            {"stdout": "4.1.0\n"},     # show origin/main:VERSION
             {"stdout": "new1234\n"},   # rev-parse origin/main
             {"stdout": "main\n"},      # rev-parse --abbrev-ref HEAD
         ])
@@ -1364,6 +1365,7 @@ class TestSelfUpdateCli:
         runner, calls = self._make_runner([
             {"stdout": "abc1234\n"},   # rev-parse current HEAD
             {"stdout": ""},             # fetch --tags
+            {"stdout": "4.0.0\n"},      # show origin/main:VERSION
             {"stdout": "abc1234\n"},    # rev-parse origin/main == HEAD
             {"stdout": "main\n"},       # rev-parse --abbrev-ref HEAD
         ])
@@ -1372,6 +1374,28 @@ class TestSelfUpdateCli:
         out = capsys.readouterr().out
         assert "already up to date" in out
         assert "dev (main)" in out
+
+    @pytest.mark.parametrize("main_version", ["5.0.0", "3.9.0", ""])
+    def test_dev_does_not_cross_into_another_major(
+        self, monkeypatch, tmp_path, capsys, main_version,
+    ):
+        self._patch_repo(monkeypatch, tmp_path)
+        execv_calls = []
+        monkeypatch.setattr(
+            canasta_cli.os, "execv", lambda *a: execv_calls.append(a),
+        )
+        runner, calls = self._make_runner([
+            {"stdout": "abc1234\n"},              # rev-parse current HEAD
+            {"stdout": ""},                         # fetch --tags
+            {"stdout": main_version + "\n"},       # show origin/main:VERSION
+        ])
+        monkeypatch.setattr(_subprocess, "run", runner)
+        canasta_cli.self_update_cli(dev=True)
+        err = capsys.readouterr().err
+        assert "stays within the installed major" in err
+        assert "this CLI is version 4.0.0" in err
+        assert not any("checkout" in c or "pull" in c for c in calls)
+        assert execv_calls == []
 
     def test_pulls_and_updates_build_files(
         self, monkeypatch, tmp_path, capsys,
