@@ -48,7 +48,12 @@ jobs:
         run: |
           V=$(cat VERSION | tr -d '[:space:]')
           echo "version=$V" >> "$GITHUB_OUTPUT"
-          echo "major_minor=${V%.*}" >> "$GITHUB_OUTPUT"
+          # A pre-release names no X.Y line.
+          if [[ "$V" == *-* ]]; then
+            echo "major_minor=" >> "$GITHUB_OUTPUT"
+          else
+            echo "major_minor=${V%.*}" >> "$GITHUB_OUTPUT"
+          fi
       - name: Check if VERSION changed
         id: check
         run: |
@@ -88,7 +93,7 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable={{is_default_branch}}
             type=raw,value=${{ needs.version.outputs.version }},enable=${{ needs.version.outputs.changed == 'true' }}
-            type=raw,value=${{ needs.version.outputs.major_minor }},enable=${{ needs.version.outputs.changed == 'true' }}
+            type=raw,value=${{ needs.version.outputs.major_minor }},enable=${{ needs.version.outputs.changed == 'true' && needs.version.outputs.major_minor != '' }}
 
       - name: Set up QEMU for multi-platform builds
         uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
