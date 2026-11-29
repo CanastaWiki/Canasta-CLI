@@ -37,6 +37,8 @@ description:
   - Writes or removes the instance's OpenSearch layer and CirrusSearch settings.
   - Records the instance's membership, starts the cluster or brings it in line,
     and adds, updates or removes the instances' users.
+  - Keeps the cluster from creating an index on a write to one that does
+    not exist, so only CirrusSearch creates the wikis' indexes.
   - Stops the cluster when no instance uses it any more.
 options:
   instance_id:
@@ -85,8 +87,9 @@ from ansible.module_utils.canasta_config import get_config_dir
 from ansible.module_utils.canasta_env_lines import read_env_file
 from ansible.module_utils.canasta_edge_render import ACME_IMAGE
 from ansible.module_utils.canasta_opensearch_render import (
-    ADMIN_CN, CONF_DIR, CONF_VOLUME, CONTAINER, GLOBAL_SETTINGS, IMAGE,
-    LAYER_FILE, NODE_CN, PROJECT, SECURITY_DIR, WIKI_SETTINGS, heap_mb,
+    ADMIN_CN, CLUSTER_SETTINGS, CONF_DIR, CONF_VOLUME, CONTAINER,
+    GLOBAL_SETTINGS, IMAGE, LAYER_FILE, NODE_CN, PROJECT, SECURITY_DIR,
+    WIKI_SETTINGS, heap_mb,
     index_base_name, instance_role, render_compose, render_global_settings,
     render_internal_users, render_layer, render_roles_mapping,
     render_wiki_settings,
@@ -427,6 +430,19 @@ def _check(code, body, what):
         raise OpenSearchError("Could not %s: HTTP %s %s" % (what, code, body))
 
 
+def ensure_cluster_settings(run, inspect):
+    """Apply CLUSTER_SETTINGS. Returns True if any changed."""
+    code, body = api(run, inspect, "GET", "/_cluster/settings?flat_settings=true")
+    _check(code, body, "read the OpenSearch cluster settings")
+    current = (body or {}).get("persistent") or {}
+    wanted = {k: v for k, v in CLUSTER_SETTINGS.items() if current.get(k) != v}
+    if not wanted:
+        return False
+    _check(*api(run, inspect, "PUT", "/_cluster/settings", {"persistent": wanted}),
+           what="set the OpenSearch cluster settings")
+    return True
+
+
 def reconcile_users(run, inspect, members, removed):
     """Give each member its user, role and mapping, and delete Canasta's
     users, roles, mappings and indexes no member uses any more. Returns the
@@ -476,11 +492,17 @@ def delete_indexes(run, inspect, token):
 
 
 def indexed_wikis(run, inspect, token, wikis):
-    """{wiki ID: whether its content index exists and has documents}."""
+    """{wiki ID: whether CirrusSearch has built its content index and it has
+    documents}. An ordinary index under the alias's name is not one."""
     result = {}
     for wiki_id in wikis:
-        code, body = api(run, inspect, "GET", "/%s_content/_count" % index_base_name(token, wiki_id))
-        result[wiki_id] = code == 200 and isinstance(body, dict) and body.get("count", 0) > 0
+        name = "%s_content" % index_base_name(token, wiki_id)
+        code, body = api(run, inspect, "GET", "/_alias/" + name)
+        built = code == 200 and isinstance(body, dict) and bool(body) and name not in body
+        if built:
+            code, body = api(run, inspect, "GET", "/%s/_count" % name)
+            built = code == 200 and isinstance(body, dict) and body.get("count", 0) > 0
+        result[wiki_id] = built
     return result
 
 
@@ -600,6 +622,7 @@ def _sync(run, inspect, compose_command, os_dir, instance_id, instance_path, mem
         if not wait_ready(run, inspect):
             raise OpenSearchError("OpenSearch security did not come up after setup.")
     result["running"] = True
+    changed |= ensure_cluster_settings(run, inspect)
 
     result["removed_tokens"] = reconcile_users(run, inspect, members, removed)
     if result["removed_tokens"] or removed:
