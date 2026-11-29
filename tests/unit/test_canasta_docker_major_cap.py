@@ -26,7 +26,9 @@ def stubs(tmp_path):
     with open(os.path.join(bin_dir, "curl"), "w") as f:
         f.write('#!/bin/sh\n'
                 'for a in "$@"; do case "$a" in http*) echo "$a" >> "%s" ;; esac; done\n'
-                'case "$*" in *api.github.com*) printf \'%%s\' "$TAGS_JSON" ;; *) exit 1 ;; esac\n'
+                'case "$*" in *api.github.com*) printf \'%%s\' "$TAGS_JSON" ;;\n'
+                '  */main/VERSION) [ -n "$MAIN_VERSION" ] || exit 22; echo "$MAIN_VERSION" ;;\n'
+                '  *) exit 1 ;; esac\n'
                 % log)
     with open(os.path.join(bin_dir, "docker"), "w") as f:
         f.write("#!/bin/sh\nexit 0\n")
@@ -35,7 +37,8 @@ def stubs(tmp_path):
     return bin_dir, log
 
 
-def _upgrade(stubs, tmp_path, installed, args=(), tags=TAGS_JSON):
+def _upgrade(stubs, tmp_path, installed, args=(), tags=TAGS_JSON,
+             main_version=""):
     bin_dir, log = stubs
     config = str(tmp_path / "config")
     os.makedirs(config)
@@ -43,6 +46,7 @@ def _upgrade(stubs, tmp_path, installed, args=(), tags=TAGS_JSON):
         f.write(installed + "\n")
     out, err = run_dry(["upgrade"] + list(args), env={
         "CANASTA_CONFIG_DIR": config, "TAGS_JSON": tags,
+        "MAIN_VERSION": main_version,
         "PATH": bin_dir + os.pathsep + os.environ["PATH"]})
     with open(os.path.join(config, "cli_image_tag")) as f:
         pinned = f.read().strip()
@@ -118,3 +122,29 @@ def test_the_move_follows_the_checks():
     assert block.index('"$_major_rc" -ne 0') < block.index('> "$PINNED_TAG_FILE"')
     assert block.index('"$DRY_RUN" == "true"') < block.index('> "$PINNED_TAG_FILE"')
     assert block.index("pull") < block.index('> "$PINNED_TAG_FILE"')
+
+
+class TestDevStaysWithinTheMajor:
+    """`--dev` follows the head of main only while main is on the
+    installed major."""
+
+    def test_the_same_major_tracks_main(self, stubs, tmp_path):
+        out, _, pinned, _ = _upgrade(stubs, tmp_path, "4.34.1", ["--dev"],
+                                     main_version="4.35.0")
+        assert pinned == "latest"
+        assert any("development (head of main)" in a for a in out)
+
+    @pytest.mark.parametrize("installed,main_version", [
+        ("5.0.0-rc.1", "4.35.0"),
+        ("4.35.0", "5.0.0"),
+        ("4.35.0", ""),
+    ])
+    def test_another_major_keeps_the_installed_cli(
+            self, stubs, tmp_path, installed, main_version):
+        out, err, pinned, urls = _upgrade(stubs, tmp_path, installed,
+                                          ["--dev"], main_version=main_version)
+        assert pinned == installed
+        assert REPO + installed in out
+        assert "stays within the installed major" in err
+        assert not any(urlparse(u).path.endswith("/canasta-docker")
+                       for u in urls)

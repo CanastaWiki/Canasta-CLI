@@ -436,6 +436,22 @@ def _self_update_target(git, dev, allow_major, current_version):
     major_hint = ""
     if dev:
         target_ref = "origin/main"
+        # The head of main is one release line; --dev never moves an
+        # install to another major, which would skip the checks
+        # 'upgrade --allow-major' runs before a major move.
+        dev_version = git(["show", target_ref + ":VERSION"],
+                          timeout=5).stdout.strip()
+        dev_major = _version_major(dev_version)
+        current_major = _version_major(current_version)
+        if dev_major is None or dev_major != current_major:
+            print(
+                "WARNING: self-update skipped — the development branch "
+                "(head of main) is version %s, and this CLI is version %s. "
+                "--dev stays within the installed major, so the CLI was "
+                "not moved." % (dev_version or "unknown", current_version),
+                file=sys.stderr,
+            )
+            return None
     else:
         tags = git(["tag", "-l", "v*"], timeout=10).stdout.split()
         max_major = None if allow_major else _version_major(current_version)
