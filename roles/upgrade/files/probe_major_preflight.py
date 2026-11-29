@@ -177,7 +177,7 @@ def constraint_allows(constraint, version):
 
 def user_extension_blockers(base, enabled):
     blockers, warnings = [], []
-    root = os.path.join(base, "user-extensions")
+    root = os.path.join(base, "extensions")
     if not os.path.isdir(root):
         return blockers, warnings
     for name in sorted(os.listdir(root)):
@@ -189,17 +189,17 @@ def user_extension_blockers(base, enabled):
         try:
             requires = (json.loads(text).get("requires") or {}).get("MediaWiki")
         except ValueError:
-            warnings.append("user-extensions/%s/extension.json could not be read, "
+            warnings.append("extensions/%s/extension.json could not be read, "
                             "so whether it works with MediaWiki 1.47 is unknown." % name)
             continue
         if not requires:
             continue
         allowed = constraint_allows(requires, MW_TARGET)
         if allowed is None:
-            warnings.append("user-extensions/%s requires MediaWiki '%s', which "
+            warnings.append("extensions/%s requires MediaWiki '%s', which "
                             "could not be compared with 1.47." % (name, requires))
         elif not allowed:
-            blockers.append("user-extensions/%s requires MediaWiki '%s', which "
+            blockers.append("extensions/%s requires MediaWiki '%s', which "
                             "excludes 1.47. Update it to a version for 1.47, or "
                             "disable it." % (name, requires))
     return blockers, warnings
@@ -241,8 +241,8 @@ def check(base, build_args=(), need_backup=False):
                         "RESTIC_PASSWORD with `canasta config set` and run "
                         "`canasta backup init`, or pass --skip-backup.")
     enabled, removed = enabled_extensions(base)
-    own = set(os.listdir(os.path.join(base, "user-extensions"))) \
-        if os.path.isdir(os.path.join(base, "user-extensions")) else set()
+    own = set(os.listdir(os.path.join(base, "extensions"))) \
+        if os.path.isdir(os.path.join(base, "extensions")) else set()
     for name, why in DROPPED.items():
         if name in enabled and name not in own:
             blockers.append("%s is enabled for %s, but MediaWiki 1.47's image does "

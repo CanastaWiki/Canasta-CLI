@@ -38,7 +38,7 @@ def _user_extension(base, name, requires):
     data = {"name": name}
     if requires is not None:
         data["requires"] = {"MediaWiki": requires}
-    _write(base, "user-extensions/%s/extension.json" % name, json.dumps(data))
+    _write(base, "extensions/%s/extension.json" % name, json.dumps(data))
 
 
 @pytest.fixture
@@ -103,7 +103,7 @@ def test_an_enabled_user_extension_must_allow_1_47(inst, requires, blocks):
     found = probe.check(str(inst))
     assert bool(found["blockers"]) is blocks, found
     if blocks:
-        assert "user-extensions/MyExt requires MediaWiki '%s'" % requires in found["blockers"][0]
+        assert "extensions/MyExt requires MediaWiki '%s'" % requires in found["blockers"][0]
 
 
 def test_a_disabled_user_extension_is_not_checked(inst):
