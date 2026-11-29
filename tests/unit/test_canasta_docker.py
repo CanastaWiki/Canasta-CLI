@@ -825,6 +825,29 @@ class TestDeleteCrontabMediation:
         assert_no_env_key(argv, "CANASTA_HOST_CRONTAB")
 
 
+class TestStartCrontabMediation:
+    """start and restart finish a restore whose restart failed, which puts
+    the snapshot's schedules back in the host crontab, so a local run needs
+    it handed over."""
+
+    @pytest.mark.parametrize("command", ["start", "restart"])
+    def test_host_crontab_passed_for_local(self, command):
+        config_dir = tempfile.mkdtemp(prefix="cd-", dir="/tmp")
+        _run_dry_tmpdirs.append(config_dir)
+        argv, _ = run_dry([command, "-i", "x"],
+                          env={"CANASTA_CONFIG_DIR": config_dir})
+        assert_env_var(argv, "CANASTA_HOST_CRONTAB", config_dir + "/.host-crontab")
+
+    @pytest.mark.parametrize("command", ["start", "restart"])
+    def test_host_crontab_not_passed_for_remote(self, command):
+        argv, _ = run_dry(["--host", "prod1", command, "-i", "x"])
+        assert_no_env_key(argv, "CANASTA_HOST_CRONTAB")
+
+    def test_host_crontab_not_passed_for_start_as_an_argument(self):
+        argv, _ = run_dry(["backup", "create", "-i", "start"])
+        assert_no_env_key(argv, "CANASTA_HOST_CRONTAB")
+
+
 class TestInstallDockerMode:
     """`canasta install` under the docker wrapper.
 
