@@ -1635,6 +1635,82 @@ def _job_backlog_lines(inst):
             "{:,}".format(threshold), JOB_BACKLOG_KEY)]
 
 
+_COMMON_FILES = os.path.join(_helpers._get_script_dir(), "roles", "common", "files")
+LEGACY_PARSER_PROBE = os.path.join(_COMMON_FILES, "legacy_parser_probe.php")
+LEGACY_PARSER_EXTENSIONS = os.path.join(_COMMON_FILES, "legacy_parser_extensions.yml")
+
+
+def _needs_legacy_parser():
+    """{extension: what it does on pages Parsoid parses}."""
+    try:
+        with open(LEGACY_PARSER_EXTENSIONS, encoding="utf-8") as f:
+            return yaml.safe_load(f) or {}
+    except (OSError, yaml.YAMLError):
+        return {}
+
+
+def _parse_parser_probe(out):
+    """{wiki: (parsoid on, [loaded extensions])} from the per-wiki probe
+    output; a wiki whose probe printed nothing is left out."""
+    found = {}
+    wiki = None
+    for line in (out or "").splitlines():
+        if line.startswith(_WIKI_MARK):
+            wiki = line[len(_WIKI_MARK):].strip()
+            continue
+        words = line.split()
+        if wiki is None or len(words) != 2:
+            continue
+        parsoid, loaded = found.get(wiki, (None, []))
+        if words[0] == "parsoid":
+            found[wiki] = (words[1] == "1", loaded)
+        elif words[0] == "loaded":
+            found[wiki] = (parsoid, loaded + [words[1]])
+    return found
+
+
+def _legacy_parser_warnings(found):
+    needs = _needs_legacy_parser()
+    lines = []
+    for wiki in sorted(found):
+        parsoid, loaded = found[wiki]
+        for name in loaded:
+            if parsoid and name in needs:
+                lines.append("  WARN — %s: %s is loaded but pages are parsed with "
+                             "Parsoid, so it %s. Set $wgUseParsoidParser to false "
+                             "for this wiki to keep the legacy parser." % (
+                                 wiki, name, needs[name]))
+    return lines
+
+
+def _legacy_parser_lines(inst):
+    """doctor lines for wikis that load an extension needing the legacy
+    parser while parsing with Parsoid, or [] when none does, or the web
+    container cannot be read."""
+    wikis = [w.get("id") for w in _helpers._read_wikis(
+        inst.get("path", ""), inst.get("host") or "localhost") if w.get("id")]
+    if not wikis:
+        return []
+    try:
+        with open(LEGACY_PARSER_PROBE, encoding="utf-8") as f:
+            probe = f.read()
+    except OSError:
+        return []
+    script = ('cd /var/www/mediawiki/w && for w in %s; do echo "%s$w"; '
+              'printf %%s %s | php maintenance/run.php eval --wiki="$w" '
+              '2>/dev/null; done'
+              % (" ".join(shlex.quote(w) for w in wikis), _WIKI_MARK,
+                 shlex.quote(probe)))
+    rc, out = _helpers._exec_in_container(
+        inst.get("id", "?"), inst, script, user="www-data", timeout=120)
+    if rc != 0:
+        return []
+    warnings = _legacy_parser_warnings(_parse_parser_probe(out))
+    if not warnings:
+        return []
+    return ["", "Parser (%s):" % inst.get("id", "?")] + warnings
+
+
 def _paused_lines(inst, paused):
     """doctor lines for an instance with paused containers, whose
     in-container and served-site checks cannot run."""
@@ -1769,6 +1845,9 @@ def cmd_doctor(args):
                 print(line)
 
             for line in _job_backlog_lines(inst):
+                print(line)
+
+            for line in _legacy_parser_lines(inst):
                 print(line)
 
     if probe_timed_out:

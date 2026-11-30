@@ -1,0 +1,5 @@
+---
+# Extensions legacy_parser_probe.php looks for, with what each does on the
+# pages Parsoid parses.
+SemanticMediaWiki: stores no semantic data from them
+Lingo: marks up no terms on them

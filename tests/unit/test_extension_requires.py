@@ -303,6 +303,9 @@ def _run_enable(tmp_path, update_fails):
         d.mkdir(parents=True)
         for fname, content in files.items():
             (d / fname).write_text(yaml.safe_dump(content))
+    (root / "roles" / "common").mkdir()
+    (root / "roles" / "common" / "files").symlink_to(
+        os.path.join(os.path.dirname(TASKS), "..", "common", "files"))
     inst = tmp_path / "inst"
     _settings(inst, extensions=["Cite"])
     with open(os.path.join(TASKS, "enable.yml")) as f:

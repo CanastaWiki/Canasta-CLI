@@ -764,9 +764,11 @@ commands:
       publicly trusted), the HAProxy edge (whether it,
       acme.sh and the instance's CrowdSec bouncer are running, whether the
       instance is among its members, each hostname's certificate, and
-      whether it can see visitors' addresses), whether the web container's startup `composer update` failed, and
+      whether it can see visitors' addresses), whether the web container's startup `composer update` failed,
       whether the web container is crash-looping or failing its health
-      check, with the startup error from its log and how to fix it.
+      check, with the startup error from its log and how to fix it, and
+      each wiki that loads Semantic MediaWiki or Lingo while it parses
+      pages with Parsoid (`$wgUseParsoidParser`), which neither works with.
     examples:
       - "canasta doctor"
       - "canasta doctor --host prod1.example.com"
@@ -1472,6 +1474,11 @@ commands:
       load. If applying the change or `update.php`
       fails, what the command enabled is disabled again so the wikis keep
       loading.
+
+      Enabling Semantic MediaWiki or Lingo warns for each wiki that parses
+      pages with Parsoid, which MediaWiki 1.47 does by default: neither
+      works there. Set `$wgUseParsoidParser = false` for that wiki to keep
+      the legacy parser.
     examples:
       - "canasta extension enable VisualEditor,Cite"
     playbook: extension_enable.yml

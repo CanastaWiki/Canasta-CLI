@@ -119,3 +119,46 @@
 - name: "Report {{ _item_type }} enabled"
   ansible.builtin.debug:
     msg: "Enabled {{ _item_type }}: {{ _names }}"
+
+- name: Check the parser for extensions that need the legacy one
+  when:
+    - _item_type == 'extensions'
+    - _names.split(',') | map('trim') | select('in', _legacy_parser_needs) | list | length > 0
+  vars:
+    _legacy_parser_needs: >-
+      {{ lookup('file', canasta_root ~ '/roles/common/files/legacy_parser_extensions.yml') | from_yaml }}
+  block:
+    - name: Read each affected wiki's parser and loaded extensions
+      ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/exec.yml"
+      vars:
+        exec_service: web
+        exec_user: www-data
+        exec_allow_failure: true
+        exec_command: >-
+          cd /var/www/mediawiki/w &&
+          for w in {{ ([wiki] if (wiki | default('') != '') else _enable_wikis.wiki_ids) | map('quote') | join(' ') }}; do
+          echo "@@wiki $w";
+          printf %s {{ lookup('file', canasta_root ~ '/roles/common/files/legacy_parser_probe.php') | quote }}
+          | php maintenance/run.php eval --wiki="$w" 2>/dev/null; done
+
+    - name: Build the legacy parser warnings
+      ansible.builtin.set_fact:
+        _legacy_parser_warnings: >-
+          {%- set out = [] -%}
+          {%- for chunk in (exec_result.stdout | default('')).split('@@wiki ')[1:] -%}
+          {%- set lines = chunk.splitlines() | map('trim') | list -%}
+          {%- if 'parsoid 1' in lines -%}
+          {%- for name in _names.split(',') | map('trim') -%}
+          {%- if name in _legacy_parser_needs and ('loaded ' ~ name) in lines -%}
+          {%- set _ = out.append(lines[0] ~ ': ' ~ name ~ ' is loaded but pages are parsed with Parsoid, so it '
+              ~ _legacy_parser_needs[name] ~ '. Set $wgUseParsoidParser to false for this wiki to keep the legacy parser.') -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {{ out }}
+
+    - name: Warn about extensions that need the legacy parser
+      ansible.builtin.debug:
+        msg: "Warning: {{ item }}"
+      loop: "{{ _legacy_parser_warnings }}"
