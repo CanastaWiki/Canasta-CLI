@@ -1478,8 +1478,8 @@ commands:
       Enabling an extension that needs the legacy parser warns for each wiki
       that parses pages with Parsoid, which MediaWiki 1.47 does by default.
       Approved Revs, Description2, Header Tabs, Lingo, MagicNoCache,
-      NumerAlpha, Semantic Drilldown, Semantic MediaWiki, TitleIcon, Watch
-      Analytics and Widgets each lose a feature there. Set
+      NumerAlpha, Semantic Drilldown, Semantic MediaWiki, TitleIcon and Watch
+      Analytics each lose a feature there. Set
       `$wgUseParsoidParser = false` for that wiki to keep the legacy parser.
     examples:
       - "canasta extension enable VisualEditor,Cite"

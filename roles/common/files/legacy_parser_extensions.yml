@@ -11,4 +11,3 @@ SemanticDrilldown: ignores __SHOWINDRILLDOWN__ and __HIDEFROMDRILLDOWN__ on them
 SemanticMediaWiki: stores no semantic data from them
 TitleIcon: shows no icons from them
 WatchAnalytics: ignores __NOPAGESCORE__ on them
-Widgets: renders no widgets on them
