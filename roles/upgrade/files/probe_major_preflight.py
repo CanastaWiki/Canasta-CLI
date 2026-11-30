@@ -28,6 +28,24 @@ REMOVED_SETTINGS = {
     "wgInterwikiViewOnly": "assigning the interwiki right",
 }
 
+# Bundled extensions that hook into the legacy parser, which Parsoid replaces
+# in MediaWiki 1.47 by default, with what each loses on the pages Parsoid
+# parses.
+NEEDS_LEGACY_PARSER = {
+    "ApprovedRevs": "Approved Revs ignores __APPROVEDREVS__ on pages Parsoid parses",
+    "Description2": "Description2 derives no description from pages Parsoid parses",
+    "HeaderTabs": "Header Tabs makes no tabs on pages Parsoid parses",
+    "MagicNoCache": "MagicNoCache ignores __NOCACHE__ on pages Parsoid parses",
+    "NumerAlpha": "NumerAlpha counters do not start at 1 on pages Parsoid parses",
+    "SemanticDrilldown":
+        "Semantic Drilldown ignores __SHOWINDRILLDOWN__ and __HIDEFROMDRILLDOWN__ "
+        "on pages Parsoid parses",
+    "SemanticMediaWiki": "Semantic MediaWiki stores no data from pages Parsoid parses",
+    "TitleIcon": "TitleIcon shows no icons from pages Parsoid parses",
+    "WatchAnalytics": "Watch Analytics ignores __NOPAGESCORE__ on pages Parsoid parses",
+}
+LEGACY_PARSER = re.compile(r"\$wgUseParsoidParser\s*=\s*false\b", re.I)
+
 PHP82 = re.compile(r"php8\.2|/etc/php/8\.2")
 PHP_COMMENT = re.compile(r"/\*.*?\*/|(?://|#)[^\n]*", re.S)
 LOAD = re.compile(r"wfLoadExtensions?\s*\(([^)]*)\)")
@@ -69,6 +87,46 @@ def settings_dirs(base):
             if os.path.isdir(os.path.join(wikis, wiki)):
                 dirs.append(("wiki '%s'" % wiki, os.path.join(wikis, wiki)))
     return dirs
+
+
+def legacy_parser_labels(base):
+    """The labels of the settings directories whose PHP files set
+    $wgUseParsoidParser to false."""
+    labels = set()
+    for label, directory in settings_dirs(base):
+        if not os.path.isdir(directory):
+            continue
+        for name in os.listdir(directory):
+            if name.endswith(".php") and LEGACY_PARSER.search(
+                    PHP_COMMENT.sub("", read(os.path.join(directory, name)) or "")):
+                labels.add(label)
+    return labels
+
+
+def label_of(where):
+    """The settings-directory label for an enabled_extensions location,
+    which is a label already or a settings file's relative path."""
+    m = re.match(r"config/settings/wikis/([^/]+)/", where)
+    if m:
+        return "wiki '%s'" % m.group(1)
+    if where.startswith("config/settings/global/"):
+        return "all wikis"
+    return where
+
+
+def parser_warnings(base, enabled):
+    legacy = legacy_parser_labels(base)
+    if "all wikis" in legacy:
+        return []
+    warnings = []
+    for name, why in NEEDS_LEGACY_PARSER.items():
+        where = sorted(set(label_of(w) for w in enabled.get(name, [])) - legacy)
+        if where:
+            warnings.append("%s is enabled for %s. MediaWiki 1.47 parses pages with "
+                            "Parsoid by default, and %s. Set $wgUseParsoidParser "
+                            "to false in a settings file to keep the legacy "
+                            "parser." % (name, ", ".join(where), why))
+    return warnings
 
 
 def enabled_extensions(base):
@@ -251,6 +309,7 @@ def check(base, build_args=(), need_backup=False):
     for rel, setting in removed:
         warnings.append("%s sets $%s, which MediaWiki 1.44 removed; use %s instead."
                         % (rel, setting, REMOVED_SETTINGS[setting]))
+    warnings += parser_warnings(base, enabled)
     more_blockers, more_warnings = user_extension_blockers(base, enabled)
     blockers += more_blockers
     warnings += more_warnings
