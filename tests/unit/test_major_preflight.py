@@ -156,6 +156,13 @@ def test_semantic_mediawiki_with_parsoid_warns(inst):
     assert "$wgUseParsoidParser" in found["warnings"][0]
 
 
+def test_each_extension_that_needs_the_legacy_parser_warns(inst):
+    _settings(inst, ["Cite", "HeaderTabs", "Widgets"])
+    warnings = probe.check(str(inst))["warnings"]
+    assert [w.split(" ")[0] for w in warnings] == ["HeaderTabs", "Widgets"]
+    assert "Header Tabs makes no tabs" in warnings[0]
+
+
 @pytest.mark.parametrize("opt_out, warns", [
     ("config/settings/global/Parser.php", False),
     ("config/settings/wikis/docs/Parser.php", False),
