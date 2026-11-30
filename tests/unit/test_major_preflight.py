@@ -144,6 +144,44 @@ def test_an_elasticsearch_image_warns(inst):
     assert found["warnings"][0].startswith("CANASTA_ELASTICSEARCH_IMAGE is set")
 
 
+def test_semantic_mediawiki_with_parsoid_warns(inst):
+    _settings(inst, ["Cite", "SemanticMediaWiki"])
+    _write(inst, "config/settings/wikis/docs/Semantic.php",
+           "<?php\nwfLoadExtension( 'SemanticMediaWiki' );\n")
+    found = probe.check(str(inst))
+    assert found["blockers"] == []
+    assert len(found["warnings"]) == 1
+    assert found["warnings"][0].startswith(
+        "SemanticMediaWiki is enabled for all wikis, wiki 'docs'.")
+    assert "$wgUseParsoidParser" in found["warnings"][0]
+
+
+def test_each_extension_that_needs_the_legacy_parser_warns(inst):
+    _settings(inst, ["Cite", "HeaderTabs", "TitleIcon", "Widgets"])
+    warnings = probe.check(str(inst))["warnings"]
+    assert [w.split(" ")[0] for w in warnings] == ["HeaderTabs", "TitleIcon"]
+    assert "Header Tabs makes no tabs" in warnings[0]
+
+
+@pytest.mark.parametrize("opt_out, warns", [
+    ("config/settings/global/Parser.php", False),
+    ("config/settings/wikis/docs/Parser.php", False),
+    ("config/settings/wikis/other/Parser.php", True),
+])
+def test_the_legacy_parser_opt_out_silences_the_warning(inst, opt_out, warns):
+    _settings(inst, ["Cite"])
+    _settings(inst, ["SemanticMediaWiki"], wiki="docs")
+    _write(inst, opt_out, "<?php\n$wgUseParsoidParser = false;\n")
+    assert bool(probe.check(str(inst))["warnings"]) is warns
+
+
+def test_a_commented_out_opt_out_does_not_count(inst):
+    _settings(inst, ["SemanticMediaWiki"])
+    _write(inst, "config/settings/global/Parser.php",
+           "<?php\n// $wgUseParsoidParser = false;\n")
+    assert len(probe.check(str(inst))["warnings"]) == 1
+
+
 def test_no_backup_repository_blocks_unless_the_backup_is_skipped(inst):
     assert probe.check(str(inst))["blockers"] == []
     blockers = probe.check(str(inst), need_backup=True)["blockers"]
