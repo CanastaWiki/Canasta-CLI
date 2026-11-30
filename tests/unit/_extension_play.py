@@ -40,6 +40,8 @@ def _stub_root(tmp_path):
         tasks.mkdir(parents=True)
         for name, content in files.items():
             (tasks / name).write_text(yaml.safe_dump(content))
+    (root / "roles" / "common").mkdir(exist_ok=True)
+    (root / "roles" / "common" / "files").symlink_to(os.path.join(COMMON, "files"))
     return root, log
 
 
