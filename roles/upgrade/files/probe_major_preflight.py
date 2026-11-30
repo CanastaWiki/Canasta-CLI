@@ -43,7 +43,6 @@ NEEDS_LEGACY_PARSER = {
     "SemanticMediaWiki": "Semantic MediaWiki stores no data from pages Parsoid parses",
     "TitleIcon": "TitleIcon shows no icons from pages Parsoid parses",
     "WatchAnalytics": "Watch Analytics ignores __NOPAGESCORE__ on pages Parsoid parses",
-    "Widgets": "Widgets renders no widgets on pages Parsoid parses",
 }
 LEGACY_PARSER = re.compile(r"\$wgUseParsoidParser\s*=\s*false\b", re.I)
 
