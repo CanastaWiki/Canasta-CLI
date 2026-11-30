@@ -41,6 +41,11 @@ def test_warns_only_where_the_extension_runs_under_parsoid():
         "$wgUseParsoidParser to false for this wiki to keep the legacy parser."]
 
 
+def test_each_extension_gets_its_own_reason():
+    lines = doctor._legacy_parser_warnings({"main": (True, ["HeaderTabs", "Widgets"])})
+    assert ["makes no tabs" in lines[0], "renders no widgets" in lines[1]] == [True, True]
+
+
 def _inst(monkeypatch, rc=0, out=OUT):
     calls = []
 
@@ -76,7 +81,7 @@ def test_the_probe_covers_each_extension_doctor_warns_about():
     with open(doctor.LEGACY_PARSER_PROBE, encoding="utf-8") as f:
         probe = f.read()
     needs = doctor._needs_legacy_parser()
-    assert set(needs) == {"SemanticMediaWiki", "Lingo"}
+    assert {"SemanticMediaWiki", "Lingo", "Widgets"} <= set(needs)
     for name in needs:
         assert "'%s'" % name in probe
 

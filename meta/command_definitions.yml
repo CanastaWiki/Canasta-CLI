@@ -767,8 +767,8 @@ commands:
       whether it can see visitors' addresses), whether the web container's startup `composer update` failed,
       whether the web container is crash-looping or failing its health
       check, with the startup error from its log and how to fix it, and
-      each wiki that loads Semantic MediaWiki or Lingo while it parses
-      pages with Parsoid (`$wgUseParsoidParser`), which neither works with.
+      each wiki that loads an extension that needs the legacy parser while
+      it parses pages with Parsoid (`$wgUseParsoidParser`).
     examples:
       - "canasta doctor"
       - "canasta doctor --host prod1.example.com"
@@ -1475,10 +1475,12 @@ commands:
       fails, what the command enabled is disabled again so the wikis keep
       loading.
 
-      Enabling Semantic MediaWiki or Lingo warns for each wiki that parses
-      pages with Parsoid, which MediaWiki 1.47 does by default: neither
-      works there. Set `$wgUseParsoidParser = false` for that wiki to keep
-      the legacy parser.
+      Enabling an extension that needs the legacy parser warns for each wiki
+      that parses pages with Parsoid, which MediaWiki 1.47 does by default.
+      Approved Revs, Description2, Header Tabs, Lingo, MagicNoCache,
+      NumerAlpha, Semantic Drilldown, Semantic MediaWiki, TitleIcon, Watch
+      Analytics and Widgets each lose a feature there. Set
+      `$wgUseParsoidParser = false` for that wiki to keep the legacy parser.
     examples:
       - "canasta extension enable VisualEditor,Cite"
     playbook: extension_enable.yml

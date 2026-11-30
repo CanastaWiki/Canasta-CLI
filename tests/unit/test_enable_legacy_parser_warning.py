@@ -1,6 +1,6 @@
-"""Enabling Semantic MediaWiki or Lingo warns for each wiki that parses
-pages with Parsoid, reading the wiki's parser and loaded extensions in the
-web container."""
+"""Enabling an extension that needs the legacy parser warns for each wiki
+that parses pages with Parsoid, reading the wiki's parser and loaded
+extensions in the web container."""
 
 import os
 import subprocess
