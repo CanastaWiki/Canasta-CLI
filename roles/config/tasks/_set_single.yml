@@ -1,11 +1,6 @@
 ---
 # Set a single config key with validation and side effects.
-# Input: _setting (str: "KEY=VALUE"), instance_path, force
-
-- name: Parse setting
-  ansible.builtin.set_fact:
-    _config_key: "{{ _setting.split('=', 1)[0] }}"
-    _config_value: "{{ _setting.split('=', 1)[1] }}"
+# Input: _config_key (str), _config_value (str), instance_path, force
 
 - name: Read the external database flag
   canasta_env:

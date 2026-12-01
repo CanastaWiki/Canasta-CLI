@@ -35,8 +35,14 @@
 - name: Read the plain web keys
   ansible.builtin.include_tasks: _read_web_env_keys.yml
 
+# Include vars, not facts: a fact would outlive the loop, and a config
+# unset later in the same play, as in an upgrade migration, would validate
+# its keys against the leftover value as if setting them.
 - name: Validate, apply side effects, and set each key
   ansible.builtin.include_tasks: _set_single.yml
+  vars:
+    _config_key: "{{ _setting.split('=', 1)[0] }}"
+    _config_value: "{{ _setting.split('=', 1)[1] }}"
   loop: "{{ _config_settings }}"
   loop_control:
     loop_var: _setting
