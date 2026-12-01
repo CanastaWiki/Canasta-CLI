@@ -33,7 +33,6 @@ REMOVED_SETTINGS = {
 # parses.
 NEEDS_LEGACY_PARSER = {
     "Description2": "Description2 derives no description from pages Parsoid parses",
-    "MagicNoCache": "MagicNoCache ignores __NOCACHE__ on pages Parsoid parses",
     "NumerAlpha": "NumerAlpha counters do not start at 1 on pages Parsoid parses",
     "SemanticDrilldown":
         "Semantic Drilldown ignores __SHOWINDRILLDOWN__ and __HIDEFROMDRILLDOWN__ "
