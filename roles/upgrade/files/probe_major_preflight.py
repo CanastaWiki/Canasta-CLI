@@ -34,7 +34,6 @@ REMOVED_SETTINGS = {
 NEEDS_LEGACY_PARSER = {
     "ApprovedRevs": "Approved Revs ignores __APPROVEDREVS__ on pages Parsoid parses",
     "Description2": "Description2 derives no description from pages Parsoid parses",
-    "HeaderTabs": "Header Tabs makes no tabs on pages Parsoid parses",
     "MagicNoCache": "MagicNoCache ignores __NOCACHE__ on pages Parsoid parses",
     "NumerAlpha": "NumerAlpha counters do not start at 1 on pages Parsoid parses",
     "SemanticDrilldown":
