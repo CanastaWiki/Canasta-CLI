@@ -340,6 +340,8 @@ def main():
 
     env_path = os.path.join(base, ".env")
     vector_php = os.path.join(base, "config", "settings", "global", "Vector.php")
+    footer_icon_php = os.path.join(base, "config", "settings", "global",
+                                   "CanastaFooterIcon.php")
     composer_local = os.path.join(base, "config", "composer.local.json")
     mycnf = os.path.join(base, "my.cnf")
     gitops_host = os.path.join(base, ".gitops-host")
@@ -355,6 +357,8 @@ def main():
         "files": {
             "vector_php": os.path.isfile(vector_php),
             "vector_php_has_default_skin": file_contains(vector_php, "wgDefaultSkin"),
+            "footer_icon_in_poweredby": file_contains(
+                footer_icon_php, "$wgFooterIcons['poweredby']['canasta']"),
             "composer_local": os.path.isfile(composer_local),
             "composer_local_empty_include": composer_local_empty_include(composer_local),
             "mycnf": os.path.isfile(mycnf),

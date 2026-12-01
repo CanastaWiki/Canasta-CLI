@@ -17,6 +17,7 @@
     - extract_secret_key.yml
     - migrate_directory_structure.yml
     - fix_vector_default_skin.yml
+    - move_canasta_footer_icon.yml
     - remove_empty_composer_local.yml
     - remove_legacy_git_dir.yml
     - remove_legacy_gitignore_files.yml

@@ -1,0 +1,11 @@
+---
+# Migration: give the Canasta footer badge its own footer icon group.
+# In MediaWiki 1.47 the MediaWiki badge is a <picture>, and a badge that
+# shares its 'poweredby' group renders on a different baseline beside it.
+
+- name: Move the Canasta footer badge to its own group
+  ansible.builtin.replace:
+    path: "{{ instance_path }}/config/settings/global/CanastaFooterIcon.php"
+    regexp: "^\\$wgFooterIcons\\['poweredby'\\]\\['canasta'\\]"
+    replace: "$wgFooterIcons['poweredbycanasta']['canasta']"
+  when: _mig.files.footer_icon_in_poweredby
