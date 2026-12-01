@@ -8,5 +8,4 @@ MagicNoCache: ignores __NOCACHE__ on them
 NumerAlpha: does not start its counters at 1 on them
 SemanticDrilldown: ignores __SHOWINDRILLDOWN__ and __HIDEFROMDRILLDOWN__ on them
 SemanticMediaWiki: stores no semantic data from them
-TitleIcon: shows no icons from them
 WatchAnalytics: ignores __NOPAGESCORE__ on them

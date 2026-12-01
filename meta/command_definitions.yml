@@ -995,7 +995,7 @@ commands:
       enabled without `$wgUseParsoidParser = false` are named for a look
       before the move. 1.47 parses pages with Parsoid by default, which
       Approved Revs, Description2, MagicNoCache, NumerAlpha,
-      Semantic Drilldown, Semantic MediaWiki, TitleIcon and Watch Analytics
+      Semantic Drilldown, Semantic MediaWiki and Watch Analytics
       do not fully work with.
       `--dry-run --allow-major` runs the checks of the installed version and
       changes nothing.
@@ -1483,7 +1483,7 @@ commands:
       Enabling an extension that needs the legacy parser warns for each wiki
       that parses pages with Parsoid, which MediaWiki 1.47 does by default.
       Approved Revs, Description2, Lingo, MagicNoCache, NumerAlpha,
-      Semantic Drilldown, Semantic MediaWiki, TitleIcon and Watch Analytics
+      Semantic Drilldown, Semantic MediaWiki and Watch Analytics
       each lose a feature there. Set
       `$wgUseParsoidParser = false` for that wiki to keep the legacy parser.
     examples:
