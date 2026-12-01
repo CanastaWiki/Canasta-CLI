@@ -262,7 +262,7 @@ def _config_set(tmp_path, value, wikis=PATH_FARM):
     (inst / "config" / "wikis.yaml").write_text(yaml.safe_dump({"wikis": wikis}))
     play_vars = dict(_load(DEFAULTS), **_load(CLASSIFIER))
     play_vars.update(instance_path=str(inst), canasta_root=REPO_ROOT,
-                     _setting="%s=%s" % (KEY, value))
+                     _config_key=KEY, _config_value=value)
     code, out = _play(tmp_path, [{"ansible.builtin.include_tasks": SET_SINGLE}],
                       play_vars)
     return code, out, (inst / ".env").read_text()

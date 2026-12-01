@@ -28,8 +28,6 @@
 - name: Read the plain web keys
   ansible.builtin.include_tasks: _read_web_env_keys.yml
 
-# A loop variable of its own: a config set earlier in the same play, as in
-# an upgrade migration, leaves _config_key behind as a fact.
 - name: Validate, unapply, and remove each key
   ansible.builtin.include_tasks: _unset_single.yml
   vars:
