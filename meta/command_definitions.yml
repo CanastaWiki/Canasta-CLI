@@ -1234,7 +1234,7 @@ commands:
       enabled without `$wgUseParsoidParser = false` are named for a look
       before the move. 1.47 parses pages with Parsoid by default, which
       Approved Revs, Description2, MagicNoCache, NumerAlpha,
-      Semantic Drilldown, Semantic MediaWiki, TitleIcon and Watch Analytics
+      Semantic Drilldown, Semantic MediaWiki and Watch Analytics
       do not fully work with.
       `--dry-run --allow-major` runs the checks of the installed version and
       changes nothing.
