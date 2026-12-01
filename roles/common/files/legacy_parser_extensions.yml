@@ -1,9 +1,7 @@
 ---
 # Extensions legacy_parser_probe.php looks for, with what each does on the
 # pages Parsoid parses.
-Description2: derives no description from them
 Lingo: marks up no terms on them
-MagicNoCache: ignores __NOCACHE__ on them
 NumerAlpha: does not start its counters at 1 on them
 SemanticDrilldown: ignores __SHOWINDRILLDOWN__ and __HIDEFROMDRILLDOWN__ on them
 SemanticMediaWiki: stores no semantic data from them

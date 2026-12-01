@@ -42,9 +42,9 @@ def test_warns_only_where_the_extension_runs_under_parsoid():
 
 
 def test_each_extension_gets_its_own_reason():
-    lines = doctor._legacy_parser_warnings({"main": (True, ["Description2", "NumerAlpha"])})
-    assert ["derives no description" in lines[0],
-            "does not start its counters" in lines[1]] == [True, True]
+    lines = doctor._legacy_parser_warnings({"main": (True, ["NumerAlpha", "WatchAnalytics"])})
+    assert ["does not start its counters" in lines[0],
+            "ignores __NOPAGESCORE__" in lines[1]] == [True, True]
 
 
 def _inst(monkeypatch, rc=0, out=OUT):
