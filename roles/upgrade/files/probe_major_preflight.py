@@ -32,7 +32,6 @@ REMOVED_SETTINGS = {
 # in MediaWiki 1.47 by default, with what each loses on the pages Parsoid
 # parses.
 NEEDS_LEGACY_PARSER = {
-    "ApprovedRevs": "Approved Revs ignores __APPROVEDREVS__ on pages Parsoid parses",
     "Description2": "Description2 derives no description from pages Parsoid parses",
     "MagicNoCache": "MagicNoCache ignores __NOCACHE__ on pages Parsoid parses",
     "NumerAlpha": "NumerAlpha counters do not start at 1 on pages Parsoid parses",
@@ -40,7 +39,6 @@ NEEDS_LEGACY_PARSER = {
         "Semantic Drilldown ignores __SHOWINDRILLDOWN__ and __HIDEFROMDRILLDOWN__ "
         "on pages Parsoid parses",
     "SemanticMediaWiki": "Semantic MediaWiki stores no data from pages Parsoid parses",
-    "TitleIcon": "TitleIcon shows no icons from pages Parsoid parses",
     "WatchAnalytics": "Watch Analytics ignores __NOPAGESCORE__ on pages Parsoid parses",
 }
 LEGACY_PARSER = re.compile(r"\$wgUseParsoidParser\s*=\s*false\b", re.I)
