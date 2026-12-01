@@ -125,6 +125,36 @@ def test_an_own_copy_of_a_dropped_extension_is_checked_as_a_user_extension(inst)
     assert probe.check(str(inst))["blockers"] == []
 
 
+def test_an_own_copy_of_a_bundled_extension_warns(inst):
+    _settings(inst, ["Cargo"])
+    _user_extension(inst, "Cargo", ">= 1.39")
+    found = probe.check(str(inst))
+    assert found["blockers"] == []
+    assert found["warnings"] == [
+        "extensions/Cargo replaces the Cargo that "
+        "MediaWiki 1.47's image bundles. Unless it is a version for 1.47, "
+        "remove it to use the bundled one."]
+
+
+@pytest.mark.parametrize("name,enabled,requires", [
+    ("MyExt", True, ">= 1.39"),
+    ("Cargo", False, ">= 1.39"),
+])
+def test_only_an_enabled_copy_of_a_bundled_extension_warns(inst, name, enabled, requires):
+    if enabled:
+        _settings(inst, [name])
+    _user_extension(inst, name, requires)
+    assert probe.check(str(inst))["warnings"] == []
+
+
+def test_a_blocked_copy_of_a_bundled_extension_only_blocks(inst):
+    _settings(inst, ["Cargo"])
+    _user_extension(inst, "Cargo", "< 1.44")
+    found = probe.check(str(inst))
+    assert len(found["blockers"]) == 1
+    assert found["warnings"] == []
+
+
 def test_php_8_2_in_the_operators_files_blocks(inst):
     _write(inst, "docker-compose.override.yml",
            "services:\n  web:\n    volumes:\n      - ./php.ini:/etc/php/8.2/apache2/conf.d/99.ini\n")

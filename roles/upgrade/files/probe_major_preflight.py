@@ -20,6 +20,51 @@ DROPPED = {
     "Lingo": "it has no version that works with MediaWiki 1.47",
 }
 
+# Extensions the 1.47 image bundles. A copy in the instance's extensions/
+# replaces the bundled one, so a copy kept from 1.43 runs instead of the
+# version made for 1.47.
+BUNDLED = frozenset({
+    "AbuseFilter", "AdminLinks", "AdvancedSearch", "AJAXPoll", "AntiSpoof",
+    "ApprovedRevs", "Arrays", "AWS", "Babel", "BetaFeatures", "Bootstrap",
+    "BootstrapComponents", "BreadCrumbs2", "Cargo", "CategoryTree",
+    "CharInsert", "CheckUser", "CirrusSearch", "Cite", "CiteThisPage", "cldr",
+    "CodeEditor", "CodeMirror", "Collection", "CommentStreams",
+    "CommonsMetadata", "ConfirmAccount", "ConfirmEdit", "ContactPage",
+    "ContributionScores", "CookieWarning", "CrawlerProtection",
+    "CreateRedirect", "CreateUserPage", "DataTransfer", "DeleteBatch",
+    "Description2", "Disambiguator", "DiscussionTools",
+    "DismissableSiteNotice", "DisplayTitle", "DynamicSidebar", "Echo",
+    "EditAccount", "Editcount", "Elastica", "EmailAuthorization", "EmbedVideo",
+    "EventLogging", "EventStreamConfig", "ExternalData", "FlexDiagrams",
+    "Gadgets", "GlobalNotice", "GoogleDocCreator", "GTag", "HeaderFooter",
+    "HeaderTabs", "HTMLTags", "ImageMap", "InlineComments", "InputBox",
+    "JWTAuth", "LabeledSectionTransclusion", "LDAPAuthentication2",
+    "LDAPAuthorization", "LDAPProvider", "LinkSuggest", "LinkTarget", "Linter",
+    "LockAuthor", "Lockdown", "LoginNotify", "LookupUser", "Loops",
+    "MagicNoCache", "Maps", "MassMessage", "MassMessageEmail", "Math",
+    "MediaUploader", "Mermaid", "MintyDocs", "MobileFrontend", "MsUpload",
+    "MultimediaViewer", "MyVariables", "NewUserMessage", "Nuke", "NumerAlpha",
+    "OATHAuth", "OAuth", "OpenGraphMeta", "OpenIDConnect", "PageExchange",
+    "PageForms", "PageImages", "PageSchemas", "ParserFunctions", "PdfHandler",
+    "PluggableAuth", "Poem", "Popups", "QuickInstantCommons",
+    "RandomSelection", "RegexFunctions", "RegularTooltips", "RelatedArticles",
+    "ReplaceText", "RevisionSlider", "RottenLinks", "RSS", "SandboxLink",
+    "SaveSpinner", "Scribunto", "SecureLinkFixer", "SemanticCompoundQueries",
+    "SemanticDependencyUpdater", "SemanticDrilldown",
+    "SemanticExtraSpecialProperties", "SemanticMediaWiki",
+    "SemanticResultFormats", "SemanticScribunto", "SemanticWatchlist",
+    "SimpleBatchUpload", "SimpleChanges", "SimpleMathJax", "SkinPerPage",
+    "SmiteSpam", "SocialProfile", "SpamBlacklist", "SubPageList",
+    "SyntaxHighlight_GeSHi", "TemplateData", "TemplateSandbox",
+    "TemplateStyles", "TemplateStylesExtender", "TemplateWizard",
+    "TextExtracts", "Thanks", "TimedMediaHandler", "TitleBlacklist",
+    "TitleIcon", "TwoColConflict", "UniversalLanguageSelector", "UploadWizard",
+    "UrlGetParameters", "UserFunctions", "UserMerge", "UserPageViewTracker",
+    "Variables", "VariablesLua", "VEForAll", "VisualEditor", "VoteNY",
+    "WatchAnalytics", "WhoIsWatching", "WhosOnline", "Widgets", "WikiEditor",
+    "WikiSEO", "WSOAuth"
+})
+
 # Settings MediaWiki 1.44 removed, with what replaces them.
 REMOVED_SETTINGS = {
     "wgInterwikiCentralDB": "$wgVirtualDomainsMapping['virtual-interwiki']",
@@ -262,6 +307,18 @@ def user_extension_blockers(base, enabled):
     return blockers, warnings
 
 
+def shadow_warnings(enabled, own, blockers):
+    warnings = []
+    for name in sorted(own & BUNDLED):
+        if name not in enabled or any(
+                b.startswith("extensions/%s " % name) for b in blockers):
+            continue
+        warnings.append("extensions/%s replaces the %s that MediaWiki 1.47's "
+                        "image bundles. Unless it is a version for 1.47, remove "
+                        "it to use the bundled one." % (name, name))
+    return warnings
+
+
 def php82_blockers(base, build_args):
     blockers = []
     candidates = ["docker-compose.override.yml",
@@ -312,6 +369,7 @@ def check(base, build_args=(), need_backup=False):
     more_blockers, more_warnings = user_extension_blockers(base, enabled)
     blockers += more_blockers
     warnings += more_warnings
+    warnings += shadow_warnings(enabled, own, more_blockers)
     blockers += php82_blockers(base, build_args)
     if env_value(base, "CANASTA_ELASTICSEARCH_IMAGE"):
         warnings.append("CANASTA_ELASTICSEARCH_IMAGE is set. Search moves to the "
