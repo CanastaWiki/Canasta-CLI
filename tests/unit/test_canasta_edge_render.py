@@ -259,6 +259,16 @@ def test_rate_limits_follow_the_instance_settings():
     assert "sc_gpc_rate(1,0) gt %d" % edge.DEFAULT_ERROR_RATE in default
 
 
+def test_the_error_limit_leaves_static_files_and_resourceloader_alone():
+    cfg = edge.render([_inst()])["files"]["haproxy.cfg"]
+    for kind in ("dynamic", "default"):
+        backend = cfg.split("backend be_wiki1_%s\n" % kind, 1)[1].split("\n\n", 1)[0]
+        deny = next(l for l in backend.splitlines() if "sc_gpc_rate(1,0)" in l)
+        count = next(l for l in backend.splitlines() if "sc-inc-gpc(1,0)" in l)
+        assert "!{ var(txn.static) -m bool }" in deny
+        assert "!{ var(txn.static) -m bool }" in count
+
+
 def test_maxconn_can_be_overridden():
     inst = _inst(env={"CANASTA_EDGE_DYNAMIC_MAXCONN": "4", "CANASTA_EDGE_DEFAULT_MAXCONN": "40"})
     assert edge.backend_limits(inst) == (4, 40)
