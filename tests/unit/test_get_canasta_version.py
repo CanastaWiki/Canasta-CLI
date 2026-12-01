@@ -99,3 +99,29 @@ def test_native_mode_checks_out_the_named_release():
                   "--native", "--version", "5.0.0-rc.1")
     assert result.returncode == 0, result.stderr
     assert "checkout --quiet v5.0.0-rc.1" in result.stdout
+
+
+def _latest(tag_lines, git=True):
+    """latest_release_tag() against stubbed git ls-remote or tags API output."""
+    with open(INSTALLER) as f:
+        body = re.sub(r'\nmain "\$@"\s*$', "\n", f.read())
+    if git:
+        stub = f"git() {{ printf '%s\\n' {tag_lines}; }}\n"
+    else:
+        stub = (f"command() {{ [[ $2 == curl ]]; }}\n"
+                f"curl() {{ printf '%s\\n' {tag_lines}; }}\n")
+    return subprocess.run(
+        ["bash", "-c", body + stub + 'echo "tag=$(latest_release_tag)"'],
+        capture_output=True, text=True, env={"PATH": os.environ["PATH"]},
+    ).stdout
+
+
+def test_the_default_is_the_latest_release_of_the_default_major():
+    refs = " ".join(f"'0 refs/tags/{t}'" for t in
+                    ["v4.9.0", "v4.35.1", "v5.0.0-rc.2", "v5.0.0", "v5.1.0"])
+    assert "tag=v4.35.1" in _latest(refs)
+
+
+def test_the_tags_api_fallback_keeps_the_default_major():
+    names = " ".join(f"'\"name\": \"{t}\",'" for t in ["v5.0.0", "v4.35.1", "v4.9.0"])
+    assert "tag=v4.35.1" in _latest(names, git=False)

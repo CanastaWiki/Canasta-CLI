@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # get-canasta.sh — Install or upgrade to the Ansible-based Canasta CLI.
 #
-# By default this installs the latest released version of the CLI (the
-# highest vX.Y.Z tag); pass --dev to track the development branch (the
+# By default this installs the latest release of the default major version
+# (DEFAULT_MAJOR below); pass --dev to track the development branch (the
 # head of main) instead, or --version to install a given release. This
 # mirrors 'canasta upgrade', which also defaults to the latest release and
 # takes --dev for development builds.
@@ -52,6 +52,9 @@ MODE=""
 PREFIX=""
 DEV=false
 VERSION_TAG=""
+# The major version a default install gets. A newer major is installed only
+# with --version.
+DEFAULT_MAJOR=4
 
 # --- Helpers -----------------------------------------------------------------
 
@@ -65,23 +68,22 @@ need_cmd() {
     fi
 }
 
-# Highest vX.Y.Z release tag on the repo (e.g. v4.0.4); empty on failure.
-# Prefers git ls-remote (no API rate limits); falls back to the GitHub
-# tags API via curl. The Releases API is intentionally not used — it pins
-# v3.7.0 as 'latest' for legacy clients. Mirrors the resolver in canasta.py
-# and the canasta-docker wrapper.
+# Highest release tag of DEFAULT_MAJOR on the repo (e.g. v4.0.4); empty on
+# failure. Prefers git ls-remote (no API rate limits); falls back to the
+# GitHub tags API via curl. The Releases API is intentionally not used — it
+# pins v3.7.0 as 'latest' for legacy clients.
 latest_release_tag() {
     local tag=""
     if command -v git >/dev/null 2>&1; then
         tag="$(git ls-remote --tags --refs "$REPO_URL" 'v*' 2>/dev/null \
             | sed 's#.*refs/tags/##' \
-            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+            | grep -E "^v${DEFAULT_MAJOR}\\.[0-9]+\\.[0-9]+\$" \
             | sort -V | tail -1 || true)"
     fi
     if [[ -z "$tag" ]] && command -v curl >/dev/null 2>&1; then
         tag="$(curl -fsSL "https://api.github.com/repos/CanastaWiki/Canasta-CLI/tags" 2>/dev/null \
-            | grep -oE '"name": *"v[0-9]+\.[0-9]+\.[0-9]+"' \
-            | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' \
+            | grep -oE "\"name\": *\"v${DEFAULT_MAJOR}\\.[0-9]+\\.[0-9]+\"" \
+            | grep -oE "v${DEFAULT_MAJOR}\\.[0-9]+\\.[0-9]+" \
             | sort -V | tail -1 || true)"
     fi
     printf '%s' "$tag"
