@@ -3,7 +3,6 @@
 # pages Parsoid parses.
 ApprovedRevs: ignores __APPROVEDREVS__ on them
 Description2: derives no description from them
-HeaderTabs: makes no tabs on them
 Lingo: marks up no terms on them
 MagicNoCache: ignores __NOCACHE__ on them
 NumerAlpha: does not start its counters at 1 on them

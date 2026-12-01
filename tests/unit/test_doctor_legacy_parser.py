@@ -42,8 +42,8 @@ def test_warns_only_where_the_extension_runs_under_parsoid():
 
 
 def test_each_extension_gets_its_own_reason():
-    lines = doctor._legacy_parser_warnings({"main": (True, ["HeaderTabs", "TitleIcon"])})
-    assert ["makes no tabs" in lines[0], "shows no icons" in lines[1]] == [True, True]
+    lines = doctor._legacy_parser_warnings({"main": (True, ["Description2", "TitleIcon"])})
+    assert ["derives no description" in lines[0], "shows no icons" in lines[1]] == [True, True]
 
 
 def _inst(monkeypatch, rc=0, out=OUT):
