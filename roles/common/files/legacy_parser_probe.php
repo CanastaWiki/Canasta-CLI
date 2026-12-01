@@ -1,2 +1,2 @@
 echo 'parsoid ', ( MediaWiki\MediaWikiServices::getInstance()->getMainConfig()->get( 'UseParsoidParser' ) ? 1 : 0 ), "\n";
-foreach ( [ 'ApprovedRevs', 'Description2', 'HeaderTabs', 'Lingo', 'MagicNoCache', 'NumerAlpha', 'SemanticDrilldown', 'SemanticMediaWiki', 'TitleIcon', 'WatchAnalytics' ] as $canastaExtension ) { if ( MediaWiki\Registration\ExtensionRegistry::getInstance()->isLoaded( $canastaExtension ) ) { echo "loaded $canastaExtension\n"; } }
+foreach ( [ 'ApprovedRevs', 'Description2', 'Lingo', 'MagicNoCache', 'NumerAlpha', 'SemanticDrilldown', 'SemanticMediaWiki', 'TitleIcon', 'WatchAnalytics' ] as $canastaExtension ) { if ( MediaWiki\Registration\ExtensionRegistry::getInstance()->isLoaded( $canastaExtension ) ) { echo "loaded $canastaExtension\n"; } }
