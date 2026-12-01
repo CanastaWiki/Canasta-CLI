@@ -829,7 +829,9 @@ def _backend_rules(inst, kind, rootless=False):
     # Counter 0 counts requests other than static files and ResourceLoader,
     # which a page pulls in by the dozen. Counter 1 counts the errors the
     # instance returns, not the edge's own 429s, which would otherwise keep
-    # a client that is still browsing locked out.
+    # a client that is still browsing locked out. Neither counts or denies
+    # static files and ResourceLoader: a page with broken image links draws
+    # a 404 for each, and would otherwise lose its own styles and scripts.
     out += [
         "    stick-table type ipv6 size 100k expire 1m store gpc_rate(2,%s)" % RATE_WINDOW,
         "    http-request track-sc0 src" + (" if " + " ".join(exempt) if exempt else ""),
@@ -841,8 +843,10 @@ def _backend_rules(inst, kind, rootless=False):
             "!{ var(txn.static) -m bool }" % rate,
         ]
     out += [
-        "    http-request deny deny_status 429 if { sc_gpc_rate(1,0) gt %d }" % DEFAULT_ERROR_RATE,
-        "    http-response sc-inc-gpc(1,0) if { status 400:499 }",
+        "    http-request deny deny_status 429 if { sc_gpc_rate(1,0) gt %d } "
+        "!{ var(txn.static) -m bool }" % DEFAULT_ERROR_RATE,
+        "    http-response sc-inc-gpc(1,0) if { status 400:499 } "
+        "!{ var(txn.static) -m bool }",
     ]
     return out
 
