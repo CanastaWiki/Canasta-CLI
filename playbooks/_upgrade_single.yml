@@ -118,13 +118,31 @@
     _upgrade_failures: "{{ (_upgrade_failures | default([])) + [_upgrade_db_password_reason] }}"
   when: _upgrade_db_password_reason | length > 0
 
+- name: Reset the override check for this instance
+  ansible.builtin.set_fact:
+    _upgrade_override_reason: ''
+
+- name: Check docker-compose.override.yml for what would defeat the upgrade
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/upgrade/tasks/check_compose_override.yml"
+  when:
+    - not (unfinished_pull | bool)
+    - _upgrade_caddy_tls.tls_directives | default([]) | length == 0
+    - _upgrade_space_reason | length == 0
+    - _upgrade_db_password_reason | length == 0
+
+- name: Skip an instance whose override would defeat the upgrade
+  ansible.builtin.set_fact:
+    _upgrade_failures: "{{ (_upgrade_failures | default([])) + [_upgrade_override_reason] }}"
+  when: _upgrade_override_reason | length > 0
+
 - name: Decide whether the instance upgrades
   ansible.builtin.set_fact:
     _upgrade_skip: >-
       {{ (unfinished_pull | bool)
          or (_upgrade_caddy_tls.tls_directives | default([]) | length > 0)
          or (_upgrade_space_reason | length > 0)
-         or (_upgrade_db_password_reason | length > 0) }}
+         or (_upgrade_db_password_reason | length > 0)
+         or (_upgrade_override_reason | length > 0) }}
 
 - name: Run upgrade role (migrations + refresh + restart)
   when: not (_upgrade_skip | bool)
