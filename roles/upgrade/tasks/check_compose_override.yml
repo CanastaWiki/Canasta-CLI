@@ -1,0 +1,26 @@
+---
+# Refuse an upgrade that docker-compose.override.yml would defeat: an image
+# it pins for a service whose image the upgrade moves, or an elasticsearch
+# service the stack no longer defines (see canasta_override_upgrade_problems).
+# Compose merges the override into every start, so either survives the
+# upgrade and shows only afterwards.
+#
+# Input: instance_id, instance_path
+# Output: _upgrade_override_reason ('' when the upgrade may go ahead)
+
+- name: Read docker-compose.override.yml
+  ansible.builtin.slurp:
+    src: "{{ instance_path }}/docker-compose.override.yml"
+  register: _override_file
+  failed_when: false
+
+- name: Note what in docker-compose.override.yml blocks the upgrade
+  ansible.builtin.set_fact:
+    _upgrade_override_reason: >-
+      {{ ("'" ~ instance_id ~ "': not upgraded, because "
+          ~ _override_problems | join(' '))
+         if _override_problems | length > 0 else '' }}
+  vars:
+    _override_problems: >-
+      {{ (_override_file.content | b64decode | canasta_override_upgrade_problems)
+         if _override_file.content is defined else [] }}

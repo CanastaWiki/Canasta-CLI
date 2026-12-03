@@ -67,6 +67,7 @@ def _run(tmp_path, env_content, volume):
                  "instance_path": str(site), "inspect_command": "docker",
                  "unfinished_pull": False,
                  "_upgrade_caddy_tls": {}, "_upgrade_space_reason": "",
+                 "_upgrade_override_reason": "",
                  "ansible_python_interpreter": sys.executable},
         "tasks": tasks,
     }]))
