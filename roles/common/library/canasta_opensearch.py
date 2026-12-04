@@ -88,7 +88,7 @@ from ansible.module_utils.canasta_env_lines import read_env_file
 from ansible.module_utils.canasta_edge_render import ACME_IMAGE
 from ansible.module_utils.canasta_opensearch_render import (
     ADMIN_CN, CLUSTER_SETTINGS, CONF_DIR, CONF_VOLUME, CONTAINER,
-    GLOBAL_SETTINGS, IMAGE, LAYER_FILE, NODE_CN, PROJECT, SECURITY_DIR,
+    GLOBAL_SETTINGS, IMAGE, LAYER_FILE, NETWORK, NODE_CN, PROJECT, SECURITY_DIR,
     WIKI_SETTINGS, heap_mb,
     index_base_name, instance_role, render_compose, render_global_settings,
     render_internal_users, render_layer, render_roles_mapping,
@@ -362,6 +362,41 @@ def start_cluster(run, compose_command, os_dir, recreate):
         raise OpenSearchError("Could not start OpenSearch: %s" % _tail(out, err))
 
 
+def network_is_open(run, inspect):
+    """True when the cluster's network exists and is not internal, as an
+    earlier release made it."""
+    rc, out, _ = run([inspect, "network", "inspect", NETWORK, "--format", "{{.Internal}}"])
+    return rc == 0 and out.strip().lower() == "false"
+
+
+def replace_open_network(run, inspect, compose_command, os_dir):
+    """Recreate the cluster on an internal network. Compose cannot change a
+    network other projects' containers are attached to, so the instances'
+    web containers are detached first and attached again after."""
+    rc, out, err = run([inspect, "ps", "-a", "--filter", "network=" + NETWORK,
+                        "--format", "{{.Names}}"])
+    if rc != 0:
+        raise OpenSearchError("Could not list the containers on %s: %s"
+                              % (NETWORK, _tail(out, err)))
+    attached = [n for n in out.split() if n != CONTAINER]
+    for name in attached:
+        rc, out, err = run([inspect, "network", "disconnect", NETWORK, name])
+        if rc != 0:
+            raise OpenSearchError("Could not detach %s from %s: %s"
+                                  % (name, NETWORK, _tail(out, err)))
+    stop_cluster(run, compose_command, os_dir)
+    if run([inspect, "network", "inspect", NETWORK])[0] == 0:
+        rc, out, err = run([inspect, "network", "rm", NETWORK])
+        if rc != 0:
+            raise OpenSearchError("Could not remove %s: %s" % (NETWORK, _tail(out, err)))
+    start_cluster(run, compose_command, os_dir, recreate=False)
+    for name in attached:
+        rc, out, err = run([inspect, "network", "connect", NETWORK, name])
+        if rc != 0:
+            raise OpenSearchError("Could not attach %s to %s again: %s"
+                                  % (name, NETWORK, _tail(out, err)))
+
+
 def stop_cluster(run, compose_command, os_dir):
     """Stop the cluster, keeping its volumes for the next instance."""
     if not os.path.exists(os.path.join(os_dir, "docker-compose.yml")):
@@ -611,7 +646,12 @@ def _sync(run, inspect, compose_command, os_dir, instance_id, instance_path, mem
     compose_changed = (_read(applied) or "").strip() != project
     result["heap_mb"] = heap
     was_running = running(run, inspect)
-    if not was_running or compose_changed or conf_changed:
+    if network_is_open(run, inspect):
+        replace_open_network(run, inspect, compose_command, os_dir)
+        _write_if_changed(applied, project + "\n")
+        result["restarted"] = was_running
+        changed = True
+    elif not was_running or compose_changed or conf_changed:
         start_cluster(run, compose_command, os_dir, recreate=conf_changed and was_running)
         _write_if_changed(applied, project + "\n")
         result["restarted"] = was_running
