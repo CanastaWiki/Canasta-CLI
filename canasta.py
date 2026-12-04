@@ -426,6 +426,22 @@ def _version_major(version):
     return int(m.group(1)) if m else None
 
 
+def _wrapper_target_major():
+    """The major CANASTA_MAJOR_STEP names when it is above this CLI's own
+    major, which only the canasta-docker wrapper sets, else None."""
+    value = os.environ.get("CANASTA_MAJOR_STEP", "")
+    if not value.isdigit():
+        return None
+    try:
+        with open(os.path.join(SCRIPT_DIR, "VERSION")) as f:
+            installed = _version_major(f.read())
+    except OSError:
+        installed = None
+    if installed is None or int(value) <= installed:
+        return None
+    return int(value)
+
+
 def _self_update_target(git, dev, allow_major, current_version):
     """The ref to move to and a hint about a newer major, or None (after
     saying why) when there is no release to move to."""
@@ -3045,12 +3061,14 @@ def main():
     if command_name == "upgrade":
         # Set by the canasta-docker wrapper for 'upgrade --allow-major' to
         # a higher major: this run only upgrades, checks and backs up the
-        # instances, and the wrapper moves the CLI if it succeeds.
-        step_major = os.environ.get("CANASTA_MAJOR_STEP")
-        if step_major:
+        # instances, and the wrapper moves the CLI if it succeeds. A native
+        # install re-runs itself with it set to 1 after stepping to the
+        # latest release of its major; that run goes on to the new major.
+        step_major = _wrapper_target_major()
+        if step_major is not None:
             sys.exit(0 if before_major_upgrade(
                 ansible_playbook, command_name, args, data,
-                int(step_major)) else 1)
+                step_major) else 1)
         self_update_cli(
             dev=getattr(args, "dev", False),
             allow_major=getattr(args, "allow_major", False),
