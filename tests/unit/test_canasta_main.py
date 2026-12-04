@@ -329,7 +329,7 @@ class TestUpgradeSelfUpdate:
     def test_the_docker_step_only_checks_and_backs_up(
             self, harness, monkeypatch, passed, code):
         # canasta-docker sets CANASTA_MAJOR_STEP and moves the CLI itself.
-        monkeypatch.setenv("CANASTA_MAJOR_STEP", "5")
+        monkeypatch.setenv("CANASTA_MAJOR_STEP", "6")
         steps = []
         monkeypatch.setattr(canasta, "self_update_cli",
                             lambda **kw: steps.append("self-update"))
@@ -337,4 +337,29 @@ class TestUpgradeSelfUpdate:
             canasta, "before_major_upgrade",
             lambda pb, name, args, data, major: steps.append(major) or passed)
         assert _run(monkeypatch, ["upgrade", "--allow-major"]) == code
-        assert steps == [5]
+        assert steps == [6]
+
+    def test_the_run_after_a_native_step_goes_on_to_the_new_major(
+            self, harness, monkeypatch):
+        # A native install re-runs itself with CANASTA_MAJOR_STEP=1 after
+        # stepping to the latest release of its major.
+        monkeypatch.setenv("CANASTA_MAJOR_STEP", "1")
+        steps = []
+        monkeypatch.setattr(
+            canasta, "self_update_cli",
+            lambda **kw: steps.append(("self-update", kw["allow_major"])))
+        monkeypatch.setattr(
+            canasta, "before_major_upgrade",
+            lambda pb, name, args, data, major: steps.append(major) or True)
+        assert _run(monkeypatch, ["upgrade", "--allow-major"]) == "exec"
+        assert steps == [("self-update", True)]
+
+    @pytest.mark.parametrize("value,target", [
+        ("", None), ("1", None), ("5", None), ("6", 6), ("six", None),
+    ])
+    def test_only_a_higher_major_is_the_wrappers_target(
+            self, monkeypatch, value, target):
+        monkeypatch.setenv("CANASTA_MAJOR_STEP", value)
+        with open(os.path.join(canasta.SCRIPT_DIR, "VERSION")) as f:
+            assert f.read().startswith("5.")
+        assert canasta._wrapper_target_major() == target
