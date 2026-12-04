@@ -929,7 +929,7 @@ fi
 # shell aliases aren't expanded in non-interactive scripts, but binary
 # wrappers (the common case) do report "podman" here.
 ENGINE_OPTS=()
-if "$CONTAINER_ENGINE" --version 2>/dev/null | grep -qi 'podman'; then
+if grep -qi 'podman' <<< "$("$CONTAINER_ENGINE" --version 2>/dev/null)"; then
     ENGINE_OPTS+=(--userns=keep-id)
 fi
 
