@@ -93,8 +93,7 @@ latest_release_tag() {
 release_tag_exists() {
     local tag="$1"
     if command -v git >/dev/null 2>&1; then
-        git ls-remote --tags --refs "$REPO_URL" "refs/tags/${tag}" 2>/dev/null \
-            | grep -q "refs/tags/${tag}$"
+        grep -q "refs/tags/${tag}$" <<< "$(git ls-remote --tags --refs "$REPO_URL" "refs/tags/${tag}" 2>/dev/null)"
         return
     fi
     curl -fsS -o /dev/null \
