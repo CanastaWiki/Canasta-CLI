@@ -3,7 +3,11 @@ parser while it parses pages with Parsoid."""
 
 import inspect
 import os
+import shutil
+import subprocess
 import sys
+
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(
     os.path.dirname(os.path.abspath(__file__)))))
@@ -85,7 +89,42 @@ def test_the_probe_covers_each_extension_doctor_warns_about():
     assert {"SemanticMediaWiki", "Lingo"} <= set(needs)
     assert "TitleIcon" not in needs
     for name in needs:
-        assert "'%s'" % name in probe
+        assert "'%s' =>" % name in probe
+
+
+STUBS = """<?php
+namespace MediaWiki {
+    class MediaWikiServices {
+        public static function getInstance() { return new self; }
+        public function getMainConfig() { return $this; }
+        public function get( $name ) { return true; }
+    }
+}
+namespace MediaWiki\\Registration {
+    class ExtensionRegistry {
+        public static $loaded = [];
+        public static function getInstance() { return new self; }
+        public function isLoaded( $name ) { return in_array( $name, self::$loaded, true ); }
+    }
+}
+namespace {
+MediaWiki\\Registration\\ExtensionRegistry::$loaded = %s;
+%s
+}
+"""
+
+
+@pytest.mark.skipif(shutil.which("php") is None, reason="needs php")
+def test_the_probe_reports_extensions_by_directory_name(tmp_path):
+    with open(doctor.LEGACY_PARSER_PROBE, encoding="utf-8") as f:
+        probe = f.read()
+    script = tmp_path / "probe.php"
+    script.write_text(STUBS % ("[ 'Approved Revs', 'Flex Diagrams', 'PageImages', 'Cite' ]", probe))
+    out = subprocess.run(["php", str(script)], capture_output=True, text=True,
+                         check=True).stdout
+    found = doctor._parse_parser_probe("@@wiki main\n" + out)
+    assert found == {"main": (True, ["ApprovedRevs", "FlexDiagrams", "PageImages"])}
+    assert len(doctor._legacy_parser_warnings(found)) == 3
 
 
 def test_a_paused_instance_is_not_probed():

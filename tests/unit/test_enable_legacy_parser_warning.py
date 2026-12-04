@@ -79,3 +79,11 @@ def test_other_extensions_are_not_checked(tmp_path, names):
     out, command = _run(tmp_path, names, BOTH_PARSOID)
     assert command is None
     assert "Warning:" not in out
+
+
+def test_an_extension_registered_under_another_name_warns(tmp_path):
+    out, _ = _run(tmp_path, "ApprovedRevs",
+                  "@@wiki main\nparsoid 1\nloaded ApprovedRevs\n")
+    assert ("Warning: main: ApprovedRevs is loaded but pages are parsed with "
+            "Parsoid, so it shows the newest version of files on them, not the "
+            "approved one.") in out
