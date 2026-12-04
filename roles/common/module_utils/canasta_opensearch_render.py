@@ -103,8 +103,11 @@ services:
     networks:
       opensearch: {}
 networks:
+  # Internal: OpenSearch makes no outbound connections. The instances' web
+  # containers keep their own network for those.
   opensearch:
     name: %(network)s
+    internal: true
 volumes:
   data:
     name: %(data_volume)s

@@ -35,6 +35,9 @@ class FakeCluster:
         self.mappings = {}
         self.deleted_indexes = []
         self.certificate_runs = 0
+        # The cluster's network: None (absent), "true" (internal) or "false".
+        self.network = None
+        self.attached = []
 
     def __call__(self, argv, env=None, cwd=None, data=None):
         self.calls.append(list(argv))
@@ -42,10 +45,18 @@ class FakeCluster:
             self.stdin.append(data)
         if argv[0] == "docker" and argv[1] == "compose":
             if "up" in argv:
+                if self.network == "false":
+                    # What Compose does: it stops the cluster, then cannot
+                    # replace a network other containers are attached to.
+                    self.running = False
+                    return 1, "", "network canasta-opensearch has active endpoints"
                 self.running = True
                 self.volume = True
+                self.network = self.network or "true"
             elif "down" in argv:
                 self.running = False
+                if not self.attached:
+                    self.network = None
             return 0, "", ""
         verb = argv[1]
         if verb == "info":
@@ -55,7 +66,26 @@ class FakeCluster:
         if verb == "volume":
             return (0 if self.volume else 1), "", ""
         if verb == "ps":
+            if "network=" + render.NETWORK in argv:
+                names = self.attached + ([render.CONTAINER] if self.network else [])
+                return 0, "".join(n + "\n" for n in names), ""
             return 0, ("abc\n" if self.running else ""), ""
+        if verb == "network":
+            action = argv[2]
+            if action == "inspect":
+                if self.network is None:
+                    return 1, "", "network %s not found" % argv[3]
+                return 0, self.network + "\n", ""
+            if action == "rm":
+                self.network = None
+                return 0, "", ""
+            container = argv[4]
+            if action == "disconnect":
+                self.attached.remove(container)
+            elif action == "connect":
+                assert self.network == "true"
+                self.attached.append(container)
+            return 0, "", ""
         if verb == "run":
             self._run(argv)
             return 0, "", ""
@@ -279,6 +309,39 @@ def test_a_second_sync_with_nothing_changed_restarts_nothing(tmp_path):
     assert len(run.compose_calls()) == ups
     assert not result.get("restarted")
     assert not result["changed"]
+
+
+def test_the_cluster_network_is_internal(tmp_path):
+    run, os_dir = FakeCluster(), tmp_path / "opensearch"
+    _sync(run, os_dir, "a", _instance(tmp_path, "a"))
+    networks = yaml.safe_load(_read(os_dir, "docker-compose.yml"))["networks"]
+    assert networks["opensearch"]["internal"] is True
+    assert not any(c[1:3] == ["network", "disconnect"] for c in run.calls)
+
+
+def test_an_open_network_from_an_earlier_release_is_made_internal(tmp_path):
+    run, os_dir = FakeCluster(), tmp_path / "opensearch"
+    a = _instance(tmp_path, "a")
+    _sync(run, os_dir, "a", a)
+    # As 5.0.0 release candidates left it: open, with web containers on it.
+    run.network = "false"
+    run.attached = ["a-web-1", "b-web-1"]
+    result = _sync(run, os_dir, "a", a)
+    assert run.network == "true"
+    assert run.running
+    assert sorted(run.attached) == ["a-web-1", "b-web-1"]
+    assert result["restarted"] is True
+    steps = [("down" if "down" in c else "up") if c[1] == "compose" else c[2]
+             for c in run.calls
+             if c[1] == "compose" or c[1:3] in (["network", "disconnect"],
+                                                ["network", "connect"])]
+    assert steps[-6:] == ["disconnect", "disconnect", "down", "up",
+                          "connect", "connect"]
+    # Once internal, a sync replaces nothing.
+    calls = len(run.calls)
+    _sync(run, os_dir, "a", a)
+    assert not any(c[1:3] in (["network", "disconnect"], ["network", "rm"])
+                   for c in run.calls[calls:])
 
 
 def test_the_largest_member_heap_restarts_the_cluster(tmp_path):
