@@ -245,17 +245,23 @@
         - (_preflight_user_systemd.rc | default(1)) != 0
 
     # One edge serves a host, in one runtime; its network cannot reach
-    # containers in the other.
+    # containers in the other. Under Podman, DOCKER_HOST is Podman's socket, so
+    # a plain `docker ps` would find Podman's own edge: Docker is asked on its
+    # daemons' sockets instead.
     - name: Look for an edge in the other container runtime
       ansible.builtin.shell:
         cmd: >-
-          command -v {{ _preflight_other_runtime }} >/dev/null 2>&1 &&
-          {{ _preflight_other_runtime }} ps -a -q --filter 'name=^canasta-edge$' 2>/dev/null
+          {% if compose_command | default('docker compose') is search('podman') %}
+          command -v docker >/dev/null 2>&1 || exit 0;
+          for s in /var/run/docker.sock "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock"; do
+          [ -S "$s" ] || continue;
+          docker -H "unix://$s" ps -a -q --filter 'name=^canasta-edge$' 2>/dev/null;
+          done; true
+          {% else %}
+          command -v podman >/dev/null 2>&1 &&
+          podman ps -a -q --filter 'name=^canasta-edge$' 2>/dev/null
           || true
-      vars:
-        _preflight_other_runtime: >-
-          {{ 'docker' if (compose_command | default('docker compose') is search('podman'))
-             else 'podman' }}
+          {% endif %}
       register: _preflight_other_edge
       changed_when: false
       failed_when: false
