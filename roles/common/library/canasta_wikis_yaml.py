@@ -97,7 +97,7 @@ def read_wikis(instance_path):
     path = wikis_yaml_path(instance_path)
     if not os.path.exists(path):
         return []
-    with open(path, "r") as f:
+    with open(path, "r", encoding="utf-8") as f:
         data = yaml.safe_load(f) or {}
     if not isinstance(data, dict):
         raise ValueError("top level is not a mapping")
@@ -112,8 +112,8 @@ def write_wikis(instance_path, wikis):
         os.makedirs(directory)
         os.chmod(directory, 0o755)
     data = {"wikis": wikis}
-    with open(path, "w") as f:
-        yaml.dump(data, f, default_flow_style=False, sort_keys=False)
+    with open(path, "w", encoding="utf-8") as f:
+        yaml.dump(data, f, allow_unicode=True, default_flow_style=False, sort_keys=False)
     # The web container reads it as a different user; the operator's
     # umask must not decide whether it can.
     os.chmod(path, 0o644)

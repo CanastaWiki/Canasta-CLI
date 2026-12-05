@@ -87,7 +87,7 @@ def read_config(path):
     """Read settings.yaml and return the config dict."""
     if not os.path.exists(path):
         return {"extensions": [], "skins": []}
-    with open(path, "r") as f:
+    with open(path, "r", encoding="utf-8") as f:
         data = yaml.safe_load(f) or {}
     return {
         "extensions": data.get("extensions") or [],
@@ -112,9 +112,9 @@ def write_config(path, config):
         data["extensions"] = extensions
     if skins:
         data["skins"] = skins
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         f.write(HEADER)
-        yaml.dump(data, f, default_flow_style=False, sort_keys=False)
+        yaml.dump(data, f, allow_unicode=True, default_flow_style=False, sort_keys=False)
     # Read by MediaWiki in the web container, as a different user.
     os.chmod(path, 0o644)
 
