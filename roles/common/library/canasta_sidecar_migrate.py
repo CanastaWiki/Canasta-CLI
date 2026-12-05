@@ -59,7 +59,7 @@ from ansible.module_utils.canasta_sidecar_render import (
 def _read_yaml(path):
     if not os.path.exists(path):
         return None
-    with open(path) as handle:
+    with open(path, encoding="utf-8") as handle:
         return yaml.safe_load(handle)
 
 
@@ -118,9 +118,9 @@ def run_module():
     # Write merged sidecars.yaml.
     merged = existing + plan["sidecars"]
     os.makedirs(os.path.dirname(sidecars_path), mode=0o755, exist_ok=True)
-    with open(sidecars_path, "w") as handle:
+    with open(sidecars_path, "w", encoding="utf-8") as handle:
         yaml.dump({"sidecars": merged}, handle,
-                  default_flow_style=False, sort_keys=False)
+                  allow_unicode=True, default_flow_style=False, sort_keys=False)
 
     # Rewrite (or remove) the override. Remove only when nothing meaningful
     # remains — no services and no other top-level keys besides version.
@@ -130,9 +130,9 @@ def run_module():
     if not remaining.get("services") and not meaningful:
         os.remove(override_path)
     else:
-        with open(override_path, "w") as handle:
+        with open(override_path, "w", encoding="utf-8") as handle:
             yaml.dump(remaining, handle,
-                      default_flow_style=False, sort_keys=False)
+                      allow_unicode=True, default_flow_style=False, sort_keys=False)
 
     module.exit_json(**result)
 
