@@ -44,8 +44,8 @@ class _FakePopen:
 
 
 class _NoLines:
-    def readline(self):
-        return ""
+    def read1(self, size=-1):
+        return b""
 
 
 @pytest.fixture

@@ -326,19 +326,19 @@ class _FakePopen:
         self.kw = kw
         self._rc = (_FakePopen.returncodes.pop(0)
                     if _FakePopen.returncodes else 0)
-        self.stdout = _Lines(["line1\n", "line2\n"])
+        self.stdout = _Chunks([b"line1\n", b"line2\n"])
         _FakePopen.instances.append(self)
 
     def wait(self, timeout=None):
         return self._rc
 
 
-class _Lines:
-    def __init__(self, lines):
-        self._lines = list(lines)
+class _Chunks:
+    def __init__(self, chunks):
+        self._chunks = list(chunks)
 
-    def readline(self):
-        return self._lines.pop(0) if self._lines else ""
+    def read1(self, size=-1):
+        return self._chunks.pop(0) if self._chunks else b""
 
 
 class TestStreamInContainer:

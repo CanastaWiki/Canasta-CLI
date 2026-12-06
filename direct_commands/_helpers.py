@@ -772,6 +772,10 @@ def _stream_in_container(inst_id, inst, command, service="web",
     by default but pipelines through grep/sed/awk are not, and a
     single un-flushed pipe ruins the stream.
 
+    Output is relayed as it arrives rather than a line at a time: a
+    progress counter that redraws one line, such as Semantic MediaWiki's
+    during update.php, writes no newline until its step ends.
+
     user runs the command as that container user.
     """
     host = inst.get("host") or "localhost"
@@ -804,17 +808,16 @@ def _stream_in_container(inst_id, inst, command, service="web",
                 argv,
                 cwd=cwd,
                 stdout=subprocess.PIPE,
-                text=True,
-                bufsize=1,
             )
         except OSError as e:
             print("Error: %s" % e, file=sys.stderr)
             return 1
 
+        sys.stdout.flush()
         try:
-            for line in iter(proc.stdout.readline, ""):
-                sys.stdout.write(line)
-                sys.stdout.flush()
+            for chunk in iter(lambda: proc.stdout.read1(65536), b""):
+                sys.stdout.buffer.write(chunk)
+                sys.stdout.buffer.flush()
         except KeyboardInterrupt:
             proc.terminate()
             try:
