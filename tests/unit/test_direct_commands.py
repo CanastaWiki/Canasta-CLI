@@ -2728,7 +2728,7 @@ class TestStreamInContainerStdin:
             captured["argv"] = argv
             captured["kwargs"] = kw
             return type("P", (), {
-                "stdout": __import__("io").StringIO(""),
+                "stdout": __import__("io").BytesIO(b""),
                 "wait": lambda self: 0,
             })()
         return fake
@@ -4265,7 +4265,7 @@ class TestDockerHostPropagation:
         def fake_popen(argv, **kw):
             captured["argv"] = argv
             return type("P", (), {
-                "stdout": __import__("io").StringIO(""),
+                "stdout": __import__("io").BytesIO(b""),
                 "wait": lambda self: 0,
             })()
 
@@ -4544,8 +4544,8 @@ class TestMaintenanceStreamRetriesOnSshReset:
     re-runnable. localhost / in-cluster exec must not retry."""
 
     class _FakeStdout:
-        def readline(self):
-            return ""  # no streamed output in the test
+        def read1(self, size=-1):
+            return b""  # no streamed output in the test
 
     class _FakeProc:
         def __init__(self, rc):
