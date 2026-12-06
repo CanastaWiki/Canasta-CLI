@@ -1656,7 +1656,8 @@ commands:
       matched case-insensitively and handled in this order:
 
       # Already in the instance's extensions/ directory: the existing checkout is
-        kept and its branch is verified.
+        kept. A checkout on another branch is left on it, and a detached one
+        not on the expected branch is switched to that branch.
       # Bundled with Canasta (shipped in the image): nothing is cloned; the
         extension is only enabled. `--repository` and `--branch` are refused,
         since the image sets its version, unless `--override` is given.
@@ -1849,7 +1850,8 @@ commands:
       matched case-insensitively and handled in this order:
 
       # Already in the instance's skins/ directory: the existing checkout is
-        kept and its branch is verified.
+        kept. A checkout on another branch is left on it, and a detached one
+        not on the expected branch is switched to that branch.
       # Bundled with Canasta (shipped in the image): nothing is cloned; the
         skin is only enabled. `--repository` and `--branch` are refused,
         since the image sets its version, unless `--override` is given.
