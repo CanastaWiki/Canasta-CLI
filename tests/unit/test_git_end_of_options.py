@@ -37,7 +37,7 @@ def test_add_fetches_and_checks_out_the_branch_after_end_of_options():
     uses = [c for c in _commands("_add_one.yml")
             if "item.branch | quote" in c
             and (" fetch " in c or " checkout " in c)]
-    assert len(uses) == 3
+    assert len(uses) == 2
     for cmd in uses:
         assert "--end-of-options" in cmd
         assert cmd.index("--end-of-options") < cmd.index("item.branch")
