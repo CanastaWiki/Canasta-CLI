@@ -40,6 +40,10 @@ NEEDS_LEGACY_PARSER = {
 }
 LEGACY_PARSER = re.compile(r"\$wgUseParsoidParser\s*=\s*false\b", re.I)
 
+# Semantic MediaWiki reads $wgCachePrefix, which MediaWiki 1.47 no longer
+# defines, and fails with a TypeError unless a settings file sets it.
+CACHE_PREFIX = re.compile(r"\$wgCachePrefix\s*=")
+
 PHP82 = re.compile(r"php8\.2|/etc/php/8\.2")
 PHP_COMMENT = re.compile(r"/\*.*?\*/|(?://|#)[^\n]*", re.S)
 LOAD = re.compile(r"wfLoadExtensions?\s*\(([^)]*)\)")
@@ -83,15 +87,15 @@ def settings_dirs(base):
     return dirs
 
 
-def legacy_parser_labels(base):
-    """The labels of the settings directories whose PHP files set
-    $wgUseParsoidParser to false."""
+def setting_labels(base, pattern):
+    """The labels of the settings directories whose PHP files match
+    `pattern` outside comments."""
     labels = set()
     for label, directory in settings_dirs(base):
         if not os.path.isdir(directory):
             continue
         for name in os.listdir(directory):
-            if name.endswith(".php") and LEGACY_PARSER.search(
+            if name.endswith(".php") and pattern.search(
                     PHP_COMMENT.sub("", read(os.path.join(directory, name)) or "")):
                 labels.add(label)
     return labels
@@ -109,7 +113,7 @@ def label_of(where):
 
 
 def parser_warnings(base, enabled):
-    legacy = legacy_parser_labels(base)
+    legacy = setting_labels(base, LEGACY_PARSER)
     if "all wikis" in legacy:
         return []
     warnings = []
@@ -121,6 +125,20 @@ def parser_warnings(base, enabled):
                             "to false in a settings file to keep the legacy "
                             "parser." % (name, ", ".join(where), why))
     return warnings
+
+
+def cache_prefix_warnings(base, enabled):
+    covered = setting_labels(base, CACHE_PREFIX)
+    if "all wikis" in covered:
+        return []
+    where = sorted(set(label_of(w) for w in enabled.get("SemanticMediaWiki", []))
+                   - covered)
+    if not where:
+        return []
+    return ["SemanticMediaWiki is enabled for %s. On MediaWiki 1.47 it reads "
+            "$wgCachePrefix, which core no longer defines, and fails with a "
+            "TypeError. Add `$wgCachePrefix = false;` to a settings file."
+            % ", ".join(where)]
 
 
 def enabled_extensions(base):
@@ -304,6 +322,7 @@ def check(base, build_args=(), need_backup=False):
         warnings.append("%s sets $%s, which MediaWiki 1.44 removed; use %s instead."
                         % (rel, setting, REMOVED_SETTINGS[setting]))
     warnings += parser_warnings(base, enabled)
+    warnings += cache_prefix_warnings(base, enabled)
     more_blockers, more_warnings = user_extension_blockers(base, enabled)
     blockers += more_blockers
     warnings += more_warnings
