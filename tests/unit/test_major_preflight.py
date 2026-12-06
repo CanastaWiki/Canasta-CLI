@@ -144,16 +144,24 @@ def test_an_elasticsearch_image_warns(inst):
     assert found["warnings"][0].startswith("CANASTA_ELASTICSEARCH_IMAGE is set")
 
 
+def _parser_warnings(found):
+    return [w for w in found["warnings"] if "$wgUseParsoidParser" in w]
+
+
+def _cache_prefix_warnings(found):
+    return [w for w in found["warnings"] if "$wgCachePrefix" in w]
+
+
 def test_semantic_mediawiki_with_parsoid_warns(inst):
     _settings(inst, ["Cite", "SemanticMediaWiki"])
     _write(inst, "config/settings/wikis/docs/Semantic.php",
            "<?php\nwfLoadExtension( 'SemanticMediaWiki' );\n")
     found = probe.check(str(inst))
     assert found["blockers"] == []
-    assert len(found["warnings"]) == 1
-    assert found["warnings"][0].startswith(
+    warnings = _parser_warnings(found)
+    assert len(warnings) == 1
+    assert warnings[0].startswith(
         "SemanticMediaWiki is enabled for all wikis, wiki 'docs'.")
-    assert "$wgUseParsoidParser" in found["warnings"][0]
 
 
 def test_each_extension_that_needs_the_legacy_parser_warns(inst):
@@ -172,14 +180,47 @@ def test_the_legacy_parser_opt_out_silences_the_warning(inst, opt_out, warns):
     _settings(inst, ["Cite"])
     _settings(inst, ["SemanticMediaWiki"], wiki="docs")
     _write(inst, opt_out, "<?php\n$wgUseParsoidParser = false;\n")
-    assert bool(probe.check(str(inst))["warnings"]) is warns
+    assert bool(_parser_warnings(probe.check(str(inst)))) is warns
 
 
 def test_a_commented_out_opt_out_does_not_count(inst):
     _settings(inst, ["SemanticMediaWiki"])
     _write(inst, "config/settings/global/Parser.php",
            "<?php\n// $wgUseParsoidParser = false;\n")
-    assert len(probe.check(str(inst))["warnings"]) == 1
+    assert len(_parser_warnings(probe.check(str(inst)))) == 1
+
+
+def test_semantic_mediawiki_without_a_cache_prefix_warns(inst):
+    _settings(inst, ["Cite"])
+    _settings(inst, ["SemanticMediaWiki"], wiki="docs")
+    warnings = _cache_prefix_warnings(probe.check(str(inst)))
+    assert len(warnings) == 1
+    assert warnings[0].startswith("SemanticMediaWiki is enabled for wiki 'docs'.")
+    assert "Add `$wgCachePrefix = false;` to a settings file." in warnings[0]
+
+
+def test_no_cache_prefix_warning_without_semantic_mediawiki(inst):
+    _settings(inst, ["Cite", "NumerAlpha"])
+    assert _cache_prefix_warnings(probe.check(str(inst))) == []
+
+
+@pytest.mark.parametrize("setting, warns", [
+    ("config/settings/global/Cache.php", False),
+    ("config/settings/wikis/docs/Cache.php", False),
+    ("config/settings/wikis/other/Cache.php", True),
+])
+def test_setting_the_cache_prefix_silences_the_warning(inst, setting, warns):
+    _settings(inst, ["Cite"])
+    _settings(inst, ["SemanticMediaWiki"], wiki="docs")
+    _write(inst, setting, "<?php\n$wgCachePrefix = false;\n")
+    assert bool(_cache_prefix_warnings(probe.check(str(inst)))) is warns
+
+
+def test_a_commented_out_cache_prefix_does_not_count(inst):
+    _settings(inst, ["SemanticMediaWiki"])
+    _write(inst, "config/settings/global/Cache.php",
+           "<?php\n# $wgCachePrefix = false;\n")
+    assert len(_cache_prefix_warnings(probe.check(str(inst)))) == 1
 
 
 def test_no_backup_repository_blocks_unless_the_backup_is_skipped(inst):
