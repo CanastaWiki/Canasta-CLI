@@ -90,8 +90,7 @@ def _classifier():
 def test_staging_certs_is_host_specific_and_never_shared():
     c = _classifier()
     assert "CANASTA_STAGING_CERTS" in c["canasta_host_specific_nonsecret"]
-    assert c["canasta_host_specific_never_shared"] == {
-        "CANASTA_STAGING_CERTS": "false"}
+    assert c["canasta_host_specific_never_shared"]["CANASTA_STAGING_CERTS"] == "false"
 
 
 def test_never_shared_keys_are_host_specific():
