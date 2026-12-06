@@ -32,8 +32,10 @@ class FakeRunner:
 
     def __init__(self, containers=None, running=False, invalid=False,
                  listed=None, issue_fails=(), network_ipv6=None, stats_down=0,
-                 daemon_id="", unpulled=(), on_deploy=None):
+                 daemon_id="", unpulled=(), on_deploy=None, acme_dead=False):
         self.containers = containers or {}
+        # acme.sh's container is listed as running, but its process is gone.
+        self.acme_dead = acme_dead
         # Stands in for acme.sh's HAProxy hook: called with the hostname,
         # returns the deploy's exit status.
         self.on_deploy = on_deploy
@@ -83,6 +85,9 @@ class FakeRunner:
             return (1, "", "No such image") if argv[3] in self.unpulled else (0, "", "")
         if argv[1] == "pull" and argv[-1] in self.unpulled:
             return 1, "", "reading manifest: received unexpected HTTP status: 502 Bad Gateway"
+        if argv[1] == "exec" and mod.ACME_CONTAINER in argv and self.acme_dead:
+            return 125, "", ("Error: OCI runtime error: crun: the container %s is not running"
+                             % mod.ACME_CONTAINER)
         if argv[1] == "exec" and "acme.sh" in argv:
             return self._acme(argv[argv.index("acme.sh") + 1:])
         if argv[1] == "exec" and "socat" in argv[-1]:
@@ -101,7 +106,7 @@ class FakeRunner:
         if argv[1] == "ps" and "name=^canasta-edge$" in argv:
             return 0, "edgeid\n" if self.running else "", ""
         if argv[1] == "ps" and "name=^canasta-edge-acme$" in argv:
-            return 0, "acmeid\n" if self.running else "", ""
+            return 0, "acmeid\n" if self.running or self.acme_dead else "", ""
         if argv[1] == "run" and "--register-account" in argv[-1]:
             return 0, "", "[x] ACCOUNT_THUMBPRINT='THUMB123'\n" * 2
         if argv[1] == "ps":
@@ -1686,7 +1691,7 @@ def test_docker_keeps_haproxy_in_compose(tmp_path, user_units):
 def test_starting_under_podman_enables_the_socket_and_starts_haproxy(tmp_path, user_units):
     run = FakeRunner(running=True)
     mod.start_edge(run, "podman", "podman-compose", str(tmp_path), restart=True)
-    assert run.calls[0][:5] == ["podman-compose", "-p", "canasta-edge", "up", "-d"]
+    assert ["podman-compose", "-p", "canasta-edge", "up", "-d"] in run.calls
     systemctl = [c[2:] for c in run.calls if c[:2] == ["systemctl", "--user"]]
     assert ["enable", "--now", mod.SOCKET_UNIT] in systemctl
     assert ["restart", mod.SERVICE_UNIT] in systemctl
@@ -1698,6 +1703,27 @@ def test_starting_under_docker_uses_compose_only(tmp_path):
     run = FakeRunner(running=True)
     mod.start_edge(run, "docker", "docker compose", str(tmp_path), recreate=True)
     assert run.calls == [["docker", "compose", "-p", "canasta-edge", "up", "-d", "--force-recreate"]]
+
+
+def test_an_acme_container_that_does_not_answer_is_not_running(tmp_path):
+    path = _instance(tmp_path, "one")
+    result = _sync(FakeRunner(running=True, acme_dead=True), tmp_path / "edge", "one", path)
+    assert result["running"] and not result["acme_running"]
+
+
+def test_starting_removes_an_acme_container_that_does_not_answer(tmp_path):
+    run = FakeRunner(running=True, acme_dead=True)
+    mod.start_edge(run, "docker", "docker compose", str(tmp_path))
+    rm = ["docker", "rm", "-f", mod.ACME_CONTAINER]
+    assert rm in run.calls
+    assert run.calls.index(rm) < run.calls.index(
+        ["docker", "compose", "-p", "canasta-edge", "up", "-d"])
+
+
+def test_starting_keeps_an_acme_container_that_answers(tmp_path):
+    run = FakeRunner(running=True)
+    mod.start_edge(run, "docker", "docker compose", str(tmp_path))
+    assert not [c for c in run.calls if c[1] == "rm"]
 
 
 def test_stopping_under_podman_removes_the_units(tmp_path, user_units):
