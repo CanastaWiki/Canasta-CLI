@@ -262,6 +262,10 @@
 # make_dir_writable chgrps to www-data and sets g=rwX, which is how
 # MediaWiki keeps write access to content it does not own.
 #
+# A file in gid 33, www-data's group in the web image, keeps that group:
+# the web server may read it only through the group, as with 0640
+# settings files. The gid is numeric because alpine's www-data is 82.
+#
 # set -e makes a failed copy fail the task, since by then the target
 # directories have already been emptied. The glob rm stays best-effort.
 #
@@ -302,7 +306,11 @@
           cp -a "$e" "/install/$name";
           set -- "$@" "/install/$name";
         done;
-        [ "$#" -eq 0 ] || chown -R "$(stat -c "%u:%g" /install)" "$@"'
+        if [ "$#" -gt 0 ]; then
+          own=$(stat -c "%u:%g" /install);
+          find "$@" -group 33 -exec chown -h "${own%%:*}" {} +;
+          find "$@" ! -group 33 -exec chown -h "$own" {} +;
+        fi'
   changed_when: true
 
 - name: Report that this host's my.cnf was kept
@@ -343,7 +351,8 @@
         own=$(stat -c "%u:%g" /install);
         for rel in "config/settings/wikis/$W" "images/$W" "public_assets/$W" "config/backup/db_$W.sql"; do
           [ -e "/install/$rel" ] || continue;
-          chown -R "$own" "/install/$rel";
+          find "/install/$rel" -group 33 -exec chown -h "${own%%:*}" {} +;
+          find "/install/$rel" ! -group 33 -exec chown -h "$own" {} +;
         done'
   changed_when: true
 
@@ -351,10 +360,10 @@
   ansible.builtin.debug:
     msg: >-
       Restored files have been given to the owner of
-      {{ instance_path }}. A snapshot carries the numeric uids of the
-      host it was taken on, so a restore from another host remaps them;
-      the web container re-establishes www-data's group write access at
-      the next start.
+      {{ instance_path }}, and files in www-data's group kept that group.
+      A snapshot carries the numeric uids of the host it was taken on, so
+      a restore from another host remaps them; the web container
+      re-establishes www-data's group write access at the next start.
 
 # Full restore round-trips the source host's .env; single-wiki leaves the
 # running instance's .env (and its DB password) untouched.
