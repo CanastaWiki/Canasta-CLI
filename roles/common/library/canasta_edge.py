@@ -522,6 +522,17 @@ def edge_running(run, inspect, container=CONTAINER):
     return rc == 0 and bool(out.strip())
 
 
+def _acme_answers(run, inspect):
+    # Podman can keep a running record for a container whose process is
+    # gone; ps lists it, and an exec into it fails.
+    return run([inspect, "exec", ACME_CONTAINER, "true"])[0] == 0
+
+
+def acme_running(run, inspect):
+    """Whether acme.sh's container runs and answers an exec."""
+    return edge_running(run, inspect, ACME_CONTAINER) and _acme_answers(run, inspect)
+
+
 def global_sites(path):
     """(hostnames, skipped) for the site blocks in the instance's
     Caddyfile.global, which its Caddy serves besides the wikis."""
@@ -919,6 +930,9 @@ def start_edge(run, inspect, compose_command, edge_dir, recreate=False, restart=
     argv = shlex.split(compose_command) + ["-p", "canasta-edge", "up", "-d"]
     if recreate:
         argv.append("--force-recreate")
+    # `up` keeps a container it sees running, so a dead one goes first.
+    elif edge_running(run, inspect, ACME_CONTAINER) and not _acme_answers(run, inspect):
+        run([inspect, "rm", "-f", ACME_CONTAINER])
     rc, out, err = run(argv, cwd=edge_dir)
     if rc != 0:
         raise EdgeError("Could not start the HAProxy edge: %s" % _tail(out, err))
@@ -1006,7 +1020,7 @@ def _sync(run, inspect, edge_dir, instance_id, instance_path, member):
                       compose_changed=False, units_changed=False,
                       members=sorted(read_members(edge_dir)),
                       running=edge_running(run, inspect),
-                      acme_running=edge_running(run, inspect, ACME_CONTAINER))
+                      acme_running=acme_running(run, inspect))
         return result
 
 
@@ -1045,7 +1059,7 @@ def _sync_edge(run, inspect, edge_dir, instance_id, instance_path, member, resul
     if existing is not None and existing != ipv6:
         result["network_ipv6_pending"] = ipv6
         ipv6 = existing
-    result["acme_running"] = edge_running(run, inspect, ACME_CONTAINER)
+    result["acme_running"] = acme_running(run, inspect)
 
     # The ports every instance behind the edge is served on.
     ports = [port for port, _ in frontends(instances)] if instances else [80, 443]
