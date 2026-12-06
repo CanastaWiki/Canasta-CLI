@@ -76,7 +76,31 @@
   ansible.builtin.command:
     cmd: "git -C {{ instance_path }}/{{ _item_dir }}/{{ item.name }} fetch --end-of-options origin {{ item.branch | quote }}"
     chdir: "{{ instance_path }}"
+  register: _expected_fetch
   changed_when: true
+  failed_when: false
+
+- name: "Find the origin of {{ _item_type }} '{{ item.name }}'"
+  when: _expected_fetch.rc | default(0) != 0
+  ansible.builtin.command:
+    cmd: "git -C {{ instance_path }}/{{ _item_dir }}/{{ item.name }} remote get-url origin"
+    chdir: "{{ instance_path }}"
+  register: _origin_url
+  changed_when: false
+  failed_when: false
+
+- name: "Fail when {{ item.branch }} cannot be fetched for {{ _item_type }} '{{ item.name }}'"
+  when: _expected_fetch.rc | default(0) != 0
+  vars:
+    _origin: "{{ _origin_url.stdout | default('') | trim }}"
+  ansible.builtin.fail:
+    msg: >-
+      {{ _item_type[:-1] | capitalize }} '{{ item.name }}' in
+      {{ _item_dir }}/{{ item.name }} is detached at
+      {{ (_pinned_sha.stdout | default('') | trim)[:8] }}, and its expected
+      branch {{ item.branch }} could not be fetched from its origin
+      {{- (' (' ~ _origin ~ ')') if _origin else '' }}.
+      The checkout was not changed.
 
 - name: "Check whether the detached commit of '{{ item.name }}' is on {{ item.branch }}"
   when:
@@ -114,19 +138,31 @@
       `canasta extension set-version {{ item.name }} --ref {{ item.branch }}`.
       {%- else %}. The checkout was not changed.{% endif %}
 
+- name: "Report that {{ _item_type }} '{{ item.name }}' is on another branch and leave it alone"
+  when:
+    - _add_existing.stat.exists
+    - item.branch | default('', true) | trim != ''
+    - _current_branch.rc | default(0) == 0
+    - _current_branch.stdout | default('') | trim not in ['HEAD', item.branch | default('', true)]
+  ansible.builtin.debug:
+    msg: >-
+      {{ _item_type[:-1] | capitalize }} '{{ item.name }}' in
+      {{ _item_dir }}/{{ item.name }} is on branch
+      '{{ _current_branch.stdout | trim }}', not the expected
+      {{ item.branch }}. The checkout was not changed
+      {%- if _item_type == 'extensions' %}; to switch it, run
+      `canasta extension set-version {{ item.name }} --ref {{ item.branch }}`.
+      {%- else %}.{% endif %}
+
+# A detached checkout that is not a pin, already fetched above.
 - name: "Re-align {{ _item_type }} to the expected branch"
   when:
     - _add_existing.stat.exists
     - item.branch | default('', true) | trim != ''
     - _current_branch.rc | default(0) == 0
-    - _current_branch.stdout | default('') | trim != item.branch | default('', true)
+    - _current_branch.stdout | default('') | trim == 'HEAD'
     - not (_detached_is_pin | default(false))
   block:
-    - name: "Fetch expected branch for {{ _item_type }} '{{ item.name }}'"
-      ansible.builtin.command:
-        cmd: "git -C {{ instance_path }}/{{ _item_dir }}/{{ item.name }} fetch --end-of-options origin {{ item.branch | quote }}"
-        chdir: "{{ instance_path }}"
-      changed_when: true
     - name: "Capture the pre-switch commit of '{{ item.name }}'"
       ansible.builtin.command:
         cmd: "git -C {{ instance_path }}/{{ _item_dir }}/{{ item.name }} rev-parse HEAD"
@@ -170,10 +206,8 @@
     - name: "Notify {{ _item_type }} re-aligned"
       ansible.builtin.debug:
         msg: >-
-          {{ _item_type | capitalize }} '{{ item.name }}' was
-          {{ ("on branch '" ~ _current_branch.stdout | trim ~ "'")
-          if (_current_branch.stdout | default('') | trim != 'HEAD')
-          else ('detached at ' ~ (_pre_switch_sha.stdout | default('') | trim)[:8]) }};
+          {{ _item_type | capitalize }} '{{ item.name }}' was detached at
+          {{ (_pre_switch_sha.stdout | default('') | trim)[:8] }};
           switched to expected '{{ item.branch }}'
           ({{ (_pre_switch_sha.stdout | default('') | trim)[:8] }} ->
           {{ (_post_switch_sha.stdout | default('') | trim)[:8] }}){{
