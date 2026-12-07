@@ -301,15 +301,17 @@ class TestUpgradeSelfUpdate:
         assert seen == [{"dev": False, "allow_major": False, "dry_run": dry_run}]
         assert callable(before_major)
 
+    _UPGRADE = {"upgrade_before_major": 5}
+
     @pytest.mark.parametrize("dry_run,skip_backup,rcs,ok,extras", [
         # Upgrade on this release, check, back up, then move.
         (False, False, [0, 0, 0], True,
-         [None, {"upgrade_preflight_major": 5}, {"upgrade_backup_major": 5}]),
+         [_UPGRADE, {"upgrade_preflight_major": 5}, {"upgrade_backup_major": 5}]),
         (False, False, [0, 0, 2], False,
-         [None, {"upgrade_preflight_major": 5}, {"upgrade_backup_major": 5}]),
-        (False, False, [0, 2], False, [None, {"upgrade_preflight_major": 5}]),
-        (False, False, [2], False, [None]),
-        (False, True, [0, 0], True, [None, {"upgrade_preflight_major": 5}]),
+         [_UPGRADE, {"upgrade_preflight_major": 5}, {"upgrade_backup_major": 5}]),
+        (False, False, [0, 2], False, [_UPGRADE, {"upgrade_preflight_major": 5}]),
+        (False, False, [2], False, [_UPGRADE]),
+        (False, True, [0, 0], True, [_UPGRADE, {"upgrade_preflight_major": 5}]),
         # A dry run only checks.
         (True, False, [0], True, [{"upgrade_preflight_major": 5}]),
         (True, False, [2], False, [{"upgrade_preflight_major": 5}]),
