@@ -1,0 +1,55 @@
+---
+# Bring a running web container's per-wiki setup in line with
+# config/wikis.yaml. The image does this only when the container starts, so
+# without it a wiki added to wikis.yaml since then is only partly served:
+# - Apache's per-wiki public_assets rewrite and, for a wiki under a URL path,
+#   its symlink, .htaccess and img_auth.php aliases (config-subdir-wikis.sh),
+#   applied with a graceful reload so requests in flight finish
+# - each wiki's cache, images and public_assets directories
+#   (create-storage-dirs.sh)
+# - the sessions table of each wiki whose database is on the server
+# - the localized Special: namespace names the edge learns from each wiki
+# An image without one of the scripts skips that step. A web container that
+# is not running is left alone: its next start does all of it.
+#
+# Input: instance_id, instance_path, compose_command, and from
+#   warn_missing_wiki_databases.yml: _missing_db_wikis, _missing_db_list
+
+- name: List the running services for the per-wiki setup
+  ansible.builtin.include_tasks: list_running_services.yml
+
+- name: Apply wikis.yaml to the running web container
+  when: "'web' in (_running_services | default('') | trim).split()"
+  block:
+    # graceful checks the configuration first and keeps serving the old one
+    # when the new one is invalid.
+    - name: Set up Apache and the storage directories for each wiki
+      ansible.builtin.include_tasks: exec.yml
+      vars:
+        exec_service: web
+        exec_command: >-
+          set -e;
+          if [ -e "$MW_VOLUME/config/wikis.yaml" ]; then
+          if [ -x /create-storage-dirs.sh ]; then /create-storage-dirs.sh; fi;
+          if [ -x /config-subdir-wikis.sh ]; then
+          /config-subdir-wikis.sh; apache2ctl graceful;
+          fi;
+          fi
+
+    # A wiki whose database is not on the server yet (a gitops pull brings
+    # configuration, not databases) has no table to add.
+    - name: Create the sessions table for each installed wiki
+      ansible.builtin.include_tasks: >-
+        {{ canasta_root }}/roles/mediawiki/tasks/create_sessions_table.yml
+      vars:
+        sessions_table_wikis: "{{ _apply_installed_wikis }}"
+        _apply_installed_wikis: >-
+          {{ _missing_db_wikis.wiki_ids | default([])
+             | select('in', _missing_db_list.stdout_lines | default([]))
+             | list }}
+      when:
+        - _missing_db_list.rc | default(1) == 0
+        - _apply_installed_wikis | length > 0
+
+    - name: Learn the wikis' localized Special namespace names for the edge
+      ansible.builtin.include_tasks: edge_learn.yml
