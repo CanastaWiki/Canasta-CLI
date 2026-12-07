@@ -93,6 +93,14 @@
     dest: "{{ instance_path }}/.gitops-pull-baseline"
     mode: "0644"
 
+# Each host keeps its own backup schedule. A pulled commit that untracks it
+# would delete this host's copy, so it is read here and put back below.
+- name: Read this host's backup schedule
+  ansible.builtin.slurp:
+    src: "{{ instance_path }}/config/backup-schedule.yml"
+  register: _pull_backup_schedule
+  failed_when: false
+
 # --- Step 3: Pull and update submodules ---
 # Local changes to tracked files ride through the rebase as commits and are
 # put back afterward, on every path out of this block: the rebased commits
@@ -212,6 +220,13 @@
   always:
     - name: Put back the local changes
       ansible.builtin.include_tasks: "{{ canasta_root }}/roles/gitops/tasks/_put_back_local_changes.yml"
+
+    - name: Put back this host's backup schedule
+      ansible.builtin.copy:
+        dest: "{{ instance_path }}/config/backup-schedule.yml"
+        content: "{{ _pull_backup_schedule.content | b64decode }}"
+        mode: "0644"
+      when: _pull_backup_schedule.content is defined
 
 # --- Step 4: Check if anything changed ---
 - name: Get new commit hash
@@ -474,19 +489,8 @@
       {{ _pull_extension_changes.stdout_lines | default([])
          | canasta_maintenance_triggers }}
 
-# --- Step 10: Re-apply the backup schedule ---
-# Re-materialize the crontab when the pulled config changed the schedule
-# (added / edited / removed config/backup-schedule.yml). The rematerialize
-# task applies the file's schedule, or removes the crontab entry if the
-# file is now gone.
-- name: Re-materialize the backup schedule if it changed
-  ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/backup_schedule_rematerialize.yml
-  when: >-
-    _pull_changed_files.stdout_lines | default([])
-    | select('search', 'config/backup-schedule.yml') | list | length > 0
-
-# Same for the maintenance schedules in config/schedules.yml.
+# --- Step 10: Re-install the maintenance schedules ---
+# Re-install them when the pulled config changed config/schedules.yml.
 - name: Re-install the maintenance schedules if they changed
   ansible.builtin.include_tasks: >-
     {{ canasta_root }}/roles/schedule/tasks/sync.yml

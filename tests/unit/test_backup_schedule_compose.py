@@ -207,7 +207,7 @@ def _inc(t):
 class TestSchedulePersistence:
     """The schedule is durable instance state: set persists
     config/backup-schedule.yml then applies; remove drops it then unapplies;
-    restore and gitops pull re-materialize the crontab from the file."""
+    a restore re-materializes the crontab from the file."""
 
     ROLES = os.path.join(REPO_ROOT, "roles")
     SET = os.path.join(ROLES, "orchestrator", "tasks", "backup_schedule_set.yml")
@@ -252,12 +252,10 @@ class TestSchedulePersistence:
                    for t in _tasks_of(finish)), \
             "restore must re-materialize the schedule from restored state"
 
-    def test_gitops_pull_compose_rematerializes_when_schedule_changed(self):
-        remat = [t for t in _tasks_of(self.PULL_COMPOSE)
-                 if "backup_schedule_rematerialize.yml" in _inc(t)]
-        assert remat, "_pull.yml must re-materialize the schedule"
-        assert "config/backup-schedule.yml" in str(remat[0].get("when")), \
-            "rematerialize must be gated on the schedule file changing"
+    def test_gitops_pull_leaves_the_schedule_to_each_host(self):
+        assert not [t for t in _tasks_of(self.PULL_COMPOSE)
+                    if "backup_schedule_rematerialize.yml" in _inc(t)], \
+            "each host keeps its own schedule, so a pull must not install one"
 
 
 def _cron_command_template():

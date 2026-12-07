@@ -1,19 +1,19 @@
 ---
 # canasta backup schedule set.
 #
-# The schedule is durable instance state: it is persisted to
-# config/backup-schedule.yml (which the backup captures) and then materialized as a crontab entry. restore and
-# gitops pull re-materialize the crontab from that file.
+# The schedule belongs to this host: it is persisted to
+# config/backup-schedule.yml, which gitops does not share and a restore
+# does not replace, and then materialized as a crontab entry. A restore
+# re-materializes the crontab from that file.
 #
-# The retention policy has to round-trip through this file, or a gitops
-# pull or a restore re-materializes the crontab with the purge silently
-# dropped.
+# The retention policy has to round-trip through this file, or a restore
+# re-materializes the crontab with the purge silently dropped.
 #
 # Input: instance_id, instance_path,
 #        cron_expression, _retention_policy (dict of restic forget flags)
 
-# Before the persist: a refused schedule must not be left in the file that
-# backups capture and gitops distributes.
+# Before the persist: a refused schedule must not be left in the file the
+# crontab is re-materialized from.
 - name: Validate the backup schedule
   ansible.builtin.include_tasks: >-
     {{ canasta_root }}/roles/orchestrator/tasks/backup_schedule_validate.yml
@@ -29,10 +29,6 @@
                     if (_retention_policy | default({}, true)) else {}))
          | to_nice_yaml }}
     mode: "0644"
-
-- name: Stage the backup schedule for gitops
-  ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/gitops/tasks/stage_backup_schedule.yml
 
 - name: Materialize the schedule as a crontab entry
   ansible.builtin.include_tasks: >-

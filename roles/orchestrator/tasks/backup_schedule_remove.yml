@@ -1,19 +1,14 @@
 ---
 # canasta backup schedule remove.
 #
-# Drops the durable schedule state (config/backup-schedule.yml) so it is no
-# longer re-materialized after restore / gitops pull, then removes the
-# crontab entry.
+# Drops this host's schedule (config/backup-schedule.yml) so a restore no
+# longer re-materializes it, then removes the crontab entry.
 # Input: instance_id, instance_path
 
 - name: Drop the persisted backup schedule from instance config
   ansible.builtin.file:
     path: "{{ instance_path }}/config/backup-schedule.yml"
     state: absent
-
-- name: Stage the backup schedule for gitops
-  ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/gitops/tasks/stage_backup_schedule.yml
 
 - name: Remove the schedule's crontab entry
   ansible.builtin.include_tasks: >-

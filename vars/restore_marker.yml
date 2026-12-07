@@ -9,3 +9,7 @@ canasta_restore_marker: ".canasta-restore-in-progress"
 # Where a restore parks this host's database password for the span in which
 # the snapshot's .env has replaced its own. Owner-only, and never printed.
 canasta_restore_dbpass_stash: ".canasta-restore-dbpass"
+
+# Where a restore parks this host's backup schedule while the snapshot's
+# config/ replaces its own. Empty when this host has no schedule.
+canasta_restore_schedule_stash: ".canasta-restore-backup-schedule"

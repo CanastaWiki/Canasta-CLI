@@ -282,6 +282,27 @@
     - wiki is not defined
     - (_restore_dbpass.value | default('', true)) != ''
 
+# Each host keeps its own backup schedule, but the snapshot's config/ replaces
+# this host's. Parked here and put back by finish_restore.yml. A stash left by
+# an interrupted restore already holds this host's schedule, and the file in
+# config/ may by now be the snapshot's, so it is not overwritten.
+- name: Read this host's backup schedule before the restore
+  ansible.builtin.slurp:
+    src: "{{ instance_path }}/config/backup-schedule.yml"
+  register: _restore_schedule
+  failed_when: false
+  when: wiki is not defined
+
+- name: Park this host's backup schedule
+  ansible.builtin.copy:
+    content: >-
+      {{ (_restore_schedule.content | b64decode)
+         if _restore_schedule.content is defined else '' }}
+    dest: "{{ instance_path }}/{{ canasta_restore_schedule_stash }}"
+    mode: "0600"
+    force: false
+  when: wiki is not defined
+
 # A restore that fails while still in its "starting" phase has changed
 # nothing, so it must not leave a marker that reads as an interrupted one.
 - name: Restore from snapshot
@@ -309,6 +330,11 @@
         - name: Remove the password parked by a restore that changed nothing
           ansible.builtin.file:
             path: "{{ instance_path }}/{{ canasta_restore_dbpass_stash }}"
+            state: absent
+
+        - name: Remove the schedule parked by a restore that changed nothing
+          ansible.builtin.file:
+            path: "{{ instance_path }}/{{ canasta_restore_schedule_stash }}"
             state: absent
 
     - name: Report the restore failure
@@ -346,7 +372,7 @@
         tasks_from: restart.yml
   rescue:
     # Left in place deliberately: the instance is restored but not running,
-    # and nothing has re-materialized its backup schedule. The next
+    # and nothing has put back or re-materialized its backup schedule. The next
     # successful start or restart finishes the restore (finish_restore.yml).
     - name: Mark the restart as the phase that failed
       ansible.builtin.include_tasks: _restore_marker.yml
@@ -362,8 +388,8 @@
 
           Do not re-run the restore — the data is already restored.
           Bring the instance up with
-          'canasta start --id {{ instance_id }}', which also re-applies the
-          snapshot's backup schedule and clears the restore marker, and
+          'canasta start --id {{ instance_id }}', which also re-applies this
+          host's backup schedule and clears the restore marker, and
           confirm with 'canasta list'.
 
 - name: Mark the backup-schedule phase

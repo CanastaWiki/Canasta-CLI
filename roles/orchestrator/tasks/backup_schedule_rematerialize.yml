@@ -1,8 +1,7 @@
 ---
 # Re-materialize the backup schedule from the durable instance state at
 # config/backup-schedule.yml, so the crontab on the instance's host matches
-# the declared schedule. Run after a restore (the snapshot brought the file
-# back) and after a gitops pull (the repo may have changed it).
+# the declared schedule. Run after a restore, which keeps this host's file.
 #
 # - file present with a cron_expression  -> apply that schedule
 # - file absent                          -> remove any schedule crontab entry

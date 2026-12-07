@@ -1,6 +1,6 @@
 ---
-# Run the steps a restore takes once the instance is up: re-materialize the
-# backup schedule the snapshot brought back, clear the restore marker, and
+# Run the steps a restore takes once the instance is up: put back this host's
+# backup schedule and re-materialize it, clear the restore marker, and
 # remove the parked database password.
 #
 # The restore runs them after its own restart. When that restart fails, they
@@ -26,12 +26,76 @@
       {{ (_finish_restore_marker.content | default('') | b64decode)
          | regex_findall('(?m)^snapshot: (.*)$') | first | default('') }}
 
-# The snapshot restored config/backup-schedule.yml (if the instance had a
-# schedule); re-materialize the crontab on the instance's host so the
-# schedule is active again after a restore — including onto a fresh host.
-- name: Re-materialize the backup schedule from restored state
+# Each host keeps its own backup schedule: a host restoring another host's
+# snapshot must not run that host's backups into the repository its own
+# .env names. The restore parked this host's schedule (empty for none)
+# before the snapshot's config/ replaced it. A single-wiki restore leaves
+# config/backup-schedule.yml alone and parks nothing.
+- name: Read the parked backup schedule
+  ansible.builtin.slurp:
+    src: "{{ instance_path }}/{{ canasta_restore_schedule_stash }}"
+  register: _finish_schedule_stash
+  failed_when: false
+  when: _finish_restore_due | bool
+
+- name: Put back this host's backup schedule
+  when:
+    - _finish_restore_due | bool
+    - _finish_schedule_stash.content is defined
+  vars:
+    _finish_host_schedule: "{{ _finish_schedule_stash.content | b64decode }}"
+  block:
+    - name: Read the snapshot's backup schedule
+      ansible.builtin.slurp:
+        src: "{{ instance_path }}/config/backup-schedule.yml"
+      register: _finish_snapshot_schedule
+      failed_when: false
+
+    - name: Write this host's backup schedule back
+      ansible.builtin.copy:
+        content: "{{ _finish_host_schedule }}"
+        dest: "{{ instance_path }}/config/backup-schedule.yml"
+        mode: "0644"
+      when: _finish_host_schedule != ''
+
+    - name: Remove the snapshot's backup schedule from a host that has none
+      ansible.builtin.file:
+        path: "{{ instance_path }}/config/backup-schedule.yml"
+        state: absent
+      when: _finish_host_schedule == ''
+
+    - name: Report the snapshot's backup schedule left out
+      ansible.builtin.debug:
+        msg: >-
+          Snapshot {{ _finish_restore_snapshot }} has a backup schedule
+          ('{{ _finish_snapshot_cron }}') that this restore did not install:
+          each host keeps its own, and this host keeps {{ _finish_host_keeps }}.
+          To run that schedule here, use 'canasta backup schedule set -i
+          {{ instance_id }}'.
+      vars:
+        _finish_snapshot_text: >-
+          {{ (_finish_snapshot_schedule.content | b64decode)
+             if _finish_snapshot_schedule.content is defined else '' }}
+        _finish_snapshot_cron: >-
+          {{ ((_finish_snapshot_text | from_yaml) or {}).cron_expression
+             | default('', true) }}
+        _finish_host_keeps: >-
+          {{ 'its own schedule' if _finish_host_schedule != '' else 'none' }}
+      when:
+        - (_finish_snapshot_text | trim) != ''
+        - _finish_snapshot_text != _finish_host_schedule
+
+- name: Re-materialize this host's backup schedule
   ansible.builtin.include_tasks: >-
     {{ canasta_root }}/roles/orchestrator/tasks/backup_schedule_rematerialize.yml
+  when: _finish_restore_due | bool
+
+# Before the marker is cleared: a stash left behind after it would be taken
+# for this host's schedule by the next restore.
+- name: Remove the parked backup schedule
+  ansible.builtin.file:
+    path: "{{ instance_path }}/{{ canasta_restore_schedule_stash }}"
+    state: absent
   when: _finish_restore_due | bool
 
 - name: Re-install the maintenance schedules from restored state
@@ -56,7 +120,7 @@
   ansible.builtin.debug:
     msg: >-
       Finished the restore of snapshot {{ _finish_restore_snapshot }}:
-      re-applied its backup schedule and cleared the restore marker.
+      re-applied this host's backup schedule and cleared the restore marker.
   when:
     - _finish_restore_due | bool
     - not (finish_restore_quiet | default(false))

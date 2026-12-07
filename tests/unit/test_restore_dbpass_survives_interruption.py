@@ -98,7 +98,7 @@ class TestTheValueIsParkedForTheWindow:
         finish = _tasks(FINISH)
         names = [t.get("name") for t in finish]
         assert (names.index("Remove the parked database password")
-                > names.index("Re-materialize the backup schedule from restored state"))
+                > names.index("Re-materialize this host's backup schedule"))
 
 
 class TestTheInterruptedWriteIsFinished:

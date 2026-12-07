@@ -503,8 +503,10 @@ def test_the_pull_runs_inside_the_set_aside_block(name):
                for t in block["block"])
     assert "when" not in block, "every path out of the pull must put the changes back"
     always = block["always"]
-    assert [os.path.basename(t["ansible.builtin.include_tasks"]) for t in always] == [
-        "_put_back_local_changes.yml"]
+    assert os.path.basename(always[0]["ansible.builtin.include_tasks"]) == (
+        "_put_back_local_changes.yml")
+    assert [t["name"] for t in always[1:]] == [
+        "Put back this host's backup schedule"]
 
 
 @pytest.mark.parametrize("name", PULLS)

@@ -164,8 +164,15 @@ command_groups:
       `apt install cron`) and a runnable `canasta` — the cron entry calls
       `canasta backup create`. `canasta backup schedule set` fails with
       guidance if either is missing on a remote host. The
-      schedule is also persisted to `config/backup-schedule.yml`, so it
-      is captured by backups and re-materialized on restore.
+      schedule is also persisted to `config/backup-schedule.yml`.
+
+      Each host keeps its own schedule, or none. Gitops does not share
+      `config/backup-schedule.yml`, so a pull never installs or changes a
+      schedule, and a restore keeps this host's schedule and re-applies
+      it. A host that restores another host's snapshot therefore does not
+      run that host's backups into the repository its own `.env` names. If
+      the snapshot has a different schedule, the restore says so; set it
+      with `canasta backup schedule set` to run it here.
 
   - name: backup_databases
     description: "Manage which databases a wiki's backup captures"
@@ -2878,8 +2885,9 @@ commands:
       be scheduled. With no retention flag, nothing is purged and
       snapshots accumulate.
 
-      The schedule is persisted to `config/backup-schedule.yml` (captured
-      by backups, re-materialized on restore). Setting a new schedule
+      The schedule is persisted to `config/backup-schedule.yml`, which
+      belongs to this host: gitops does not share it, and a restore keeps
+      it and re-applies it. Setting a new schedule
       replaces the existing crontab entry in place; duplicates aren't
       created.
     examples:
