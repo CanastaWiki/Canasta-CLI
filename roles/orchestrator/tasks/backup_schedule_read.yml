@@ -2,8 +2,8 @@
 # Read config/backup-schedule.yml, rewriting it first if it is in the
 # single-duration form that predates the retention mapping
 # (purge_older_than: <d>, which meant --keep-within <d>). Reached from
-# upgrade, and from restore and gitops pull, both of which can bring back
-# a file written in that form. A rewritten file is staged for gitops.
+# upgrade and from restore, which can bring back a file written in that
+# form.
 #
 # Input: instance_path
 # Output: _sched_state (stat), _sched_state_data (parsed file, {} if absent)
@@ -58,7 +58,3 @@
         dest: "{{ instance_path }}/config/backup-schedule.yml"
         content: "{{ _sched_state_data | to_nice_yaml }}"
         mode: "0644"
-
-    - name: Stage the converted backup schedule for gitops
-      ansible.builtin.include_tasks: >-
-        {{ canasta_root }}/roles/gitops/tasks/stage_backup_schedule.yml

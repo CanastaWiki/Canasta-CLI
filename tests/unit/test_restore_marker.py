@@ -155,7 +155,10 @@ class TestAFailedRestartIsFinishedByTheNextStart:
             assert not re.search(pattern, _marker(phase)), phase
 
     def test_every_step_waits_on_the_decision(self):
-        for name in ("Re-materialize the backup schedule from restored state",
+        for name in ("Read the parked backup schedule",
+                     "Put back this host's backup schedule",
+                     "Re-materialize this host's backup schedule",
+                     "Remove the parked backup schedule",
                      "Clear the restore marker",
                      "Remove the parked database password",
                      "Report the finished restore"):

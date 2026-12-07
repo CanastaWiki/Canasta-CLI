@@ -100,3 +100,36 @@
               {{ 'is' if _gi_renders_tracked.stdout_lines | length == 1 else 'are' }}
               rendered on each host and no longer tracked. The change is
               staged; publish it with 'canasta gitops push'.
+
+    # Each host keeps its own backup schedule, so a host that shares the
+    # repository does not run another host's backups into whatever
+    # repository its own .env names.
+    - name: Check whether the backup schedule is tracked
+      ansible.builtin.command:
+        cmd: "git ls-files -- config/backup-schedule.yml"
+        chdir: "{{ instance_path }}"
+      register: _gi_schedule_tracked
+      changed_when: false
+
+    - name: Untrack the backup schedule
+      when: (_gi_schedule_tracked.stdout | trim) != ''
+      block:
+        - name: Remove the backup schedule from the index
+          ansible.builtin.command:
+            cmd: "git rm --cached -q -- config/backup-schedule.yml"
+            chdir: "{{ instance_path }}"
+          changed_when: true
+
+        - name: Stage the updated .gitignore with the untracked schedule
+          ansible.builtin.command:
+            cmd: "git add -- .gitignore"
+            chdir: "{{ instance_path }}"
+          changed_when: true
+
+        - name: Report the backup schedule untracked
+          ansible.builtin.debug:
+            msg: >-
+              config/backup-schedule.yml is no longer tracked: each host now
+              keeps its own backup schedule, and this host keeps the one it
+              has. The change is staged; publish it with 'canasta gitops
+              push'.

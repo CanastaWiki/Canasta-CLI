@@ -31,6 +31,9 @@ mysql8_dump.sql
 # Backup run log
 backup.log
 
+# The backup schedule — each host runs its own, or none
+config/backup-schedule.yml
+
 # Maintenance schedule logs and last-run state
 schedule-*.log
 .schedule-state/
