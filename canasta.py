@@ -2604,7 +2604,8 @@ def before_major_upgrade(ansible_playbook, command_name, args, data, major):
               % major)
         sys.stdout.flush()
         rc = subprocess.call(build_ansible_args(
-            ansible_playbook, command_name, args, data))
+            ansible_playbook, command_name, args, data,
+            extra={"upgrade_before_major": major}))
         if rc != 0:
             print("The upgrade on this release failed, so the CLI did not "
                   "move to %d.x." % major, file=sys.stderr)

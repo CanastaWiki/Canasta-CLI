@@ -231,6 +231,31 @@
     - _was_running | default(false) | bool
     - not (_upgrade_restart_failed | default(false) | bool)
 
+- name: Note the wikis that do not answer through the edge
+  ansible.builtin.set_fact:
+    _upgrade_unanswered: >-
+      {{ (_edge_probe.unanswered | default([])) if _upgrade_probed | bool else [] }}
+  vars:
+    _upgrade_probed: >-
+      {{ not (_upgrade_skip | bool)
+         and (_was_running | default(false) | bool)
+         and not (_upgrade_restart_failed | default(false) | bool) }}
+
+# The upgrade canasta.py runs before a move to a new major does not stop
+# for them: a wiki whose extensions were already moved to the new major's
+# branches fails on this release and answers only after the move.
+- name: Warn that the move goes ahead past wikis that do not answer
+  ansible.builtin.debug:
+    msg: >-
+      Check before the move to {{ upgrade_before_major }}.x: '{{ instance_id }}':
+      wikis {{ _upgrade_unanswered | map(attribute='wiki') | join(', ') }} do
+      not answer through the HAProxy edge on this release. The move goes
+      ahead, since a wiki prepared for the new release answers only after
+      it; check these wikis once the move is done.
+  when:
+    - upgrade_before_major is defined
+    - _upgrade_unanswered | length > 0
+
 # Recorded with the failures, so the upgrade does not report success for an
 # instance that came up but does not serve its wikis.
 - name: Record an upgraded instance that is not serving
@@ -239,19 +264,15 @@
       {{ (_upgrade_failures | default([]))
          + ["'" ~ instance_id ~ "': upgraded, but " ~ _upgrade_problems | join('; ')] }}
   vars:
-    _upgrade_probed: >-
-      {{ not (_upgrade_skip | bool)
-         and (_was_running | default(false) | bool)
-         and not (_upgrade_restart_failed | default(false) | bool) }}
-    _upgrade_unanswered: >-
-      {{ (_edge_probe.unanswered | default([])) if _upgrade_probed | bool else [] }}
+    _upgrade_blocking_unanswered: >-
+      {{ [] if upgrade_before_major is defined else _upgrade_unanswered }}
     _upgrade_composer: >-
       {{ (_composer_update_failure | default(''))
          if not (_upgrade_skip | bool) else '' }}
     _upgrade_problems: >-
       {{ ((['the startup composer update failed: ' ~ _upgrade_composer])
           if _upgrade_composer | length > 0 else [])
-         + ((['wikis ' ~ (_upgrade_unanswered | map(attribute='wiki') | join(', '))
+         + ((['wikis ' ~ (_upgrade_blocking_unanswered | map(attribute='wiki') | join(', '))
               ~ ' do not answer through the HAProxy edge'])
-            if _upgrade_unanswered | length > 0 else []) }}
+            if _upgrade_blocking_unanswered | length > 0 else []) }}
   when: _upgrade_problems | length > 0
