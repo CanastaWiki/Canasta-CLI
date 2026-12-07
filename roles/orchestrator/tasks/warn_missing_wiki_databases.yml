@@ -7,6 +7,8 @@
 # instance's, skips the check rather than failing the caller.
 #
 # Input: instance_path, instance_id, compose_command
+# Output: _missing_db_wikis (canasta_wikis_yaml read), _missing_db_list
+#   (SHOW DATABASES; rc != 0 when the server could not be reached)
 
 - name: Read the databases the wikis declare
   canasta_wikis_yaml:

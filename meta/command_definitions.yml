@@ -592,7 +592,9 @@ commands:
       It also regenerates the Caddyfile, re-derives COMPOSE_PROFILES from
       the feature flags, starts any containers that should be running but
       are not, and clears the Varnish cache so no page is served with the
-      old configuration.
+      old configuration. A wiki added to config/wikis.yaml is set up in
+      the running web container (its Apache rules, storage directories
+      and sessions table), so it is served without a restart.
 
       On a gitops instance, each generated file and its sources are
       brought into agreement first, whichever one was edited:
