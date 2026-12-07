@@ -1,0 +1,19 @@
+---
+# Give a running instance a new web container without stopping the rest of
+# the stack: the database keeps its buffer pool, Varnish and Redis their
+# caches. A stopped instance is started instead.
+#
+# Input: instance_id, instance_path
+
+- name: Converge the containers and replace web
+  ansible.builtin.include_role:
+    name: orchestrator
+    tasks_from: start.yml
+  vars:
+    start_converge: true
+    start_recreate_web: true
+
+- name: Learn the wikis' localized Special namespace names for the edge
+  ansible.builtin.include_role:
+    name: orchestrator
+    tasks_from: edge_learn.yml

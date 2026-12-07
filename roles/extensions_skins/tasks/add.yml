@@ -324,10 +324,10 @@
 
 # The web container's caches still hold the bundled copy's code and
 # registration, which an enabled bundled name has already loaded.
-- name: "Restart the instance to load the overriding {{ _item_type }}"
+- name: "Replace web to load the overriding {{ _item_type }}"
   ansible.builtin.include_role:
     name: instance_lifecycle
-    tasks_from: restart.yml
+    tasks_from: recreate_web.yml
   when: _override_clones | length > 0
 
 - name: "Enable added {{ _item_type }} (with containers up so the monitor has linked them)"

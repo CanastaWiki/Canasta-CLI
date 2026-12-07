@@ -1694,7 +1694,7 @@ commands:
       branch `--branch` names (or the automatic one), from `--repository` or
       the usual lookup, and `--clone` is not needed. The copy in extensions/
       overrides the bundled one: the command warns, naming both versions, and
-      restarts the instance so the copy is loaded. `canasta extension list` marks
+      replaces the web container so the copy is loaded. `canasta extension list` marks
       it, `canasta upgrade` warns while its version differs from the bundled
       one, and `canasta extension remove` deletes the copy, so the bundled extension is
       used again, still enabled.
@@ -1888,7 +1888,7 @@ commands:
       branch `--branch` names (or the automatic one), from `--repository` or
       the usual lookup, and `--clone` is not needed. The copy in skins/
       overrides the bundled one: the command warns, naming both versions, and
-      restarts the instance so the copy is loaded. `canasta skin list` marks
+      replaces the web container so the copy is loaded. `canasta skin list` marks
       it, `canasta upgrade` warns while its version differs from the bundled
       one, and `canasta skin remove` deletes the copy, so the bundled skin is
       used again, still enabled.
@@ -2470,7 +2470,8 @@ commands:
     description: "Enable development mode"
     long_description: |
       Enable development mode on a Canasta instance. Extracts MediaWiki code
-      for live editing and builds an Xdebug-enabled image.
+      for live editing, builds an Xdebug-enabled image and replaces the web
+      container with one that runs it. The other services keep running.
     examples:
       - "canasta devmode enable"
     playbook: devmode_enable.yml
@@ -2484,7 +2485,8 @@ commands:
     description: "Disable development mode"
     long_description: |
       Disable development mode. Restores extensions and skins as real
-      directories and removes Xdebug.
+      directories and replaces the web container with one without Xdebug.
+      The other services keep running.
     examples:
       - "canasta devmode disable"
     playbook: devmode_disable.yml
@@ -3827,13 +3829,14 @@ commands:
       Set one or more build arguments of an instance created with
       `canasta create --build-from`, replacing any value already recorded
       for the same key, then rebuild the instance's image with them and
-      restart the instance onto it. The rebuild runs on the instance's
-      host, from the source directory recorded at create.
+      move the instance onto it by replacing its web container; the other
+      services keep running. The rebuild runs on the instance's host, from
+      the source directory recorded at create.
 
       The image is rebuilt before the new arguments are recorded, so a
       failed build leaves both the recorded arguments and the running
       image as they were. A rebuild that yields the image the instance
-      already runs does not restart it, and a stopped instance is left
+      already runs leaves it as it is, and a stopped instance is left
       stopped. With `--no-rebuild`, the arguments are only recorded, and
       the next `canasta upgrade` rebuilds with them.
 
@@ -3866,14 +3869,14 @@ commands:
     long_description: |
       Remove one or more build arguments, by key, from an instance created
       with `canasta create --build-from`, then rebuild the instance's
-      image without them and restart the instance onto it. A key that is
+      image without them and move the instance onto it. A key that is
       not recorded is reported and otherwise ignored.
 
       Without a `BASE_IMAGE` build argument, the image builds on the
       auto-detected base: a local `canasta-base` build from a Canasta
       checkout, or the current Canasta release image for an overlay.
 
-      The rebuild, recording and restart behave as for
+      The rebuild, recording and move onto the image behave as for
       `canasta image set-build-arg`, including `--no-rebuild`.
     examples:
       - "canasta image unset-build-arg MW_VERSION"

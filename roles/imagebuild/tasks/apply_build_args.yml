@@ -78,10 +78,10 @@
     {{ canasta_root }}/roles/orchestrator/tasks/compare_rebuilt_image.yml
   when: _build_args_rebuild | bool
 
-- name: Restart onto the rebuilt image
+- name: Move web onto the rebuilt image
   ansible.builtin.include_role:
     name: instance_lifecycle
-    tasks_from: restart.yml
+    tasks_from: recreate_web.yml
   when:
     - _build_args_rebuild | bool
     - _build_args_was_running | bool

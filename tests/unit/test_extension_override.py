@@ -98,12 +98,12 @@ class TestClassification:
             "ansible.builtin.fail"]["msg"]
         assert "--override" in msg
 
-    def test_an_override_clone_warns_and_restarts(self):
+    def test_an_override_clone_warns_and_replaces_web(self):
         warn = _task(ADD, "Warn about each bundled")
         assert warn["loop"] == "{{ _override_clones }}"
-        restart = _task(ADD, "Restart the instance to load the overriding")
+        restart = _task(ADD, "Replace web to load the overriding")
         assert restart["ansible.builtin.include_role"] == {
-            "name": "instance_lifecycle", "tasks_from": "restart.yml"}
+            "name": "instance_lifecycle", "tasks_from": "recreate_web.yml"}
         assert restart["when"] == "_override_clones | length > 0"
         names = [t.get("name", "") for t in _walk(_load(ADD))]
         assert names.index(restart["name"]) < names.index(
@@ -158,8 +158,10 @@ class TestRemove:
     def test_an_override_is_matched_case_insensitively(self):
         assert self._overrides(["smw", "Mine"], ["SMW"]) == ["smw"]
 
-    def test_an_override_restarts_instead_of_a_quiet_start(self):
-        restart = _task(REMOVE, "Restart the instance to load the bundled")
+    def test_an_override_replaces_web_instead_of_a_quiet_start(self):
+        restart = _task(REMOVE, "Replace web to load the bundled")
+        assert restart["ansible.builtin.include_role"] == {
+            "name": "instance_lifecycle", "tasks_from": "recreate_web.yml"}
         assert restart["when"] == "_remove_overrides | length > 0"
         start = _task(REMOVE, "Ensure containers are running")
         assert "_remove_overrides | length == 0" in start["when"]

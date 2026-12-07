@@ -175,15 +175,10 @@
   ansible.builtin.set_fact:
     instance_devmode: true
 
-- name: Stop containers
+- name: Replace web with the dev mode container
   ansible.builtin.include_role:
-    name: orchestrator
-    tasks_from: stop.yml
-
-- name: Start containers in dev mode
-  ansible.builtin.include_role:
-    name: orchestrator
-    tasks_from: start.yml
+    name: instance_lifecycle
+    tasks_from: recreate_web.yml
 
 - name: Report dev mode enabled
   ansible.builtin.debug:
