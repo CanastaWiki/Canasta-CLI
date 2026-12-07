@@ -13,6 +13,7 @@ import os
 import sys
 
 import yaml
+from _reconcile_tasks import reconcile_tasks
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
@@ -67,9 +68,7 @@ class TestReconcileAlwaysConverges:
     .env never reaches the containers that are already up."""
 
     def test_reconcile_asks_start_to_converge(self):
-        with open(os.path.join(REPO_ROOT, "roles", "instance_lifecycle",
-                               "tasks", "reconcile.yml")) as f:
-            tasks = yaml.safe_load(f)
+        tasks = reconcile_tasks()
         converge = next(t for t in tasks
                         if t.get("name") == "Converge containers (sync profiles + up -d)")
         assert converge["vars"]["start_converge"] is True

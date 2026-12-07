@@ -23,6 +23,7 @@ import yaml
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(REPO_ROOT, "filter_plugins"))
 from canasta_containers import container_started_epoch
+from _reconcile_tasks import APPLY_CONFIG, reconcile_tasks
 TASK = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks",
                     "restart_db_for_mycnf.yml")
 RECONCILE = os.path.join(REPO_ROOT, "roles", "instance_lifecycle", "tasks",
@@ -190,8 +191,7 @@ def _tasks_from(task):
 
 class TestReconcileWiring:
     def _froms(self):
-        with open(RECONCILE) as f:
-            return [_tasks_from(t) for t in yaml.safe_load(f)]
+        return [_tasks_from(t) for t in reconcile_tasks()]
 
     def test_reconcile_restarts_db_for_mycnf_after_converge(self):
         froms = self._froms()
@@ -199,7 +199,7 @@ class TestReconcileWiring:
         assert froms.index("restart_db_for_mycnf.yml") > froms.index("start.yml")
 
     def test_restart_precedes_the_database_check(self):
-        with open(RECONCILE) as f:
+        with open(APPLY_CONFIG) as f:
             text = f.read()
         assert text.index("restart_db_for_mycnf.yml") < text.index(
             "warn_missing_wiki_databases.yml")

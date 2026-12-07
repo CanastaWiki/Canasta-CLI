@@ -1,6 +1,7 @@
 """Run the config role's set.yml or unset.yml as a localhost play against a
-stub orchestrator and instance_lifecycle: restart, the config update, the
-secret writes and the running check only log what they were asked to do."""
+stub orchestrator and instance_lifecycle: restart, applying the config,
+learning the edge's names, the config update, the secret writes and the
+running check only log what they were asked to do."""
 
 import os
 import subprocess
@@ -27,8 +28,10 @@ def _stub_root(tmp_path, running):
             "check_running.yml": [{"ansible.builtin.set_fact": {
                 "_container_running": running}}],
             "refuse_paused.yml": [{"ansible.builtin.meta": "noop"}],
+            "edge_learn.yml": [_log(log, "EDGE_LEARN")],
         },
-        "instance_lifecycle": {"restart.yml": [_log(log, "RESTART")]},
+        "instance_lifecycle": {"restart.yml": [_log(log, "RESTART")],
+                               "apply_config.yml": [_log(log, "APPLY")]},
         "common": {"resolve_instance.yml": [{"ansible.builtin.meta": "noop"}]},
         "config": {
             "_update_gitops_vars.yml": [_log(log, "UPDATE_GITOPS_VARS")],

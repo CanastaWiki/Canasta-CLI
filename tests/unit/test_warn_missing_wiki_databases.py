@@ -12,14 +12,13 @@ import subprocess
 import sys
 
 import yaml
+from _reconcile_tasks import APPLY_CONFIG, reconcile_tasks
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 COMMON = os.path.join(REPO_ROOT, "roles", "common")
 WARN = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks",
                     "warn_missing_wiki_databases.yml")
 PULL = os.path.join(REPO_ROOT, "roles", "gitops", "tasks", "_pull.yml")
-RECONCILE = os.path.join(REPO_ROOT, "roles", "instance_lifecycle", "tasks",
-                         "reconcile.yml")
 
 FAKE_MARIADB = """#!/bin/sh
 printf '%s\\n' "$@" > "$FAKE_DIR/args"
@@ -146,9 +145,8 @@ def test_pull_runs_the_check_after_rendering():
 
 
 def test_reconcile_runs_the_check_after_converging():
-    with open(RECONCILE) as f:
-        tasks = yaml.safe_load(f)
+    tasks = reconcile_tasks()
     names = [t.get("name") for t in tasks]
-    [check] = _includes(RECONCILE)
+    [check] = _includes(APPLY_CONFIG)
     assert names.index(check["name"]) > names.index("Converge containers (sync profiles + up -d)")
     assert "when" not in check

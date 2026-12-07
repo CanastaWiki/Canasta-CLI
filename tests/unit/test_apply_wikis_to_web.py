@@ -11,13 +11,12 @@ import subprocess
 import sys
 
 import yaml
+from _reconcile_tasks import reconcile_tasks
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 COMMON = os.path.join(REPO_ROOT, "roles", "common")
 APPLY = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks",
                      "apply_wikis_to_web.yml")
-RECONCILE = os.path.join(REPO_ROOT, "roles", "instance_lifecycle", "tasks",
-                         "reconcile.yml")
 
 
 def _record(line):
@@ -111,8 +110,7 @@ def test_stopped_web_container_is_left_alone(tmp_path):
 
 
 def test_reconcile_applies_wikis_after_converging_and_before_the_ban():
-    with open(RECONCILE) as f:
-        tasks = yaml.safe_load(f)
+    tasks = reconcile_tasks()
 
     def position(suffix):
         for i, task in enumerate(tasks):

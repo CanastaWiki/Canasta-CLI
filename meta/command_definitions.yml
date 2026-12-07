@@ -67,7 +67,8 @@ command_groups:
       Use `canasta config get` to view current settings and
       `canasta config set` to change them. The set command handles side
       effects automatically (e.g., updating wikis.yaml when changing
-      HTTPS_PORT) and restarts the instance. Editing .env by hand may
+      HTTPS_PORT) and applies the change to the running instance. Editing
+      .env by hand may
       leave the instance in an inconsistent state.
 
       Key names are case-insensitive and hyphens are treated as
@@ -1303,6 +1304,11 @@ commands:
       Change one or more configuration values in the instance .env file.
       Handles side effects automatically (e.g. updating wikis.yaml when
       changing HTTPS_PORT).
+
+      The change is then applied to the running instance without stopping
+      it: only the containers whose settings changed are recreated, and the
+      rest keep running. A stopped instance is started. With
+      `--no-restart`, the settings are saved and nothing is applied.
     examples:
       - "canasta config set MW_SITE_SERVER=https://example.com"
       - "canasta config set --web MW_MAP_DOMAIN_TO_DOCKER_GATEWAY=false"
@@ -1322,7 +1328,7 @@ commands:
       - name: no_restart
         type: bool
         default: false
-        description: "Save settings without restarting the instance"
+        description: "Save settings without applying them to the instance"
       - name: force
         short: f
         type: bool
@@ -1403,14 +1409,15 @@ commands:
       a Canasta instance.
 
       Each argument is a key name to remove. Multiple keys can be
-      removed in a single invocation and only one restart is
-      performed.
+      removed in a single invocation, and the change is applied
+      once.
 
       If a key has side effects (e.g., `HTTPS_PORT`), they are
       reverted before the key is removed. A key set with `config set --web`
       is also removed from `config/env-keys-web`, so it is no longer passed
-      to the web container. The instance is then
-      restarted unless `--no-restart` is specified.
+      to the web container. The change is then applied to the running
+      instance as `canasta config set` applies it, unless `--no-restart`
+      is specified.
 
       With `--secret`, the keys set with `config set --secret` are
       removed, along with any `--web` exposure: from `.env` (and the
@@ -1432,7 +1439,7 @@ commands:
       - name: no_restart
         type: bool
         default: false
-        description: "Remove settings without restarting the instance"
+        description: "Remove settings without applying the change to the instance"
       - name: force
         short: f
         type: bool
