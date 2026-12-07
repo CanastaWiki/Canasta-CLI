@@ -1,9 +1,9 @@
 """Bouncer enrollment's own config set doesn't repeat config set's report.
 
-Enabling CrowdSec applies the change with a start, then enrollment stores the
-bouncer key with a nested config set, which applies it again. Enrollment
-announces that and its result itself, so the nested call must not also print
-the generic "Applying changes…" and "Settings updated." lines.
+Enabling CrowdSec applies the change with a start, and enrollment stores each
+bouncer's key with a nested config set. Enrollment announces the key and its
+result itself, so the nested call must not also print the generic
+"Applying changes…" and "Settings updated." lines.
 """
 
 import os
@@ -14,6 +14,7 @@ REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 SET = os.path.join(REPO_ROOT, "roles", "config", "tasks", "set.yml")
 ENROLL = os.path.join(REPO_ROOT, "roles", "crowdsec", "tasks",
                       "bouncer_enroll.yml")
+SPOA = os.path.join(REPO_ROOT, "roles", "crowdsec", "tasks", "spoa_enroll.yml")
 
 
 def _tasks(path):
@@ -42,5 +43,18 @@ def test_applying_the_change_is_not_skipped():
 
 
 def test_enrollment_passes_the_flag():
-    store = _tasks(ENROLL)["Store the key, re-render the Caddyfile, and apply them"]
+    store = _tasks(ENROLL)["Store the key and re-render the Caddyfile"]
+    assert store["vars"].get("config_set_caller_reports") is True
+
+
+def _walk(tasks):
+    for t in tasks or []:
+        yield t
+        yield from _walk(t.get("block"))
+
+
+def test_edge_bouncer_enrollment_passes_the_flag():
+    with open(SPOA) as f:
+        store = next(t for t in _walk(yaml.safe_load(f))
+                     if t.get("name") == "Store the edge bouncer's key")
     assert store["vars"].get("config_set_caller_reports") is True

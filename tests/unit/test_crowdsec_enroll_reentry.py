@@ -1,12 +1,13 @@
-"""bouncer_enroll finishes its own block after the restart re-enters it.
+"""bouncer_enroll finishes its own steps after the converge re-enters it.
 
-Storing the key restarts the instance, and the restart's auto-enroll runs
-bouncer_enroll again, which finds the bouncer enrolled and recomputes the
-enrollment facts. The outer run must still run the rest of its block.
+Bringing Caddy up to date with the stored key runs a converge, and the
+converge's auto-enroll runs bouncer_enroll again, which finds the bouncer
+enrolled and recomputes the enrollment facts. The outer run must still run
+the rest of its steps.
 
 This runs the real bouncer_enroll.yml with a fake cscli, a stub preflight,
-and a stub `config set` that stores the key and re-enters bouncer_enroll
-the way the restart's auto-enroll does.
+a stub `config set` that stores the key, and a stub start that re-enters
+bouncer_enroll the way the converge's auto-enroll does.
 """
 
 import os
@@ -37,12 +38,21 @@ STUB_CONFIG_SET = """\
   ansible.builtin.lineinfile:
     path: "{{ instance_path }}/.env"
     line: "{{ config_settings_override }}"
-- name: Re-enter bouncer_enroll as the restart's auto-enroll does
+"""
+
+STUB_START = """\
+- name: Re-enter bouncer_enroll as the converge's auto-enroll does
   ansible.builtin.include_role:
     name: crowdsec
     tasks_from: bouncer_enroll.yml
   vars:
     bouncer_enroll_auto: true
+"""
+
+STUB_RELOAD_CADDY = """\
+- name: Note the Caddy reload
+  ansible.builtin.debug:
+    msg: CADDY RELOADED
 """
 
 
@@ -61,6 +71,10 @@ def _run(tmp_path, env_text, gitops=False):
     cfg = roles / "config" / "tasks"
     cfg.mkdir(parents=True)
     (cfg / "set.yml").write_text(STUB_CONFIG_SET)
+    orch = roles / "orchestrator" / "tasks"
+    orch.mkdir(parents=True)
+    (orch / "start.yml").write_text(STUB_START)
+    (orch / "reload_caddy.yml").write_text(STUB_RELOAD_CADDY)
 
     inst = tmp_path / "inst"
     inst.mkdir()
@@ -96,6 +110,7 @@ def test_outer_enroll_reports_after_the_reentrant_run(tmp_path):
     assert proc.returncode == 0, out
     assert "CROWDSEC_BOUNCER_API_KEY=fresh-key" in (inst / ".env").read_text()
     assert out.count("is enrolled and active for") == 1, out
+    assert out.count("CADDY RELOADED") == 1, out
 
 
 def test_enrolled_instance_is_a_no_op(tmp_path):
@@ -104,6 +119,7 @@ def test_enrolled_instance_is_a_no_op(tmp_path):
     out = proc.stdout + proc.stderr
     assert proc.returncode == 0, out
     assert "is enrolled and active for" not in out
+    assert "CADDY RELOADED" not in out
     assert (inst / ".env").read_text() == "CROWDSEC_BOUNCER_API_KEY=old\n"
 
 
