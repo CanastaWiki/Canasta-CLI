@@ -982,7 +982,11 @@ commands:
 
       A move to a new major version goes in steps. The CLI first updates to
       the latest release of its current major and upgrades every instance
-      there, as `canasta upgrade` does. It then checks every instance for
+      there, as `canasta upgrade` does, except that a wiki that does not
+      answer through the HAProxy edge afterward is named for a check after
+      the move instead of stopping it: a wiki whose extensions are already
+      on the new release's branches answers only once the move is done.
+      It then checks every instance for
       what would stop it from moving, and moves to the new major only if
       nothing does; otherwise it names each problem and stays where it is,
       with no instance moved. For the move to 5.x, which runs MediaWiki
