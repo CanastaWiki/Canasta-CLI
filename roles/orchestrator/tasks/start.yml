@@ -5,6 +5,10 @@
 #   running, so containers whose configuration changed are recreated.
 # Optional: start_quiet_when_running (bool) - print nothing about starting
 #   unless something is actually started.
+# Optional: start_recreate_web (bool) - on a running instance, replace the
+#   web container even when its definition is unchanged (new code under
+#   the same image tag, or code it has cached), leaving the other
+#   services running.
 
 # Also before the instance's first move: this start renders its
 # Caddyfile for plain HTTP and adds it to the edge.
@@ -95,6 +99,12 @@
 
 - name: Check if already running
   ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/check_running.yml"
+
+- name: Record the web container running before the start
+  ansible.builtin.set_fact:
+    _start_web_cid_before: >-
+      {{ (_ps_result.stdout | default('') | trim)
+         if (_container_running | default(false) | bool) else '' }}
 
 # A running web container does not mean the instance is converged: a
 # profile added since the last converge (a feature just enabled, or
@@ -373,6 +383,36 @@
       there.
   when: _start_absent_services | length > 0
 
+# A converge recreates web only when its definition changed. Code under an
+# unchanged definition (an image rebuilt under the same tag, which
+# podman-compose does not compare, or an extension web has cached) needs
+# web replaced outright; --no-deps leaves the services it depends on alone.
+- name: Find the web container after the converge
+  ansible.builtin.command:
+    cmd: >-
+      {{ _inspect_cmd }} ps
+      --filter label=com.docker.compose.project={{ instance_path | basename | lower }}
+      --filter label=com.docker.compose.service=web
+      --format {% raw %}{{.ID}}{% endraw %}
+    chdir: "{{ instance_path }}"
+  register: _start_web_cid_converged
+  changed_when: false
+  when:
+    - start_recreate_web | default(false) | bool
+    - _start_web_cid_before | length > 0
+
+- name: Replace the web container
+  ansible.builtin.command:
+    cmd: >-
+      {{ _compose_cmd }} {{ _compose_files | join(' ') }}
+      {{ _compose_profile_flags | default('') }}
+      up -d --no-deps --force-recreate web
+    chdir: "{{ instance_path }}"
+  changed_when: true
+  when:
+    - _start_web_cid_converged is not skipped
+    - _start_web_cid_converged.stdout | trim == _start_web_cid_before
+
 # Wait for the web container to finish booting before returning.
 # /run-all.sh in the canasta image runs `composer update`
 # synchronously before starting apache; install.php and any other
@@ -417,6 +457,13 @@
       'sudo loginctl enable-linger <user>', systemd stops the
       containers as soon as the session that started them ends.
   when: _start_web_cid.stdout | trim == ''
+
+- name: Point Varnish at the replaced web container
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/refresh_varnish_backend.yml"
+  when:
+    - _start_web_cid_before | length > 0
+    - _start_web_cid.stdout | trim != _start_web_cid_before
+    - "'varnish' in (_running_services | default('')).split()"
 
 - name: Probe whether web reports a health status
   ansible.builtin.command:

@@ -1,0 +1,27 @@
+---
+# Point Varnish at a web container that was replaced while Varnish kept
+# running. Varnish resolves its backend's address once, when it loads the
+# VCL, so it keeps sending requests to the old container's address. Loading
+# the VCL again resolves web anew and keeps everything Varnish has cached.
+#
+# Input: instance_path, instance_id
+
+- name: Load the VCL again so Varnish resolves web anew
+  block:
+    - name: Reload the Varnish VCL
+      ansible.builtin.include_tasks: exec.yml
+      vars:
+        exec_service: varnish
+        exec_command: >-
+          sh -c 'old=$(varnishadm vcl.list | awk "\$1 == \"active\" {print \$NF}");
+          new=reload_$(date +%s);
+          varnishadm vcl.load "$new" /etc/varnish/default.vcl
+          && varnishadm vcl.use "$new"
+          && { [ -z "$old" ] || varnishadm vcl.discard "$old" >/dev/null 2>&1 || true; }'
+  rescue:
+    - name: Warn that Varnish may still use the old web container
+      ansible.builtin.debug:
+        msg: >-
+          WARNING: could not reload the Varnish configuration after the
+          web container was replaced, so Varnish may fail to reach it.
+          'canasta restart -i {{ instance_id }}' fixes it.

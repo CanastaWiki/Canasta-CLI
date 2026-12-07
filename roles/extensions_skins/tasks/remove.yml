@@ -372,10 +372,10 @@
       or _composer_local.changed | default(false) | bool
 
 # The web container's caches still hold the removed copy's code.
-- name: "Restart the instance to load the bundled {{ _item_type }} again"
+- name: "Replace web to load the bundled {{ _item_type }} again"
   ansible.builtin.include_role:
     name: instance_lifecycle
-    tasks_from: restart.yml
+    tasks_from: recreate_web.yml
   when: _remove_overrides | length > 0
 
 # With nothing present, the absent-items report above already says so.

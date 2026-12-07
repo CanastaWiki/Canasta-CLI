@@ -166,14 +166,18 @@ def test_start_checks_before_anything_else_on_compose():
     assert block[0]["canasta_edge"]["state"] == "check"
 
 
-def test_restart_and_devmode_check_before_stopping():
-    for parts in (("roles", "instance_lifecycle", "tasks", "restart.yml"),
-                  ("roles", "devmode", "tasks", "enable.yml"),
-                  ("roles", "devmode", "tasks", "disable.yml")):
+def test_restart_and_devmode_check_before_touching_containers():
+    for parts, first in (
+            (("roles", "instance_lifecycle", "tasks", "restart.yml"),
+             "Stop containers"),
+            (("roles", "devmode", "tasks", "enable.yml"),
+             "Replace web with the dev mode container"),
+            (("roles", "devmode", "tasks", "disable.yml"),
+             "Replace web with the normal container")):
         tasks = _tasks(*parts)
         checks = [i for i, t in enumerate(tasks)
                   if (t.get("canasta_edge") or {}).get("state") == "check"]
-        assert checks and checks[0] < _names(tasks).index("Stop containers"), parts
+        assert checks and checks[0] < _names(tasks).index(first), parts
 
 
 def test_the_upgrade_skips_the_instance_and_carries_on():
