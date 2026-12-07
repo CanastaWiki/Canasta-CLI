@@ -1,0 +1,36 @@
+---
+# Apply a wiki added to or removed from config/wikis.yaml without stopping
+# the instance, so its other wikis keep serving. The `up -d` converge brings
+# the edge and MediaWiki's database account in line, recreating only the
+# containers whose configuration changed; then Caddy reloads the
+# regenerated Caddyfile and the running web container sets up the wikis. A
+# stopped instance is started instead, and its start does the setup.
+#
+# Input: instance_id, instance_path, with the Caddyfile already regenerated
+#   (orchestrator update_config.yml)
+
+- name: Converge containers (sync profiles + up -d)
+  ansible.builtin.include_role:
+    name: orchestrator
+    tasks_from: start.yml
+  vars:
+    start_converge: true
+
+- name: Apply Caddy config to the running server
+  ansible.builtin.include_role:
+    name: orchestrator
+    tasks_from: reload_caddy.yml
+
+- name: Warn about wiki databases missing on this host
+  ansible.builtin.include_tasks: >-
+    {{ canasta_root }}/roles/orchestrator/tasks/warn_missing_wiki_databases.yml
+
+- name: Apply wikis.yaml to the running web container
+  ansible.builtin.include_role:
+    name: orchestrator
+    tasks_from: apply_wikis_to_web.yml
+
+- name: Report wikis that do not answer through the edge
+  ansible.builtin.include_role:
+    name: orchestrator
+    tasks_from: edge_probe.yml

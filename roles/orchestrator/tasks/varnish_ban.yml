@@ -1,9 +1,12 @@
 ---
-# Invalidate every object Varnish has cached, so pages rendered before a
+# Invalidate what Varnish has cached, so pages rendered before a
 # configuration change stop being served. A ban is lazy: each object is
 # fetched again on its next request, with no restart and no outage.
 #
 # Input: instance_path, instance_id
+# Optional: varnish_ban_host - ban only requests for this host[:port], as a
+#   wiki's URL in wikis.yaml names it; anything that is not a plain host
+#   name bans everything instead.
 
 - name: Read the Varnish flag for the cache ban
   canasta_env:
@@ -17,13 +20,18 @@
     _ban_varnish_enabled: >-
       {{ _ban_varnish_flag.value | default('true', true) | lower == 'true' }}
 
-- name: Ban everything Varnish has cached
+- name: Ban what Varnish has cached
   block:
-    - name: Ban every cached object
+    - name: Ban the cached objects
       ansible.builtin.include_tasks: exec.yml
       vars:
         exec_service: varnish
-        exec_command: "varnishadm 'ban req.url ~ .'"
+        exec_command: >-
+          {% if varnish_ban_host | default('') is match('^[A-Za-z0-9.-]+(:[0-9]+)?$') -%}
+          varnishadm 'ban req.http.host == "{{ varnish_ban_host }}"'
+          {%- else -%}
+          varnishadm 'ban req.url ~ .'
+          {%- endif %}
       when: _ban_varnish_enabled | bool
   rescue:
     - name: Warn that the Varnish cache was not cleared

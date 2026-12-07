@@ -237,12 +237,12 @@ class TestAdd:
         assert "WARNING" not in proc.stdout
         assert "Wiki 'docs' added to instance 'inst'." in proc.stdout
 
-    def test_declared_before_the_restart_and_gitops_capture(self):
+    def test_declared_before_the_converge_and_gitops_capture(self):
         with open(ADD) as f:
             names = [t.get("name") for t in yaml.safe_load(f)]
         declare = names.index("Declare the imported extra databases for the wiki")
         assert names.index("Add wiki to wikis.yaml") < declare
-        assert declare < names.index("Restart instance")
+        assert declare < names.index("Apply the new wiki to the running instance")
         assert declare < names.index("Capture the new wiki for gitops")
 
 
