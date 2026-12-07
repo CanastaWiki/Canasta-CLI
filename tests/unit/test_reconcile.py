@@ -9,12 +9,10 @@ must NOT `stop` — that's what keeps it non-disruptive (no `down`).
 import os
 
 import yaml
+from _reconcile_tasks import reconcile_tasks
 
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
-RECONCILE = os.path.join(
-    REPO_ROOT, "roles", "instance_lifecycle", "tasks", "reconcile.yml"
-)
 PLAYBOOK = os.path.join(REPO_ROOT, "playbooks", "reconcile.yml")
 COMMAND_DEFS = os.path.join(REPO_ROOT, "meta", "command_definitions.yml")
 
@@ -36,7 +34,7 @@ def _commands():
 
 class TestReconcileTask:
     def test_converges_via_start_and_regenerates_config(self):
-        froms = [_tasks_from(t) for t in _load(RECONCILE)]
+        froms = [_tasks_from(t) for t in reconcile_tasks()]
         assert "update_config.yml" in froms, (
             "reconcile must regenerate rendered config (update_config.yml)"
         )
@@ -45,7 +43,7 @@ class TestReconcileTask:
         )
 
     def test_is_non_disruptive_no_stop(self):
-        froms = [_tasks_from(t) for t in _load(RECONCILE)]
+        froms = [_tasks_from(t) for t in reconcile_tasks()]
         assert "stop.yml" not in froms, (
             "reconcile must NOT stop — it's the non-disruptive converge; a "
             "full down/up is `canasta restart`"

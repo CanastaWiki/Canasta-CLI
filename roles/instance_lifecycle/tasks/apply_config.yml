@@ -1,0 +1,78 @@
+---
+# Apply the instance's rendered config to its running containers without a
+# disruptive stop: converge with `up -d`, which recreates only the services
+# whose settings changed, then deliver what the converge cannot see. A
+# stopped instance is started.
+#
+# Input: instance_id, instance_path, with the config already rendered
+#   (orchestrator update_config.yml)
+
+# Turning Varnish off removes its container at the start of the converge,
+# while Caddy still sends every request to it. The rendered Caddyfile
+# already sends them to web, which keeps running until the converge
+# replaces it, so load it first.
+- name: Read the Varnish flag before the converge
+  canasta_env:
+    path: "{{ instance_path }}/.env"
+    state: read
+    key: CANASTA_ENABLE_VARNISH
+  register: _apply_varnish_flag
+
+- name: List the services running before the converge
+  ansible.builtin.include_tasks: >-
+    {{ canasta_root }}/roles/orchestrator/tasks/list_running_services.yml
+
+- name: Send requests past a Varnish that is being turned off
+  ansible.builtin.include_role:
+    name: orchestrator
+    tasks_from: reload_caddy.yml
+  when:
+    - _apply_varnish_flag.value | default('true', true) | lower != 'true'
+    - "'varnish' in (_running_services | default('')).split()"
+
+# start.yml runs sync_compose_profiles (reconciles COMPOSE_PROFILES from the
+# flags + DB mode, and tears down containers of deactivated profiles) and then
+# `docker compose up -d`, which starts anything missing and recreates only
+# changed services, even when every service is already running. No `down`,
+# so this is non-disruptive.
+- name: Converge containers (sync profiles + up -d)
+  ansible.builtin.include_role:
+    name: orchestrator
+    tasks_from: start.yml
+  vars:
+    start_converge: true
+
+# The converge above cannot deliver Caddy config: both the Caddyfile and
+# Caddyfile.site are bind-mounted files, so their contents are invisible to
+# compose's change detection and the container is left running the config it
+# started with. Reload after the converge, so a Caddy that start.yml had to
+# bring up is already listening.
+- name: Apply Caddy config to the running server
+  ansible.builtin.include_role:
+    name: orchestrator
+    tasks_from: reload_caddy.yml
+
+# The converge cannot deliver my.cnf either: it is bind-mounted too, and
+# MariaDB reads it only at startup.
+- name: Recreate the database if my.cnf changed since it started
+  ansible.builtin.include_role:
+    name: orchestrator
+    tasks_from: restart_db_for_mycnf.yml
+
+- name: Warn about wiki databases missing on this host
+  ansible.builtin.include_tasks: >-
+    {{ canasta_root }}/roles/orchestrator/tasks/warn_missing_wiki_databases.yml
+
+# The converge leaves a running web container as it was, and the container
+# sets up its wikis only when it starts.
+- name: Apply wikis.yaml to the running web container
+  ansible.builtin.include_role:
+    name: orchestrator
+    tasks_from: apply_wikis_to_web.yml
+
+# A configuration change can alter every rendered page, and nothing else
+# tells Varnish that what it cached is stale.
+- name: Clear the Varnish cache
+  ansible.builtin.include_role:
+    name: orchestrator
+    tasks_from: varnish_ban.yml

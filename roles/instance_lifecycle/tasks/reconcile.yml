@@ -54,52 +54,8 @@
     name: orchestrator
     tasks_from: update_config.yml
 
-# start.yml runs sync_compose_profiles (reconciles COMPOSE_PROFILES from the
-# flags + DB mode, and tears down containers of deactivated profiles) and then
-# `docker compose up -d`, which starts anything missing and recreates only
-# changed services, even when every service is already running. No `down`,
-# so this is non-disruptive.
-- name: Converge containers (sync profiles + up -d)
-  ansible.builtin.include_role:
-    name: orchestrator
-    tasks_from: start.yml
-  vars:
-    start_converge: true
-
-# The converge above cannot deliver Caddy config: both the Caddyfile and
-# Caddyfile.site are bind-mounted files, so their contents are invisible to
-# compose's change detection and the container is left running the config it
-# started with. Reload after the converge, so a Caddy that start.yml had to
-# bring up is already listening.
-- name: Apply Caddy config to the running server
-  ansible.builtin.include_role:
-    name: orchestrator
-    tasks_from: reload_caddy.yml
-
-# The converge cannot deliver my.cnf either: it is bind-mounted too, and
-# MariaDB reads it only at startup.
-- name: Recreate the database if my.cnf changed since it started
-  ansible.builtin.include_role:
-    name: orchestrator
-    tasks_from: restart_db_for_mycnf.yml
-
-- name: Warn about wiki databases missing on this host
-  ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/warn_missing_wiki_databases.yml
-
-# The converge leaves a running web container as it was, and the container
-# sets up its wikis only when it starts.
-- name: Apply wikis.yaml to the running web container
-  ansible.builtin.include_role:
-    name: orchestrator
-    tasks_from: apply_wikis_to_web.yml
-
-# A configuration change can alter every rendered page, and nothing else
-# tells Varnish that what it cached is stale.
-- name: Clear the Varnish cache
-  ansible.builtin.include_role:
-    name: orchestrator
-    tasks_from: varnish_ban.yml
+- name: Apply the config to the running containers
+  ansible.builtin.include_tasks: apply_config.yml
 
 - name: Report reconciled
   ansible.builtin.debug:

@@ -12,13 +12,12 @@ import os
 import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
+from _reconcile_tasks import reconcile_tasks
 
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 BAN = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks",
                    "varnish_ban.yml")
-RECONCILE = os.path.join(REPO_ROOT, "roles", "instance_lifecycle", "tasks",
-                         "reconcile.yml")
 
 
 def _load(path):
@@ -82,7 +81,7 @@ class TestBan:
         assert "ansible.builtin.debug" in block["rescue"][0]
 
     def test_reconcile_bans_after_applying_the_config(self):
-        names = [t.get("name") for t in _load(RECONCILE)]
+        names = [t.get("name") for t in reconcile_tasks()]
         assert (names.index("Apply Caddy config to the running server")
                 < names.index("Clear the Varnish cache"))
 

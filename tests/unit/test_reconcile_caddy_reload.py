@@ -9,12 +9,10 @@ explicitly, after the converge and only when Caddy is actually running.
 import os
 
 import yaml
+from _reconcile_tasks import reconcile_tasks
 
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
-RECONCILE = os.path.join(
-    REPO_ROOT, "roles", "instance_lifecycle", "tasks", "reconcile.yml"
-)
 RELOAD_CADDY = os.path.join(
     REPO_ROOT, "roles", "orchestrator", "tasks", "reload_caddy.yml"
 )
@@ -46,7 +44,7 @@ def _walk(tasks):
 
 class TestReconcileReloadsCaddy:
     def test_reconcile_reloads_caddy(self):
-        froms = [_tasks_from(t) for t in _load(RECONCILE)]
+        froms = [_tasks_from(t) for t in reconcile_tasks()]
         assert "reload_caddy.yml" in froms, (
             "reconcile must reload Caddy; a bind-mounted Caddyfile change is "
             "invisible to `docker compose up -d`, so the regenerated config "
@@ -54,20 +52,21 @@ class TestReconcileReloadsCaddy:
         )
 
     def test_reload_comes_after_the_converge(self):
-        froms = [_tasks_from(t) for t in _load(RECONCILE)]
-        assert froms.index("reload_caddy.yml") > froms.index("start.yml"), (
+        froms = [_tasks_from(t) for t in reconcile_tasks()]
+        last = len(froms) - 1 - froms[::-1].index("reload_caddy.yml")
+        assert last > froms.index("start.yml"), (
             "reload must follow start.yml so a Caddy the converge had to "
             "bring up is already listening"
         )
 
     def test_reload_comes_after_config_regeneration(self):
-        froms = [_tasks_from(t) for t in _load(RECONCILE)]
+        froms = [_tasks_from(t) for t in reconcile_tasks()]
         assert froms.index("reload_caddy.yml") > froms.index(
             "update_config.yml"
         ), "reload must follow the Caddyfile regeneration it delivers"
 
     def test_reconcile_is_still_non_disruptive(self):
-        froms = [_tasks_from(t) for t in _load(RECONCILE)]
+        froms = [_tasks_from(t) for t in reconcile_tasks()]
         assert "stop.yml" not in froms, (
             "the reload must not have introduced a stop — reconcile stays the "
             "non-disruptive converge"
