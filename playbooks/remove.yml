@@ -179,10 +179,19 @@
   vars:
     removed_wiki_id: "{{ wiki }}"
 
-- name: Restart instance
+- name: Apply the removal to the running instance
   ansible.builtin.include_role:
     name: instance_lifecycle
-    tasks_from: restart.yml
+    tasks_from: apply_wiki_change.yml
+
+- name: Clear the Varnish cache for the removed wiki's host
+  ansible.builtin.include_role:
+    name: orchestrator
+    tasks_from: varnish_ban.yml
+  vars:
+    varnish_ban_host: >-
+      {{ (_remove_wikis.wikis | selectattr('id', 'equalto', wiki)
+          | map(attribute='url') | first | default('')).split('/')[0] }}
 
 - name: Report wiki removed
   ansible.builtin.debug:

@@ -1,7 +1,7 @@
 """Run the tail of the add or remove playbook (from the wikis.yaml or
 per-wiki settings change on) as a localhost play against a stub
-orchestrator: exec, restart and the gitops staging tasks only log what they
-were asked to do."""
+orchestrator: exec, the change applied to the running instance, the Varnish
+ban and the gitops staging tasks only log what they were asked to do."""
 
 import os
 import subprocess
@@ -30,10 +30,14 @@ def _stub_root(tmp_path, running):
         "orchestrator": {
             "exec.yml": [_log(log, "EXEC {{ exec_command }}")],
             "update_config.yml": [_log(log, "UPDATE_CONFIG")],
+            "varnish_ban.yml": [_log(log, "BAN {{ varnish_ban_host }}")],
             "check_running.yml": [{"ansible.builtin.set_fact": {
                 "_container_running": running}}],
         },
-        "instance_lifecycle": {"restart.yml": [_log(log, "RESTART")]},
+        "instance_lifecycle": {
+            "restart.yml": [_log(log, "RESTART")],
+            "apply_wiki_change.yml": [_log(log, "APPLY")],
+        },
         "gitops": {
             "stage_new_wiki.yml": [_log(
                 log, "STAGE")],
