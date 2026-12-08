@@ -190,37 +190,10 @@ def test_a_commented_out_opt_out_does_not_count(inst):
     assert len(_parser_warnings(probe.check(str(inst)))) == 1
 
 
-def test_semantic_mediawiki_without_a_cache_prefix_warns(inst):
-    _settings(inst, ["Cite"])
-    _settings(inst, ["SemanticMediaWiki"], wiki="docs")
-    warnings = _cache_prefix_warnings(probe.check(str(inst)))
-    assert len(warnings) == 1
-    assert warnings[0].startswith("SemanticMediaWiki is enabled for wiki 'docs'.")
-    assert "Add `$wgCachePrefix = false;` to a settings file." in warnings[0]
-
-
-def test_no_cache_prefix_warning_without_semantic_mediawiki(inst):
-    _settings(inst, ["Cite", "NumerAlpha"])
-    assert _cache_prefix_warnings(probe.check(str(inst))) == []
-
-
-@pytest.mark.parametrize("setting, warns", [
-    ("config/settings/global/Cache.php", False),
-    ("config/settings/wikis/docs/Cache.php", False),
-    ("config/settings/wikis/other/Cache.php", True),
-])
-def test_setting_the_cache_prefix_silences_the_warning(inst, setting, warns):
-    _settings(inst, ["Cite"])
-    _settings(inst, ["SemanticMediaWiki"], wiki="docs")
-    _write(inst, setting, "<?php\n$wgCachePrefix = false;\n")
-    assert bool(_cache_prefix_warnings(probe.check(str(inst)))) is warns
-
-
-def test_a_commented_out_cache_prefix_does_not_count(inst):
+def test_semantic_mediawiki_needs_no_cache_prefix(inst):
+    # The 1.47 image's Semantic MediaWiki works without $wgCachePrefix.
     _settings(inst, ["SemanticMediaWiki"])
-    _write(inst, "config/settings/global/Cache.php",
-           "<?php\n# $wgCachePrefix = false;\n")
-    assert len(_cache_prefix_warnings(probe.check(str(inst)))) == 1
+    assert _cache_prefix_warnings(probe.check(str(inst))) == []
 
 
 def test_no_backup_repository_blocks_unless_the_backup_is_skipped(inst):
