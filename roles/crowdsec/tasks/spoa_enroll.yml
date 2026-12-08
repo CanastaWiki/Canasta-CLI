@@ -62,6 +62,7 @@
         config_settings_override: "CROWDSEC_SPOA_API_KEY={{ _spoa_add.stdout | trim }}"
         no_restart: true
         config_restart_by_caller: true
+        config_set_caller_reports: true
 
     - name: Add the edge bouncer to the edge
       ansible.builtin.include_role:

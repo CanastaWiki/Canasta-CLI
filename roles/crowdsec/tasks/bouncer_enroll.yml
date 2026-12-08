@@ -133,14 +133,37 @@
 # `settings` is an extra-var that include_role vars cannot override. Using
 # `settings` here would silently re-apply the outer setting, never store
 # the key, and loop the start/auto-enroll cycle forever.
-- name: Store the key, re-render the Caddyfile, and apply them
+#
+# Only Caddy reads the key, so config set only stores it and re-renders the
+# Caddyfile; the steps below bring Caddy alone up to date, leaving the
+# other services and Varnish's cache as they are.
+- name: Store the key and re-render the Caddyfile
   when: _crowdsec_enroll_stack | last | bool
   ansible.builtin.include_role:
     name: config
     tasks_from: set.yml
   vars:
     config_settings_override: "CROWDSEC_BOUNCER_API_KEY={{ _crowdsec_add.stdout | trim }}"
+    no_restart: true
+    config_restart_by_caller: true
     config_set_caller_reports: true
+
+# The key is in Caddy's environment, so the converge recreates Caddy and
+# nothing else.
+- name: Recreate Caddy with the key
+  when: _crowdsec_enroll_stack | last | bool
+  ansible.builtin.include_role:
+    name: orchestrator
+    tasks_from: start.yml
+  vars:
+    start_converge: true
+    start_quiet_when_running: true
+
+- name: Load the re-rendered Caddyfile
+  when: _crowdsec_enroll_stack | last | bool
+  ansible.builtin.include_role:
+    name: orchestrator
+    tasks_from: reload_caddy.yml
 
 - name: Report success
   when: _crowdsec_enroll_stack | last | bool
