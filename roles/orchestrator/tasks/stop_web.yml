@@ -1,0 +1,19 @@
+---
+# Stop the web container and leave the rest of the stack running, so the
+# files it serves can change while requests get an error from the proxy
+# rather than a MediaWiki fatal error. A start with start_recreate_web
+# replaces it.
+#
+# Input: instance_path
+
+- name: Check whether web is running
+  ansible.builtin.include_tasks: check_running.yml
+
+- name: Stop the web container
+  ansible.builtin.command:
+    argv:
+      - "{{ inspect_command | default('docker') }}"
+      - stop
+      - "{{ _ps_result.stdout | trim }}"
+  changed_when: true
+  when: _container_running | bool

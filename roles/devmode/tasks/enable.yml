@@ -1,6 +1,7 @@
 ---
 # canasta devmode enable.
-# Extracts MediaWiki code, consolidates user extensions/skins, builds xdebug image.
+# Extracts MediaWiki code, builds the xdebug image, then consolidates user
+# extensions/skins with web stopped and replaces web.
 # Input: id (optional)
 
 - name: Resolve instance
@@ -51,19 +52,6 @@
 - name: Extract MediaWiki code for live editing
   ansible.builtin.include_tasks: _extract_code.yml
   when: not _mw_code_dir.stat.exists or (_mw_code_contents.files | default([]) | length == 0)
-
-# --- Consolidate user extensions/skins ---
-- name: Consolidate user extensions
-  ansible.builtin.include_tasks: _consolidate_user_dir.yml
-  vars:
-    _dir_name: extensions
-    _mw_subdir: user-extensions
-
-- name: Consolidate user skins
-  ansible.builtin.include_tasks: _consolidate_user_dir.yml
-  vars:
-    _dir_name: skins
-    _mw_subdir: user-skins
 
 # --- Write dev mode files ---
 - name: Copy Dockerfile.xdebug
@@ -159,6 +147,27 @@
     cmd: "{{ compose_command }} -f docker-compose.yml -f docker-compose.dev.yml {{ _devmode_profile_flags | default('') }} build"
     chdir: "{{ instance_path }}"
   changed_when: true
+
+# --- Consolidate user extensions/skins ---
+# The running web container serves the user extensions and skins from the
+# directories that move, and fails every request once they are gone. Web
+# stays stopped from here until it is replaced below.
+- name: Stop web while the user extensions and skins move
+  ansible.builtin.include_role:
+    name: orchestrator
+    tasks_from: stop_web.yml
+
+- name: Consolidate user extensions
+  ansible.builtin.include_tasks: _consolidate_user_dir.yml
+  vars:
+    _dir_name: extensions
+    _mw_subdir: user-extensions
+
+- name: Consolidate user skins
+  ansible.builtin.include_tasks: _consolidate_user_dir.yml
+  vars:
+    _dir_name: skins
+    _mw_subdir: user-skins
 
 # --- Update registry and restart ---
 - name: Update registry to dev mode

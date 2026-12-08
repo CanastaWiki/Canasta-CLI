@@ -100,11 +100,29 @@
 - name: Check if already running
   ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/check_running.yml"
 
-- name: Record the web container running before the start
+# A web container stopped so the files it serves could change
+# (stop_web.yml) is still the one to replace.
+- name: Find a stopped web container to replace
+  ansible.builtin.command:
+    cmd: >-
+      {{ _inspect_cmd }} ps -a
+      --filter label=com.docker.compose.project={{ instance_path | basename | lower }}
+      --filter label=com.docker.compose.service=web
+      --format {% raw %}{{.ID}}{% endraw %}
+    chdir: "{{ instance_path }}"
+  register: _start_web_cid_stopped
+  changed_when: false
+  failed_when: false
+  when:
+    - start_recreate_web | default(false) | bool
+    - not (_container_running | default(false) | bool)
+
+- name: Record the web container before the start
   ansible.builtin.set_fact:
     _start_web_cid_before: >-
       {{ (_ps_result.stdout | default('') | trim)
-         if (_container_running | default(false) | bool) else '' }}
+         if (_container_running | default(false) | bool)
+         else ((_start_web_cid_stopped.stdout | default('')).split() | first | default('')) }}
 
 # A running web container does not mean the instance is converged: a
 # profile added since the last converge (a feature just enabled, or
