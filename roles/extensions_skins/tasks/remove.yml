@@ -163,6 +163,15 @@
       {{ _remove_absent | join(', ') }}
   when: _remove_absent | length > 0
 
+# The running web container loads an override's copy, and fails every
+# request once the copy is gone. Web stays stopped until it is replaced
+# below; its replacement runs the composer refresh as it starts.
+- name: "Stop web while the overriding {{ _item_type }} are removed"
+  ansible.builtin.include_role:
+    name: orchestrator
+    tasks_from: stop_web.yml
+  when: _remove_overrides | length > 0
+
 - name: "Remove present {{ _item_type }}"
   when: _remove_present | length > 0
   block:

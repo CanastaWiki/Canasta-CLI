@@ -82,22 +82,39 @@ class TestStart:
         assert "start_recreate_web | default(false) | bool" in find["when"]
         assert "_start_web_cid_before | length > 0" in find["when"]
 
-    def test_web_before_the_start_is_empty_when_it_was_stopped(self):
-        expr = _by_name(_load(START), "Record the web container running before the start")[
+    @staticmethod
+    def _render_before(running, out, stopped=None):
+        expr = _by_name(_load(START), "Record the web container before the start")[
             "ansible.builtin.set_fact"]["_start_web_cid_before"]
+        variables = {"_container_running": running,
+                     "_ps_result": {"stdout": out},
+                     "_start_web_cid_stopped": (
+                         {"skipped": True} if stopped is None
+                         else {"stdout": stopped})}
+        templar = Templar(loader=DataLoader(), variables=variables)
+        return str(templar.template(trust_as_template(expr))).strip()
 
-        def render(running, out):
-            templar = Templar(loader=DataLoader(), variables={
-                "_container_running": running, "_ps_result": {"stdout": out}})
-            return str(templar.template(trust_as_template(expr))).strip()
+    def test_web_before_the_start_is_the_running_one(self):
+        assert self._render_before(True, "abc123\n") == "abc123"
 
-        assert render(True, "abc123\n") == "abc123"
-        assert render(False, "") == ""
+    def test_web_before_the_start_is_empty_when_there_is_none(self):
+        assert self._render_before(False, "") == ""
+        assert self._render_before(False, "", stopped="") == ""
+
+    def test_a_stopped_web_is_the_one_to_replace(self):
+        assert self._render_before(False, "", stopped="def456\n") == "def456"
+
+    def test_a_stopped_web_is_looked_up_only_to_replace_web(self):
+        find = _by_name(_load(START), "Find a stopped web container to replace")
+        assert "start_recreate_web | default(false) | bool" in find["when"]
+        assert "not (_container_running | default(false) | bool)" in find["when"]
+        assert " ps -a " in " ".join(find["ansible.builtin.command"]["cmd"].split()) + " "
 
     def test_order(self):
         names = [t.get("name") for t in _load(START)]
         assert (names.index("Check if already running")
-                < names.index("Record the web container running before the start")
+                < names.index("Find a stopped web container to replace")
+                < names.index("Record the web container before the start")
                 < names.index("Start containers")
                 < names.index("Replace the web container")
                 < names.index("Get web container id")
@@ -152,3 +169,38 @@ class TestReload:
     def test_a_failure_only_warns(self):
         block = _load(REFRESH)[0]
         assert "ansible.builtin.debug" in block["rescue"][0]
+
+
+STOP_WEB = TASKS.format("orchestrator", "stop_web.yml")
+
+
+def _names(path):
+    return [t.get("name") for t in _load(path)]
+
+
+def test_stop_web_stops_only_the_running_web_container():
+    stop = _by_name(_load(STOP_WEB), "Stop the web container")
+    argv = stop["ansible.builtin.command"]["argv"]
+    assert argv[1:] == ["stop", "{{ _ps_result.stdout | trim }}"]
+    assert stop["when"] == "_container_running | bool"
+
+
+class TestFilesChangeWithWebStopped:
+    """The old web container never serves files that are half gone."""
+
+    def test_remove_stops_web_before_deleting_an_override(self):
+        path = TASKS.format("extensions_skins", "remove.yml")
+        names = _names(path)
+        stop = "Stop web while the overriding {{ _item_type }} are removed"
+        assert _by_name(_load(path), stop)["when"] == "_remove_overrides | length > 0"
+        assert (names.index(stop)
+                < names.index("Remove present {{ _item_type }}")
+                < names.index("Replace web to load the bundled {{ _item_type }} again"))
+
+    def test_devmode_builds_before_moving_files_with_web_stopped(self):
+        names = _names(TASKS.format("devmode", "enable.yml"))
+        assert (names.index("Build xdebug-enabled image")
+                < names.index("Stop web while the user extensions and skins move")
+                < names.index("Consolidate user extensions")
+                < names.index("Consolidate user skins")
+                < names.index("Replace web with the dev mode container"))
