@@ -105,19 +105,14 @@ services:
       - CANASTA_ENABLE_VERY_SHORT_URLS=${CANASTA_ENABLE_VERY_SHORT_URLS:-false}
       - MW_SITEMAP_PAUSE_DAYS=${MW_SITEMAP_PAUSE_DAYS:-1}
       - MW_SITEMAP_URL_PATH=${MW_SITEMAP_URL_PATH:-/public_assets/sitemap}
-      # Maintenance-script controls. Defaults mirror the image ENV
-      # (canasta-base Dockerfile) so an unset .env value keeps image behavior;
-      # config set can then override them (e.g. disable the job runner during a
-      # bulk maintenance operation).
-      - MW_ENABLE_JOB_RUNNER=${MW_ENABLE_JOB_RUNNER:-true}
-      - MW_JOB_RUNNER_PAUSE=${MW_JOB_RUNNER_PAUSE:-2}
-      - MW_JOB_RUNNER_MEMORY_LIMIT=${MW_JOB_RUNNER_MEMORY_LIMIT:-512M}
+      # The maintenance-script controls whose defaults are in the image ENV
+      # reach web through docker-compose.web-env.yml, only when .env sets them.
+      # A ${KEY:-default} here would be passed through literally by
+      # podman-compose 1.3.0 and silently disable the default-true controls.
+      # MW_JOB_RUNNER_MAXTIME and MW_JOB_RUNNER_MAXJOBS have no image default,
+      # so they keep their Compose fallbacks here.
       - MW_JOB_RUNNER_MAXTIME=${MW_JOB_RUNNER_MAXTIME:-60}
       - MW_JOB_RUNNER_MAXJOBS=${MW_JOB_RUNNER_MAXJOBS:-}
-      - MW_ENABLE_TRANSCODER=${MW_ENABLE_TRANSCODER:-true}
-      - MW_JOB_TRANSCODER_PAUSE=${MW_JOB_TRANSCODER_PAUSE:-60}
-      - MW_ENABLE_LOG_ROTATOR=${MW_ENABLE_LOG_ROTATOR:-true}
-      - MW_AUTOUPDATE=${MW_AUTOUPDATE:-true}
     volumes:
       - ./extensions:/var/www/mediawiki/w/user-extensions
       - ./skins:/var/www/mediawiki/w/user-skins

@@ -6,12 +6,14 @@
 Writes `docker-compose.web-env.yml`, which passes to the web service as
 `KEY=${KEY}` each key listed in config/secret-keys-web (set with
 `config set --secret --web`) or config/env-keys-web (set with
-`config set --web`) that this host's .env defines, and each PHP-FPM pool
-key .env sets; it removes the file when there
-are none. Only key names are written; Compose interpolates the values from
-.env. A key this host has no value for is left out: Compose would pass it as
-an empty string and podman-compose as the literal `${KEY}`, and an unset pool
-key has to keep the image default.
+`config set --web`) that this host's .env defines, each PHP-FPM pool key .env
+sets, and each maintenance-script control .env sets; it removes the file when
+there are none. Only key names are written; Compose interpolates the values
+from .env. A key this host has no value for is left out: Compose would pass
+it as an empty string and podman-compose as the literal `${KEY}`, and an unset
+key has to keep the image default. The maintenance controls are especially
+sensitive here: podman-compose 1.3.0 passes `${KEY:-default}` literally, so a
+default-true flag such as MW_ENABLE_LOG_ROTATOR would be silently disabled.
 """
 
 from __future__ import absolute_import, division, print_function
@@ -24,7 +26,7 @@ short_description: Render web environment keys to docker-compose.web-env.yml
 description:
   - "Adds KEY=${KEY} to the web service environment for each key listed in
     config/secret-keys-web or config/env-keys-web that .env defines, and each
-    PHP-FPM pool key .env sets."
+    PHP-FPM pool key or maintenance-script control .env sets."
   - "Removes docker-compose.web-env.yml when there are no such keys."
 options:
   instance_path:
@@ -58,6 +60,21 @@ POOL_KEYS = (
     "PM_MIN_SPARE_SERVERS",
     "PM_MAX_SPARE_SERVERS",
     "PM_MAX_REQUESTS",
+)
+
+# Maintenance-script controls whose defaults live in the image ENV. The base
+# compose file must not set these with ${KEY:-default}: podman-compose 1.3.0
+# passes that through literally, and isTrue() then reads a default-true flag
+# as false. Passing only keys .env defines keeps `config set` working while
+# an unset key keeps the image default.
+MAINTENANCE_KEYS = (
+    "MW_ENABLE_JOB_RUNNER",
+    "MW_JOB_RUNNER_PAUSE",
+    "MW_JOB_RUNNER_MEMORY_LIMIT",
+    "MW_ENABLE_TRANSCODER",
+    "MW_JOB_TRANSCODER_PAUSE",
+    "MW_ENABLE_LOG_ROTATOR",
+    "MW_AUTOUPDATE",
 )
 
 
@@ -148,7 +165,8 @@ def run_module():
                    flags))
         missing += absent
         keys += [k for k in listed if k in defined and k not in keys]
-    keys += [k for k in POOL_KEYS if defined.get(k) and k not in keys]
+    keys += [k for k in POOL_KEYS + MAINTENANCE_KEYS
+             if defined.get(k) and k not in keys]
     if messages:
         module.warn(
             "Not passed to the web container because this host has no value "
