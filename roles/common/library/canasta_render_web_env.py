@@ -12,8 +12,9 @@ there are none. Only key names are written; Compose interpolates the values
 from .env. A key this host has no value for is left out: Compose would pass
 it as an empty string and podman-compose as the literal `${KEY}`, and an unset
 key has to keep the image default. The maintenance controls are especially
-sensitive here: podman-compose 1.3.0 passes `${KEY:-default}` literally, so a
-default-true flag such as MW_ENABLE_LOG_ROTATOR would be silently disabled.
+sensitive here: podman-compose before 1.4.0 passes `${KEY:-default}` literally,
+so a default-true flag such as MW_ENABLE_LOG_ROTATOR would be silently disabled
+(containers/podman-compose#1105, fixed there in 1.4.0).
 """
 
 from __future__ import absolute_import, division, print_function
@@ -64,10 +65,11 @@ POOL_KEYS = (
 )
 
 # Maintenance-script controls whose defaults live in the image ENV. The base
-# compose file must not set these with ${KEY:-default}: podman-compose 1.3.0
-# passes that through literally, and isTrue() then reads a default-true flag
-# as false. Passing only keys .env defines keeps `config set` working while
-# an unset key keeps the image default.
+# compose file must not set these with ${KEY:-default}: podman-compose before
+# 1.4.0 passes that through literally, and isTrue() then reads a default-true
+# flag as false. Passing only keys .env defines keeps `config set` working
+# while an unset key keeps the image default. This workaround is only needed
+# for podman-compose < 1.4.0; newer versions interpolate the default.
 MAINTENANCE_KEYS = (
     "MW_ENABLE_JOB_RUNNER",
     "MW_JOB_RUNNER_PAUSE",

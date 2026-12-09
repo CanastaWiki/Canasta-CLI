@@ -764,7 +764,9 @@ commands:
       Verify that the target host has a container runtime: Docker +
       Docker Compose, or Podman. Also reports status of optional tools
       (git, git-crypt, crontab) and system resources (memory, disk
-      space).
+      space). Tool versions are reported, and podman-compose versions
+      before 1.4.0 get a warning: they pass ${VAR:-default} through
+      literally and disable Canasta's defaults.
 
       When an instance is resolved (from -i, or from the current
       directory), also checks that instance: config and runtime
@@ -867,9 +869,9 @@ commands:
       `uv` installs the Astral uv Python package manager on its own.
       `uv:<tool>` installs `<tool>` via uv (e.g. `uv:podman-compose`).
       This is the recommended workaround for Debian 13 (trixie) stable,
-      which ships podman-compose 1.3.0 — a version with a known bug
-      that breaks Canasta's docker-compose.yml defaults. Idempotent —
-      skips if the tool is already present.
+      whose podman-compose 1.3.0 is among the versions before 1.4.0 with
+      a known bug that breaks Canasta's docker-compose.yml defaults.
+      Idempotent — skips if the tool is already present.
 
       Multiple packages can be combined in a single command.
     examples:

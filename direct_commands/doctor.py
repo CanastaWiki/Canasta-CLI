@@ -415,7 +415,7 @@ def _doctor_podman_lines(probes):
 
 
 def _doctor_podman_compose_lines(probes):
-    """podman-compose version, with the known-bad version flagged."""
+    """podman-compose version, with the affected versions flagged."""
     lines = []
     podman_compose_version = probes["podman_compose_version"]
     if podman_compose_version not in ("MISSING", ""):
@@ -426,19 +426,18 @@ def _doctor_podman_compose_lines(probes):
         #   "podman version 5.4.2"
         # The regex is anchored on 'podman-compose version', so it
         # matches the first line either way.
-        m = re.search(r'podman-compose version\s+(\d+\.\d+\.\d+)', pc_ver)
+        m = re.search(r'podman-compose version\s+(\d+)\.(\d+)\.(\d+)', pc_ver)
         if m:
-            pc_ver_str = m.group(1)
-            # 1.3.0.post1 matches the regex too and is flagged with it:
-            # the substitution bug is in the 1.3.0 base, and warning on
-            # the post release errs on the safe side.
-            if pc_ver_str == "1.3.0":
+            pc_ver_str = ".".join(m.groups())
+            # A post release such as 1.3.0.post1 matches the numeric
+            # part and is flagged with its base version.
+            if tuple(int(p) for p in m.groups()) < (1, 4, 0):
                 lines.append(
-                    "  Podman Compose:  %s — WARNING: podman-compose 1.3.0 "
+                    "  Podman Compose:  %s — WARNING: podman-compose < 1.4.0 "
                     "has a known bug where ${VAR:-default} is passed "
                     "literally to containers when VAR is unset. This "
                     "breaks Canasta's docker-compose.yml defaults. "
-                    "Upgrade to podman-compose >= 1.3.1 "
+                    "Upgrade to podman-compose >= 1.4.0 "
                     "(https://github.com/containers/podman-compose/"
                     "issues/1105)"
                     % pc_ver_str
