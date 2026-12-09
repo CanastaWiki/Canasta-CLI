@@ -20,7 +20,7 @@ import yaml
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RESTORE_INSTANCE = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "restore_instance.yml",
+    REPO_ROOT, "roles", "compose", "tasks", "restore_instance.yml",
 )
 RESTORE = os.path.join(REPO_ROOT, "roles", "backup", "tasks", "restore.yml")
 

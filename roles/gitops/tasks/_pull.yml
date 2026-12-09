@@ -396,7 +396,7 @@
 # change-detection below, so a profile change correctly flags a restart.
 - name: Reconcile COMPOSE_PROFILES after render
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/sync_compose_profiles.yml
+    {{ canasta_root }}/roles/compose/tasks/sync_compose_profiles.yml
 
 # --- Step 7c: Render my.cnf from template + vars (if template exists) ---
 - name: Render my.cnf from template
@@ -412,7 +412,7 @@
 
 # --- Step 7e: Render the web secret key list to its compose layer ---
 - name: Render web secret keys to a compose override layer
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/render_web_env.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/render_web_env.yml"
 
 # --- Step 8: Write admin password files ---
 - name: Write admin password files from vars
@@ -557,4 +557,4 @@
 # host arrives here without one.
 - name: Warn about wiki databases missing on this host
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/warn_missing_wiki_databases.yml
+    {{ canasta_root }}/roles/compose/tasks/warn_missing_wiki_databases.yml

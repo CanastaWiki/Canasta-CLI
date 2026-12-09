@@ -43,7 +43,7 @@ LAUNCHES = list(_launches())
 
 def test_launches_found():
     files = {rel for rel, _, _ in LAUNCHES}
-    assert "roles/orchestrator/tasks/resilient_exec.yml" in files
+    assert "roles/compose/tasks/resilient_exec.yml" in files
     assert "roles/install/tasks/docker.yml" in files
 
 

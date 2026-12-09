@@ -18,7 +18,7 @@ import yaml
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 ROLES = os.path.join(REPO_ROOT, "roles")
-COMPOSE = os.path.join(ROLES, "orchestrator", "files", "compose",
+COMPOSE = os.path.join(ROLES, "compose", "files", "compose",
                        "docker-compose.yml")
 CREDS = "/etc/crowdsec/online_api_credentials.yaml"
 START = "/bin/bash /docker_start.sh"
@@ -230,7 +230,7 @@ def _run_ensure_capi(tmp_path, refused=False, capi_ok=False, restored=False,
     prefix = tmp_path / "prefix"
     prefix.write_text(FAKE_PREFIX)
     prefix.chmod(0o755)
-    orch = roles / "orchestrator" / "tasks"
+    orch = roles / "compose" / "tasks"
     orch.mkdir(parents=True)
     (orch / "crowdsec_cscli_prefix.yml").write_text(
         "- ansible.builtin.set_fact:\n    _cscli_prefix: %s\n" % prefix)
@@ -418,12 +418,12 @@ def _run_reload(tmp_path, capi_ok=False, restored=False, refused=False):
         shutil.copy(os.path.join(ROLES, "crowdsec", "tasks", name), cs / name)
     (cs / "_preflight.yml").write_text(
         "- ansible.builtin.include_tasks: "
-        "\"{{ canasta_root }}/roles/orchestrator/tasks/"
+        "\"{{ canasta_root }}/roles/compose/tasks/"
         "crowdsec_cscli_prefix.yml\"\n")
     prefix = tmp_path / "prefix"
     prefix.write_text(FAKE_PREFIX)
     prefix.chmod(0o755)
-    orch = roles / "orchestrator" / "tasks"
+    orch = roles / "compose" / "tasks"
     orch.mkdir(parents=True)
     (orch / "crowdsec_cscli_prefix.yml").write_text(
         "- ansible.builtin.set_fact:\n    _cscli_prefix: %s\n" % prefix)

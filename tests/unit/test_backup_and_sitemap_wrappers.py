@@ -1,4 +1,4 @@
-"""The backup and sitemap commands that hand one call to the orchestrator.
+"""The backup and sitemap commands that hand one call to the compose role.
 
 Each task file runs against stub resolve_instance, run_backup and exec tasks
 that log what they were given, so these check what each command asks restic
@@ -25,13 +25,13 @@ def _stub_root(tmp_path, log):
         "roles/common/tasks/resolve_instance.yml": [
             {"ansible.builtin.set_fact": {
                 "instance_path": str(tmp_path / "instance")}}],
-        "roles/orchestrator/tasks/run_backup.yml": [
+        "roles/compose/tasks/run_backup.yml": [
             {"ansible.builtin.lineinfile": {
                 "path": str(log), "create": True, "mode": "0600",
                 "line": "{{ backup_args | to_json }}"}},
             {"ansible.builtin.set_fact": {
                 "_restic_result": {"stdout": RESTIC_OUTPUT}}}],
-        "roles/orchestrator/tasks/exec.yml": [
+        "roles/compose/tasks/exec.yml": [
             {"ansible.builtin.lineinfile": {
                 "path": str(log), "create": True, "mode": "0600",
                 "line": "{{ [exec_service, exec_command] | to_json }}"}}],

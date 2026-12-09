@@ -1,6 +1,6 @@
 # The COMPOSE_PROFILES and CANASTA_CADDY_IMAGE a Compose instance's .env
 # should hold. Shared by direct_commands/_helpers.py and, through the
-# canasta_compose_profiles filters, roles/orchestrator/tasks/
+# canasta_compose_profiles filters, roles/compose/tasks/
 # sync_compose_profiles.yml.
 
 # Derived like the feature profiles, but from USE_EXTERNAL_DB.

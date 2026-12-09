@@ -89,7 +89,7 @@
         # mysqld (the throwaway dump container) opens the same datadir.
         - name: Stop containers before dump
           ansible.builtin.include_role:
-            name: orchestrator
+            name: compose
             tasks_from: stop.yml
 
         # Everything from here preserves the host-side dump on failure so a
@@ -187,14 +187,14 @@
             # below would bring MySQL 8 back up on the cleared volume.
             - name: Refresh compose to the managed MariaDB image
               ansible.builtin.include_role:
-                name: orchestrator
+                name: compose
                 tasks_from: write_stack_files.yml
               vars:
                 stack_files_force: true
 
             - name: Start MariaDB containers
               ansible.builtin.include_role:
-                name: orchestrator
+                name: compose
                 tasks_from: start.yml
 
             - name: Wait for MariaDB
@@ -203,7 +203,7 @@
                 tasks_from: wait_for_db.yml
 
             - name: Copy the dump into the MariaDB container
-              ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/copy_into_container.yml"
+              ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/copy_into_container.yml"
               vars:
                 copy_service: db
                 copy_src: "{{ _mig_dump_host }}"
@@ -212,7 +212,7 @@
             # The db service runs as root, so the redirect can open the
             # owner-only dump copied in above.
             - name: Import the dump into MariaDB
-              ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/exec.yml"
+              ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/exec.yml"
               vars:
                 exec_service: db
                 exec_long: true
@@ -222,7 +222,7 @@
                   < /tmp/dump.sql
 
             - name: Clean up the dump inside the container
-              ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/exec.yml"
+              ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/exec.yml"
               vars:
                 exec_service: db
                 exec_command: "rm -f /tmp/dump.sql"

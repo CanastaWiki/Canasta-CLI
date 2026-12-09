@@ -98,7 +98,7 @@
         file: meta/command_definitions.yml
         name: canasta_commands
 
-    # Canonical secret classifier, play-global so config, gitops and orchestrator
+    # Canonical secret classifier, play-global so config, gitops and compose
     # all share one definition of "secret" (roles/*/defaults are role-scoped).
     - name: Load canonical secret classification
       ansible.builtin.include_vars:

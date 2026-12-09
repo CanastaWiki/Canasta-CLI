@@ -17,7 +17,7 @@ from ansible.template import Templar, trust_as_template
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 PUBLISH = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks",
+    REPO_ROOT, "roles", "compose", "tasks",
     "compare_rebuilt_image.yml")
 MAIN = os.path.join(REPO_ROOT, "roles", "upgrade", "tasks", "main.yml")
 

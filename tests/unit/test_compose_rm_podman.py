@@ -13,7 +13,7 @@ import yaml
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
 
-SYNC = "roles/orchestrator/tasks/sync_compose_profiles.yml"
+SYNC = "roles/compose/tasks/sync_compose_profiles.yml"
 
 
 def _yaml_files():

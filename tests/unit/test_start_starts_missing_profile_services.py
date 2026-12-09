@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 START = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "start.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "start.yml")
 
 
 def _walk(tasks):

@@ -11,7 +11,7 @@
 # of a redacted message.
 
 - name: Find where database administration runs
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/db_admin.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/db_admin.yml"
 
 - name: Check if database file is gzipped
   ansible.builtin.set_fact:
@@ -27,7 +27,7 @@
       _is_gzipped | bool | ternary('.gz', '') }}
 
 - name: Create database if it does not exist
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/exec.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/exec.yml"
   vars:
     exec_service: "{{ _db_admin_service }}"
     exec_dotenv: "{{ _db_admin_dotenv }}"
@@ -73,7 +73,7 @@
 
     - name: Copy database dump into the database administration container
       ansible.builtin.include_tasks: >-
-        {{ canasta_root }}/roles/orchestrator/tasks/copy_into_container.yml
+        {{ canasta_root }}/roles/compose/tasks/copy_into_container.yml
       vars:
         copy_service: "{{ _db_admin_service }}"
         copy_src: "{{ _import_src }}"
@@ -84,7 +84,7 @@
     # to mariadb as SQL. The db container has all three tools; the web
     # container, used for an external database, has only gunzip.
     - name: Import the database dump
-      ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/exec.yml"
+      ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/exec.yml"
       vars:
         exec_service: "{{ _db_admin_service }}"
         exec_dotenv: "{{ _db_admin_dotenv }}"
@@ -108,7 +108,7 @@
       when: not _import_local
 
     - name: Clean up temp dump file
-      ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/exec.yml"
+      ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/exec.yml"
       vars:
         exec_service: "{{ _db_admin_service }}"
         exec_command: "rm -f {{ _import_container_file }}"

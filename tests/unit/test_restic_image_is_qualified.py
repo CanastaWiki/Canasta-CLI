@@ -25,7 +25,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
 
 SITES = (
-    os.path.join("roles", "orchestrator", "tasks", "run_backup.yml"),
+    os.path.join("roles", "compose", "tasks", "run_backup.yml"),
     os.path.join("direct_commands", "backup.py"),
 )
 
@@ -74,8 +74,8 @@ class TestEveryResticReferenceIsQualified:
 # FIRST during a backup — the staging step. Qualifying restic alone would
 # still have left `canasta backup` broken on Podman.
 ALPINE_SITES = (
-    os.path.join("roles", "orchestrator", "tasks", "run_backup.yml"),
-    os.path.join("roles", "orchestrator", "tasks", "restore_instance.yml"),
+    os.path.join("roles", "compose", "tasks", "run_backup.yml"),
+    os.path.join("roles", "compose", "tasks", "restore_instance.yml"),
     os.path.join("roles", "upgrade", "tasks", "migrations",
                  "mysql_to_mariadb.yml"),
 )

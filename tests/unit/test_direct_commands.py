@@ -2018,7 +2018,7 @@ class TestSyncComposeProfiles:
         import yaml
 
         compose_path = os.path.join(
-            REPO_ROOT, "roles", "orchestrator", "files", "compose",
+            REPO_ROOT, "roles", "compose", "files", "compose",
             "docker-compose.yml",
         )
         with open(compose_path) as f:

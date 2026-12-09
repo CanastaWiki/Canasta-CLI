@@ -17,11 +17,11 @@ import yaml
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 COMPOSE = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "files", "compose", "docker-compose.yml",
+    REPO_ROOT, "roles", "compose", "files", "compose", "docker-compose.yml",
 )
-START = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks", "start.yml")
+START = os.path.join(REPO_ROOT, "roles", "compose", "tasks", "start.yml")
 CAPTURE = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "_capture_db_error_log.yml",
+    REPO_ROOT, "roles", "compose", "tasks", "_capture_db_error_log.yml",
 )
 
 

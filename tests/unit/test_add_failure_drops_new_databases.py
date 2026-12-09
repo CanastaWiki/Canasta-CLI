@@ -53,7 +53,7 @@ def test_skip_install_records_nothing():
 
 def _run(tmp_path, play_vars, drop_fails=False):
     log = tmp_path / "log"
-    tasks = tmp_path / "root" / "roles" / "orchestrator" / "tasks"
+    tasks = tmp_path / "root" / "roles" / "compose" / "tasks"
     tasks.mkdir(parents=True)
     (tasks / "db_admin.yml").write_text(yaml.safe_dump([{
         "ansible.builtin.set_fact": {

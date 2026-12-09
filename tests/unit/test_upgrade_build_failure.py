@@ -15,7 +15,7 @@ from ansible.template import Templar, trust_as_template
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 REBUILD = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "upgrade_rebuild_buildable.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "upgrade_rebuild_buildable.yml")
 UPGRADE_MAIN = os.path.join(REPO_ROOT, "roles", "upgrade", "tasks", "main.yml")
 UPGRADE_PLAY = os.path.join(REPO_ROOT, "playbooks", "upgrade.yml")
 

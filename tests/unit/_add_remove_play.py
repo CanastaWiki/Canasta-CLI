@@ -1,6 +1,6 @@
 """Run the tail of the add or remove playbook (from the wikis.yaml or
 per-wiki settings change on) as a localhost play against a stub
-orchestrator: exec, the change applied to the running instance, the Varnish
+compose: exec, the change applied to the running instance, the Varnish
 ban and the gitops staging tasks only log what they were asked to do."""
 
 import os
@@ -27,7 +27,7 @@ def _stub_root(tmp_path, running):
     log = tmp_path / "log"
     root = tmp_path / "root"
     stubs = {
-        "orchestrator": {
+        "compose": {
             "exec.yml": [_log(log, "EXEC {{ exec_command }}")],
             "update_config.yml": [_log(log, "UPDATE_CONFIG")],
             "varnish_ban.yml": [_log(log, "BAN {{ varnish_ban_host }}")],

@@ -14,7 +14,7 @@ import yaml
 
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-TASKS = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks")
+TASKS = os.path.join(REPO_ROOT, "roles", "compose", "tasks")
 CLEANUP = os.path.join(TASKS, "backup_cleanup_db_dumps.yml")
 RESTORE_INSTANCE = os.path.join(TASKS, "restore_instance.yml")
 COMMON = os.path.join(REPO_ROOT, "roles", "common")

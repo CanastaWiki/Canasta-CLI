@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.join(REPO_ROOT, "roles", "common", "module_utils"))
 from canasta_image_pin import retarget_release_image
 
 TASKS = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "upgrade_image_tag.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "upgrade_image_tag.yml")
 
 DEFAULT = "ghcr.io/canastawiki/canasta:3.5.20"
 

@@ -34,7 +34,7 @@ def _stub_root(tmp_path):
     tasks.mkdir(parents=True)
     (tasks / "resolve_instance.yml").write_text(
         "- ansible.builtin.set_fact:\n    instance_id: demo\n")
-    orch = root / "roles" / "orchestrator" / "tasks"
+    orch = root / "roles" / "compose" / "tasks"
     orch.mkdir(parents=True)
     (orch / "exec.yml").write_text(STUB_EXEC)
     (orch / "apply_config.yml").write_text(

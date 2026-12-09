@@ -33,7 +33,7 @@ def _exec_task():
 
 def test_runs_the_image_script_as_www_data_and_skips_older_images():
     task = _exec_task()
-    assert task["ansible.builtin.include_tasks"].endswith("roles/orchestrator/tasks/exec.yml")
+    assert task["ansible.builtin.include_tasks"].endswith("roles/compose/tasks/exec.yml")
     assert task["vars"]["exec_service"] == "web"
     assert task["vars"]["exec_user"] == "www-data"
     command = _render(task["vars"]["exec_command"], {"_sessions_table_wiki": "main"})

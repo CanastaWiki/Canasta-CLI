@@ -14,7 +14,7 @@ import yaml
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
-TASKS = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks")
+TASKS = os.path.join(REPO_ROOT, "roles", "compose", "tasks")
 UNPAUSE = os.path.join(TASKS, "unpause_services.yml")
 START = os.path.join(TASKS, "start.yml")
 

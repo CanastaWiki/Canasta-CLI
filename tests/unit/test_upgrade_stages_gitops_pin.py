@@ -11,7 +11,7 @@ import yaml
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 UPGRADE_IMAGE_TAG = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "upgrade_image_tag.yml"
+    REPO_ROOT, "roles", "compose", "tasks", "upgrade_image_tag.yml"
 )
 
 

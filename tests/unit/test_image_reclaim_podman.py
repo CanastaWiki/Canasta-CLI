@@ -17,7 +17,7 @@ import yaml
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 RECLAIM = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "image_reclaim.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "image_reclaim.yml")
 COMMON = os.path.join(REPO_ROOT, "roles", "common")
 
 PINNED = "ghcr.io/canastawiki/canasta:3.5.29"

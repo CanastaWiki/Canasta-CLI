@@ -17,7 +17,7 @@ import yaml
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 RESTORE = os.path.join(REPO_ROOT, "roles", "backup", "tasks", "restore.yml")
 COMPOSE = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "restore_instance.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "restore_instance.yml")
 
 
 def _flatten(tasks):

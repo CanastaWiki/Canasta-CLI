@@ -18,7 +18,7 @@ DETECT_SOCKET = os.path.join(
     REPO_ROOT, "roles", "common", "tasks", "detect_docker_socket.yml",
 )
 PREFLIGHT = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "create_preflight.yml",
+    REPO_ROOT, "roles", "compose", "tasks", "create_preflight.yml",
 )
 
 

@@ -14,7 +14,7 @@ import os
 import yaml
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
-COMPOSE = os.path.join(REPO_ROOT, "roles", "orchestrator", "files",
+COMPOSE = os.path.join(REPO_ROOT, "roles", "compose", "files",
                        "compose", "docker-compose.yml")
 PROFILES = os.path.join(REPO_ROOT, "vars", "compose_profiles.yml")
 DEFAULTS = os.path.join(REPO_ROOT, "roles", "config", "defaults", "main.yml")

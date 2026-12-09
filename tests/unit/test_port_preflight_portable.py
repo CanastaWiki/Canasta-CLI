@@ -17,7 +17,7 @@ import yaml
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
 PREFLIGHT = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "create_preflight.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "create_preflight.yml")
 
 _SENTINEL = "CANASTA_PORT_PROBE_UNAVAILABLE"
 

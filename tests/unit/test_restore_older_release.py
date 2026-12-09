@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.join(REPO_ROOT, "filter_plugins"))
 from canasta_image_pin import predates_release_major
 from canasta_images import FilterModule
 
-TASKS = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks")
+TASKS = os.path.join(REPO_ROOT, "roles", "compose", "tasks")
 RESTORE_INSTANCE = os.path.join(TASKS, "restore_instance.yml")
 CHECK = os.path.join(TASKS, "restore_older_release_check.yml")
 REFRESH = os.path.join(TASKS, "restore_older_release_refresh.yml")

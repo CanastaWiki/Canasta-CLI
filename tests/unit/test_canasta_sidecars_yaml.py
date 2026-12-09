@@ -53,7 +53,7 @@ class TestValidateSidecarName:
         assert _v("caddy") is not None
 
     def test_every_compose_service_is_reserved(self):
-        path = os.path.join(REPO, "roles", "orchestrator", "files",
+        path = os.path.join(REPO, "roles", "compose", "files",
                             "compose", "docker-compose.yml")
         with open(path) as f:
             services = yaml.safe_load(f)["services"]

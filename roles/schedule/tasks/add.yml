@@ -59,7 +59,7 @@
   when: not (_schedule_canasta_supported | bool)
 
 - name: List the instance's running services
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/list_running_services.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/list_running_services.yml"
   when: (service | default('web', true)) != 'web'
 
 - name: Refuse an unknown service

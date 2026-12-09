@@ -1,6 +1,6 @@
 ---
 # Update the instance .env file. Runs AFTER wikis.yaml is generated
-# and BEFORE the orchestrator init_config step. Sets the canonical
+# and BEFORE the compose init_config step. Sets the canonical
 # environment values that the stack consumes:
 #
 #   - validate the resolved passwords don't contain characters that
@@ -55,7 +55,7 @@
 
 # Pin the literal bridge-gateway IP for podman < 4.4, which can't resolve
 # the "host-gateway" magic value in docker-compose.yml's extra_hosts. The
-# fact is only set (non-empty) by orchestrator/tasks/create_preflight.yml on
+# fact is only set (non-empty) by compose/tasks/create_preflight.yml on
 # such hosts, so this is naturally a no-op for Docker and podman >= 4.4.
 - name: Pin HOST_GATEWAY for podman < 4.4
   canasta_env:
@@ -202,7 +202,7 @@
   register: _create_mem_flags
 
 - name: Enforce the profile-aware host memory floor
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/check_host_memory.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/check_host_memory.yml"
   vars:
     _mem_search_enabled: >-
       {{ _create_mem_flags.results[0].value | default('false') | lower == 'true' }}

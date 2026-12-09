@@ -18,7 +18,7 @@ import pytest
 import yaml
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
-TASKS_DIR = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks")
+TASKS_DIR = os.path.join(REPO_ROOT, "roles", "compose", "tasks")
 RECLAIM_FILES = [os.path.join(TASKS_DIR, name) for name in (
     "image_reclaim.yml", "_image_reclaim_runtime.yml")]
 

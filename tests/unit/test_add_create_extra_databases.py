@@ -72,7 +72,7 @@ class TestPlan:
 def _stub_root(tmp_path):
     """A canasta_root whose db_admin, exec and container copy only log."""
     log = tmp_path / "log"
-    tasks = tmp_path / "root" / "roles" / "orchestrator" / "tasks"
+    tasks = tmp_path / "root" / "roles" / "compose" / "tasks"
     tasks.mkdir(parents=True)
     (tasks / "db_admin.yml").write_text(yaml.safe_dump([{
         "ansible.builtin.set_fact": {

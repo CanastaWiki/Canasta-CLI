@@ -22,7 +22,7 @@
   register: _upgrade_dry_env
 
 - name: Check whether the instance is running
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/check_running.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/check_running.yml"
   when: _upgrade_dry_env.stat.exists
 
 - name: Check whether MediaWiki waits to move to its own database account

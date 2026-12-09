@@ -13,7 +13,7 @@ import yaml
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 COMMON = os.path.join(REPO_ROOT, "roles", "common")
-TASKS = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks")
+TASKS = os.path.join(REPO_ROOT, "roles", "compose", "tasks")
 TIME_LIMIT = os.path.join(TASKS, "backup_time_limit.yml")
 RESILIENT = os.path.join(TASKS, "resilient_exec.yml")
 

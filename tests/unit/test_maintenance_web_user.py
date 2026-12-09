@@ -24,7 +24,7 @@ from direct_commands import _helpers, maintenance
 sys.path.insert(0, os.path.join(REPO_ROOT, "filter_plugins"))
 import canasta_dotenv
 
-EXEC_YML = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks",
+EXEC_YML = os.path.join(REPO_ROOT, "roles", "compose", "tasks",
                         "exec.yml")
 RUN_UPDATE_PHP_YML = os.path.join(REPO_ROOT, "roles", "mediawiki", "tasks",
                                   "run_update_php.yml")

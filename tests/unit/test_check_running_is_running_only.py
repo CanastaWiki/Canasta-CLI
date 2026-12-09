@@ -21,9 +21,9 @@ import yaml
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
 CHECK = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "check_running.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "check_running.yml")
 START = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "start.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "start.yml")
 
 
 def _text(path):

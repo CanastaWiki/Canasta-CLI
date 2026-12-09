@@ -45,7 +45,7 @@
   ansible.builtin.include_tasks: compose_file_args.yml
 
 - name: Unpause paused containers
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/unpause_services.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/unpause_services.yml"
 
 - name: Report starting containers
   ansible.builtin.debug:
@@ -58,7 +58,7 @@
 # extra-vars.  The -f flags are appended automatically by
 # _compose_files above, so duplicating them here would break.
 # compose_command and inspect_command are defined in
-# roles/orchestrator/defaults/main.yml (override for Podman).
+# roles/compose/defaults/main.yml (override for Podman).
 - name: Set compose and inspect commands
   ansible.builtin.set_fact:
     _compose_cmd: "{{ compose_command }}"
@@ -88,17 +88,17 @@
 # absent from .env, and the message it prints names MariaDB variables
 # the operator never set.
 - name: Heal a missing database password
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/heal_mysql_password.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/heal_mysql_password.yml"
 
 # Backfill MYSQL_HOST/PORT/USER/SSL for instances created before
 # _env_update.yml began pinning them. Without these in .env,
 # podman-compose passes ${MYSQL_HOST:-db} literally and the web
 # container hangs in wait-for-it.sh forever.
 - name: Backfill bundled DB MySQL defaults
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/heal_mysql_defaults.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/heal_mysql_defaults.yml"
 
 - name: Check if already running
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/check_running.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/check_running.yml"
 
 # A web container stopped so the files it serves could change
 # (stop_web.yml) is still the one to replace.
@@ -139,7 +139,7 @@
   failed_when: false
 
 - name: List the services actually running
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/list_running_services.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/list_running_services.yml"
 
 # An unreadable service list (rc != 0) leaves this empty, which falls
 # back to the previous web-only behavior rather than forcing a converge.
@@ -477,7 +477,7 @@
   when: _start_web_cid.stdout | trim == ''
 
 - name: Point Varnish at the replaced web container
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/refresh_varnish_backend.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/refresh_varnish_backend.yml"
   when:
     - _start_web_cid_before | length > 0
     - _start_web_cid.stdout | trim != _start_web_cid_before
@@ -660,7 +660,7 @@
 # container's subuid. Re-apply the operator-writable directory ownership
 # fix now that the containers have started and run-all.sh has run.
 - name: Fix operator directory ownership for rootless Podman (post-start)
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/_rootless_operator_chown.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/_rootless_operator_chown.yml"
   when:
     - _inspect_cmd | default('docker') is search('podman')
 

@@ -9,7 +9,7 @@
 # Called directly from start.yml (not via _preflight), so build the cscli
 # prefix here. Idempotent — safe to include on every start.
 - name: Build the cscli command prefix
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/crowdsec_cscli_prefix.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/crowdsec_cscli_prefix.yml"
 
 # The engine's start wrapper decides whether it runs with or without CAPI
 # before the local API answers, so wait for that decision.
@@ -157,7 +157,7 @@
           no_log: true
 
         - name: Restart the engine so it loads the CAPI credentials
-          ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/crowdsec_restart_engine.yml"
+          ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/crowdsec_restart_engine.yml"
       rescue:
         - name: Warn that CAPI registration did not succeed
           ansible.builtin.debug:

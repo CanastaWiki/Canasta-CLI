@@ -13,7 +13,7 @@ import sys
 import yaml
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-APPLY = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks",
+APPLY = os.path.join(REPO_ROOT, "roles", "compose", "tasks",
                      "backup_schedule_apply.yml")
 FIRST = "Classify the schedule target"
 LAST = "Assemble cron command"

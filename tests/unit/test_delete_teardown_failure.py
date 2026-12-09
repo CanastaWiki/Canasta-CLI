@@ -20,7 +20,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
 DELETE = os.path.join(REPO_ROOT, "roles", "delete", "tasks", "main.yml")
 DESTROY = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "destroy.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "destroy.yml")
 DEFS = os.path.join(REPO_ROOT, "meta", "command_definitions.yml")
 
 

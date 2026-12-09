@@ -7,7 +7,7 @@
 
 - name: Converge the containers and replace web
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: start.yml
   vars:
     start_converge: true
@@ -15,5 +15,5 @@
 
 - name: Learn the wikis' localized Special namespace names for the edge
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: edge_learn.yml

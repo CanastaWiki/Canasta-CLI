@@ -1,7 +1,7 @@
 """extension/skin add and remove ensure the instance is running without
 announcing a start that never happens.
 
-They include orchestrator start.yml with start_quiet_when_running, which
+They include compose start.yml with start_quiet_when_running, which
 suppresses "Starting containers..." and "Instance is already running." on
 an instance that is already up. `canasta start` keeps both messages.
 """
@@ -13,7 +13,7 @@ import sys
 import yaml
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-START = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks", "start.yml")
+START = os.path.join(REPO_ROOT, "roles", "compose", "tasks", "start.yml")
 EXT_TASKS = os.path.join(REPO_ROOT, "roles", "extensions_skins", "tasks")
 
 MESSAGE_TASKS = (

@@ -84,7 +84,7 @@ class TestSidecarNames:
     def test_every_compose_service_is_reserved(self):
         import yaml
         compose = os.path.join(
-            os.path.dirname(__file__), "..", "..", "roles", "orchestrator",
+            os.path.dirname(__file__), "..", "..", "roles", "compose",
             "files", "compose", "docker-compose.yml")
         with open(compose) as f:
             services = yaml.safe_load(f)["services"]

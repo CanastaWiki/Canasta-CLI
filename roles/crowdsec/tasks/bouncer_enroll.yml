@@ -153,7 +153,7 @@
 - name: Recreate Caddy with the key
   when: _crowdsec_enroll_stack | last | bool
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: start.yml
   vars:
     start_converge: true
@@ -162,7 +162,7 @@
 - name: Load the re-rendered Caddyfile
   when: _crowdsec_enroll_stack | last | bool
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: reload_caddy.yml
 
 - name: Report success

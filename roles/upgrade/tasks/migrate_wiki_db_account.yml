@@ -68,7 +68,7 @@
 
     - name: Find where database administration runs
       ansible.builtin.include_tasks: >-
-        {{ canasta_root }}/roles/orchestrator/tasks/db_admin.yml
+        {{ canasta_root }}/roles/compose/tasks/db_admin.yml
 
     - name: List the databases on the server
       ansible.builtin.command:
@@ -93,7 +93,7 @@
     # a settings file names could belong to a wiki.
     - name: Find the undeclared databases a settings file names (external database)
       ansible.builtin.include_tasks: >-
-        {{ canasta_root }}/roles/orchestrator/tasks/referenced_databases.yml
+        {{ canasta_root }}/roles/compose/tasks/referenced_databases.yml
       vars:
         refdb_names: "{{ _mig_db_undeclared }}"
       when: _mig_db_external | bool
@@ -133,4 +133,4 @@
         - _mig_db_overrides.stdout_lines | length == 0
         - _mig_db_undeclared | length == 0
       ansible.builtin.include_tasks: >-
-        {{ canasta_root }}/roles/orchestrator/tasks/switch_wiki_db_account.yml
+        {{ canasta_root }}/roles/compose/tasks/switch_wiki_db_account.yml

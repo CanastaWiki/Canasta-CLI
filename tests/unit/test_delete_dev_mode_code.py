@@ -16,7 +16,7 @@ import textwrap
 import yaml
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-DESTROY = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks", "destroy.yml")
+DESTROY = os.path.join(REPO_ROOT, "roles", "compose", "tasks", "destroy.yml")
 DELETE = os.path.join(REPO_ROOT, "roles", "delete", "tasks", "main.yml")
 COMMON = os.path.join(REPO_ROOT, "roles", "common")
 

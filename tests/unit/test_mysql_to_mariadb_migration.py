@@ -337,7 +337,7 @@ class TestPasswordOffDockerArgv:
 
 class TestDumpFileMode:
     COMPOSE = os.path.join(
-        REPO_ROOT, "roles", "orchestrator", "files", "compose",
+        REPO_ROOT, "roles", "compose", "files", "compose",
         "docker-compose.yml",
     )
 

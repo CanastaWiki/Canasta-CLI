@@ -16,7 +16,7 @@ import pytest
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 CADDYFILE_J2 = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "templates", "Caddyfile.j2")
+    REPO_ROOT, "roles", "compose", "templates", "Caddyfile.j2")
 VCL = os.path.join(REPO_ROOT, "instance_template", "config", "default.vcl")
 
 PURGE_BLOCK = "    @purge method PURGE\n    handle @purge {\n        respond 405\n    }\n"
@@ -89,11 +89,11 @@ def test_upgrade_rerenders_and_reloads_the_caddyfile():
     names = [t.get("name") for t in tasks]
     regen = tasks[names.index("Regenerate the Caddyfile")]
     assert regen["ansible.builtin.include_role"] == {
-        "name": "orchestrator", "tasks_from": "update_config.yml"}
+        "name": "compose", "tasks_from": "update_config.yml"}
     assert "when" not in regen
     reload_ = tasks[names.index("Reload Caddy with the regenerated Caddyfile")]
     assert reload_["ansible.builtin.include_tasks"].strip().endswith(
-        "roles/orchestrator/tasks/reload_caddy.yml")
+        "roles/compose/tasks/reload_caddy.yml")
     assert names.index("Regenerate the Caddyfile") \
         < names.index("Decide whether a restart is needed") \
         < names.index("Reload Caddy with the regenerated Caddyfile")

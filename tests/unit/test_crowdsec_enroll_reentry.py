@@ -71,7 +71,7 @@ def _run(tmp_path, env_text, gitops=False):
     cfg = roles / "config" / "tasks"
     cfg.mkdir(parents=True)
     (cfg / "set.yml").write_text(STUB_CONFIG_SET)
-    orch = roles / "orchestrator" / "tasks"
+    orch = roles / "compose" / "tasks"
     orch.mkdir(parents=True)
     (orch / "start.yml").write_text(STUB_START)
     (orch / "reload_caddy.yml").write_text(STUB_RELOAD_CADDY)

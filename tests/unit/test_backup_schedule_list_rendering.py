@@ -18,7 +18,7 @@ import yaml
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 LIST = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "backup_schedule_list.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "backup_schedule_list.yml")
 
 CRON = "0 4 * * *"
 INSTANCE = "demo"

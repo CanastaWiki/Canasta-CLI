@@ -19,7 +19,7 @@ REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 IMAGE_PRUNE = os.path.join(REPO_ROOT, "playbooks", "image_prune.yml")
 PURGE_HOST = os.path.join(REPO_ROOT, "playbooks", "_purge_host.yml")
 IMAGE_RECLAIM = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "image_reclaim.yml",
+    REPO_ROOT, "roles", "compose", "tasks", "image_reclaim.yml",
 )
 
 

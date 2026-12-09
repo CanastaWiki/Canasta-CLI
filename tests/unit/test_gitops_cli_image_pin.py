@@ -58,7 +58,7 @@ def _load(*parts):
 
 class TestPattern:
     def test_the_upgrade_rule_moves_the_same_pins(self):
-        with open(os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks",
+        with open(os.path.join(REPO_ROOT, "roles", "compose", "tasks",
                                "upgrade_image_tag.yml")) as f:
             text = f.read()
         assert "canasta_retarget_release_image(canasta_default_image)" in text

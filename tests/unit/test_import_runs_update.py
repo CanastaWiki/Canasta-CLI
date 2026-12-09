@@ -45,7 +45,7 @@ def test_update_runs_after_the_imports_and_settings_copy():
 def test_update_targets_the_imported_wiki_in_web():
     task = _update_task()
     assert task["ansible.builtin.include_tasks"].endswith(
-        "roles/orchestrator/tasks/exec.yml")
+        "roles/compose/tasks/exec.yml")
     assert task["vars"]["exec_service"] == "web"
     command = _render(task["vars"]["exec_command"], {"wiki": "main"})
     assert command == "php maintenance/update.php --wiki=main"

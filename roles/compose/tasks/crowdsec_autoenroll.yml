@@ -2,7 +2,7 @@
 # Register CAPI + auto-enroll the CrowdSec bouncer, when CrowdSec is
 # enabled but no bouncer key is stored yet.
 #
-# Shared by the orchestrator start path and the create first-start path so
+# Shared by the compose start path and the create first-start path so
 # every entry point brings up a fully-enforcing CrowdSec (engine +
 # community blocklist + bouncer) rather than an inert engine.
 #

@@ -10,7 +10,7 @@ import yaml
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 RESILIENT = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "resilient_exec.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "resilient_exec.yml")
 RUN_UPDATE = os.path.join(
     REPO_ROOT, "roles", "mediawiki", "tasks", "run_update_php.yml")
 IMPORT = os.path.join(REPO_ROOT, "playbooks", "import.yml")

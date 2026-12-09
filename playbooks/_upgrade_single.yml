@@ -101,7 +101,7 @@
 # then the upgrade has already stopped it. A password that can be generated
 # is left to the start step.
 - name: Check that .env still has the database password
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/check_mysql_password.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/check_mysql_password.yml"
   when:
     - not (unfinished_pull | bool)
     - _upgrade_caddy_tls.tls_directives | default([]) | length == 0
@@ -151,7 +151,7 @@
 
 - name: Learn the wikis' localized Special namespace names for the edge
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: edge_learn.yml
   when:
     - not (_upgrade_skip | bool)
@@ -173,7 +173,7 @@
     - not (_upgrade_skip | bool)
 
 - name: Rewrite the edge layer with the bouncer's tmpfs mounts
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/edge_sync.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/edge_sync.yml"
   when: (_upgrade_spoa_layer.stdout | default('') | trim) == 'old'
 
 - name: Find the edge bouncer container
@@ -234,7 +234,7 @@
 # may have been.
 - name: Report wikis that do not answer through the edge
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: edge_probe.yml
   when:
     - not (_upgrade_skip | bool)

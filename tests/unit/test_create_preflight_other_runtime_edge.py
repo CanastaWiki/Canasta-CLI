@@ -20,7 +20,7 @@ import yaml
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
 PREFLIGHT = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "create_preflight.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "create_preflight.yml")
 
 # Answers like Podman's API when it is reached through DOCKER_HOST, and
 # like a Docker daemon with an edge only on the socket FAKE_EDGE_SOCKET.

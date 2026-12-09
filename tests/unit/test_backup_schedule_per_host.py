@@ -20,7 +20,7 @@ import yaml
 
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-TASKS = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks")
+TASKS = os.path.join(REPO_ROOT, "roles", "compose", "tasks")
 PULL = os.path.join(REPO_ROOT, "roles", "gitops", "tasks", "_pull.yml")
 REMATERIALIZE = os.path.join(TASKS, "backup_schedule_rematerialize.yml")
 SCHEDULE_SET = os.path.join(TASKS, "backup_schedule_set.yml")

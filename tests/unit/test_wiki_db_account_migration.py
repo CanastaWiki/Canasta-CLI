@@ -28,7 +28,7 @@ MIGRATE = os.path.join(UPGRADE, "migrate_wiki_db_account.yml")
 CHECK = os.path.join(UPGRADE, "check_wiki_db_account.yml")
 DEFAULTS = os.path.join(REPO_ROOT, "roles", "config", "defaults", "main.yml")
 CONFIG_SET = os.path.join(REPO_ROOT, "roles", "config", "tasks", "set.yml")
-SWITCH = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks",
+SWITCH = os.path.join(REPO_ROOT, "roles", "compose", "tasks",
                       "switch_wiki_db_account.yml")
 
 
@@ -117,7 +117,7 @@ class TestRefusals:
         assert "_mig_db_overrides.stdout_lines | length == 0" in switch["when"]
         assert "_mig_db_undeclared | length == 0" in switch["when"]
         assert switch["ansible.builtin.include_tasks"].strip().endswith(
-            "/roles/orchestrator/tasks/switch_wiki_db_account.yml")
+            "/roles/compose/tasks/switch_wiki_db_account.yml")
 
     def test_databases_are_listed_where_db_admin_says(self):
         names = [t.get("name") for t in _named(
@@ -195,7 +195,7 @@ class TestOptOut:
 
 class TestRestoreKeepsThisHostsAccount:
     def test_compose_restore_puts_back_the_wiki_account(self):
-        path = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks",
+        path = os.path.join(REPO_ROOT, "roles", "compose", "tasks",
                             "restore_instance.yml")
         task = _named(_load(path),
                       "Preserve MediaWiki's database account in restored .env")

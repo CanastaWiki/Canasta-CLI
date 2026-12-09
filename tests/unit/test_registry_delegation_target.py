@@ -108,7 +108,7 @@ class TestExecStdinFilesAreWrittenOnTheController:
             if not re.search(r"^\s*exec_stdin:", raw, re.M):
                 continue
             rel = os.path.relpath(path, REPO_ROOT)
-            if rel == os.path.join("roles", "orchestrator", "tasks",
+            if rel == os.path.join("roles", "compose", "tasks",
                                    "exec.yml"):
                 continue
             found.append((rel, list(_tasks(yaml.safe_load(raw)))))

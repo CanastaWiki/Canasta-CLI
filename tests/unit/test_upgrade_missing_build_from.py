@@ -17,7 +17,7 @@ import yaml
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 UPGRADE_MAIN = os.path.join(REPO_ROOT, "roles", "upgrade", "tasks", "main.yml")
 UPGRADE_TAG = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "upgrade_image_tag.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "upgrade_image_tag.yml")
 BUILD_FROM = os.path.join(
     REPO_ROOT, "roles", "imagebuild", "tasks", "build_from_source.yml")
 

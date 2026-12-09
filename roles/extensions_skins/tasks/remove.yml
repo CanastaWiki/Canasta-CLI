@@ -24,7 +24,7 @@
     instance_path: "{{ instance_path }}"
 
 - name: Refuse a paused instance
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/refuse_paused.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/refuse_paused.yml"
 
 - name: Set item directory
   ansible.builtin.set_fact:
@@ -168,7 +168,7 @@
 # below; its replacement runs the composer refresh as it starts.
 - name: "Stop web while the overriding {{ _item_type }} are removed"
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: stop_web.yml
   when: _remove_overrides | length > 0
 
@@ -275,7 +275,7 @@
 # below does.
 - name: Check whether web is running for the composer refresh
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: check_running.yml
   when: _composer_paths | length > 0
 
@@ -369,7 +369,7 @@
 
 - name: Ensure containers are running (the monitor unlinks removed items)
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: start.yml
   vars:
     start_quiet_when_running: true

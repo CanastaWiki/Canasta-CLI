@@ -64,7 +64,7 @@ class TestSharedCheck:
     def test_the_dry_run_checks_running_like_the_upgrade(self):
         task = _named(_load(DRY_RUN), "Check whether the instance is running")
         assert task["ansible.builtin.include_tasks"].endswith(
-            "roles/orchestrator/tasks/check_running.yml")
+            "roles/compose/tasks/check_running.yml")
 
 
 class TestDryRun:

@@ -43,7 +43,7 @@
 
     - name: Stage the install.php password files in the container
       ansible.builtin.include_tasks: >-
-        {{ canasta_root }}/roles/orchestrator/tasks/exec.yml
+        {{ canasta_root }}/roles/compose/tasks/exec.yml
       vars:
         exec_service: web
         exec_no_log: true
@@ -55,7 +55,7 @@
 
     - name: Run install.php
       ansible.builtin.include_tasks: >-
-        {{ canasta_root }}/roles/orchestrator/tasks/exec.yml
+        {{ canasta_root }}/roles/compose/tasks/exec.yml
       vars:
         exec_service: web
         exec_no_log: true
@@ -68,7 +68,7 @@
   always:
     - name: Remove the install.php password files from the container
       ansible.builtin.include_tasks:
-        file: "{{ canasta_root }}/roles/orchestrator/tasks/exec.yml"
+        file: "{{ canasta_root }}/roles/compose/tasks/exec.yml"
         apply:
           ignore_errors: true
       vars:

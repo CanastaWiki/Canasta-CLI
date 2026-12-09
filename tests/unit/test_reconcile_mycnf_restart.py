@@ -24,7 +24,7 @@ REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(REPO_ROOT, "filter_plugins"))
 from canasta_containers import container_started_epoch
 from _reconcile_tasks import APPLY_CONFIG, reconcile_tasks
-TASK = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks",
+TASK = os.path.join(REPO_ROOT, "roles", "compose", "tasks",
                     "restart_db_for_mycnf.yml")
 RECONCILE = os.path.join(REPO_ROOT, "roles", "instance_lifecycle", "tasks",
                          "reconcile.yml")

@@ -16,7 +16,7 @@ from _reconcile_tasks import APPLY_CONFIG, reconcile_tasks
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 COMMON = os.path.join(REPO_ROOT, "roles", "common")
-WARN = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks",
+WARN = os.path.join(REPO_ROOT, "roles", "compose", "tasks",
                     "warn_missing_wiki_databases.yml")
 PULL = os.path.join(REPO_ROOT, "roles", "gitops", "tasks", "_pull.yml")
 
@@ -39,7 +39,7 @@ def _run(tmp_path, dbs, fail=False):
     (inst / "config").mkdir(parents=True)
     (inst / "config" / "wikis.yaml").write_text(yaml.safe_dump(WIKIS))
 
-    stub = tmp_path / "root" / "roles" / "orchestrator" / "tasks"
+    stub = tmp_path / "root" / "roles" / "compose" / "tasks"
     stub.mkdir(parents=True)
     (stub / "db_admin.yml").write_text(yaml.safe_dump([{
         "ansible.builtin.set_fact": {
@@ -132,7 +132,7 @@ def _includes(path):
         tasks = yaml.safe_load(f)
     return [t for t in tasks
             if str(t.get("ansible.builtin.include_tasks", "")).strip().endswith(
-                "/roles/orchestrator/tasks/warn_missing_wiki_databases.yml")]
+                "/roles/compose/tasks/warn_missing_wiki_databases.yml")]
 
 
 def test_pull_runs_the_check_after_rendering():

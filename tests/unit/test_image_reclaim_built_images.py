@@ -15,7 +15,7 @@ from ansible.template import Templar, trust_as_template
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 RECLAIM = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "_image_reclaim_runtime.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "_image_reclaim_runtime.yml")
 
 
 def _flatten(tasks):

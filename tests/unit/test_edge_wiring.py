@@ -16,7 +16,7 @@ sys.path.insert(0, ROOT)
 
 from direct_commands import _helpers, lifecycle
 
-TASKS = os.path.join(ROOT, "roles", "orchestrator", "tasks")
+TASKS = os.path.join(ROOT, "roles", "compose", "tasks")
 
 
 def _tasks(name):
@@ -91,7 +91,7 @@ def _role_tasks(*parts):
         return yaml.safe_load(handle)
 
 
-LEARN = {"name": "orchestrator", "tasks_from": "edge_learn.yml"}
+LEARN = {"name": "compose", "tasks_from": "edge_learn.yml"}
 
 
 def test_start_and_restart_learn_the_special_names_once_the_containers_are_up():

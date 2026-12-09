@@ -16,7 +16,7 @@ import yaml
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 SWEEP = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "backup_schedule_sweep.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "backup_schedule_sweep.yml")
 DELETE = os.path.join(REPO_ROOT, "roles", "delete", "tasks", "main.yml")
 
 LIVE = "Remove any prior backup schedule entries for this instance (live crontab)"

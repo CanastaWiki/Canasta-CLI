@@ -13,7 +13,7 @@
 
 - name: Validate the backup schedule
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/backup_schedule_validate.yml
+    {{ canasta_root }}/roles/compose/tasks/backup_schedule_validate.yml
 
 # Cron runs 'canasta backup create' on the target host. cron's PATH is
 # minimal (often /usr/bin:/bin) and usually excludes /usr/local/bin, so
@@ -115,7 +115,7 @@
 # prior entry for this instance first.
 - name: Remove any prior backup schedule entries for this instance
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/backup_schedule_sweep.yml
+    {{ canasta_root }}/roles/compose/tasks/backup_schedule_sweep.yml
 
 # Native / remote: edit the live crontab via the cron module.
 - name: Set cron schedule

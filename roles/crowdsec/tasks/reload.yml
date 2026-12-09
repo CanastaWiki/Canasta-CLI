@@ -28,7 +28,7 @@
   ansible.builtin.include_tasks: _preflight.yml
 
 - name: Restart the CrowdSec engine
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/crowdsec_restart_engine.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/crowdsec_restart_engine.yml"
 
 # The restarted engine retests credentials the Central API refused, as on
 # start; report the outcome and clear the marker for restored ones.

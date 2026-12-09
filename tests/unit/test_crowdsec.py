@@ -45,10 +45,10 @@ from canasta_caddy import meld_caddy_global_blocks
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 COMPOSE_PATH = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "files", "compose", "docker-compose.yml",
+    REPO_ROOT, "roles", "compose", "files", "compose", "docker-compose.yml",
 )
 CADDYFILE_J2 = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "templates", "Caddyfile.j2",
+    REPO_ROOT, "roles", "compose", "templates", "Caddyfile.j2",
 )
 
 
@@ -294,7 +294,7 @@ class TestCaddyfileRendering:
         booting when the key is unset (the original revert reason)."""
         content = _read(
             os.path.join(
-                REPO_ROOT, "roles", "orchestrator", "tasks", "rewrite_caddy.yml",
+                REPO_ROOT, "roles", "compose", "tasks", "rewrite_caddy.yml",
             )
         )
         assert "_crowdsec_active" in content
@@ -368,7 +368,7 @@ class TestCrowdsecProfileSync:
     def test_sync_compose_profiles_handles_crowdsec(self):
         content = _read(
             os.path.join(
-                REPO_ROOT, "roles", "orchestrator", "tasks",
+                REPO_ROOT, "roles", "compose", "tasks",
                 "sync_compose_profiles.yml",
             )
         )
@@ -408,7 +408,7 @@ class TestCrowdsecConfigBackfill:
 
     def _ensure(self):
         return _read(os.path.join(
-            REPO_ROOT, "roles", "orchestrator", "tasks",
+            REPO_ROOT, "roles", "compose", "tasks",
             "ensure_crowdsec_config.yml",
         ))
 
@@ -449,7 +449,7 @@ class TestCrowdsecConfigBackfill:
 
     def test_wired_into_start_path_gated_on_profile(self):
         sync = _read(os.path.join(
-            REPO_ROOT, "roles", "orchestrator", "tasks",
+            REPO_ROOT, "roles", "compose", "tasks",
             "sync_compose_profiles.yml",
         ))
         assert "ensure_crowdsec_config.yml" in sync, (
@@ -1265,13 +1265,13 @@ class TestStartAutoEnrollsTheBouncer:
         present."""
         # The enroll is one shared task that start and create both include.
         content = _read(os.path.join(
-            REPO_ROOT, "roles", "orchestrator", "tasks", "start.yml",
+            REPO_ROOT, "roles", "compose", "tasks", "start.yml",
         ))
         assert "crowdsec_autoenroll.yml" in content, (
             "start.yml must auto-enroll the bouncer when CrowdSec is on"
         )
         autoenroll = _read(os.path.join(
-            REPO_ROOT, "roles", "orchestrator", "tasks",
+            REPO_ROOT, "roles", "compose", "tasks",
             "crowdsec_autoenroll.yml",
         ))
         assert "tasks_from: bouncer_enroll.yml" in autoenroll, (
@@ -1346,13 +1346,13 @@ class TestCrowdsecCapiRegistration:
         CAPI when CrowdSec is enabled, before the bouncer auto-enroll (console
         enrollment depends on CAPI)."""
         start = _read(os.path.join(
-            REPO_ROOT, "roles", "orchestrator", "tasks", "start.yml",
+            REPO_ROOT, "roles", "compose", "tasks", "start.yml",
         ))
         assert "crowdsec_autoenroll.yml" in start, (
             "start.yml must run the shared CrowdSec autoenroll task"
         )
         content = _read(os.path.join(
-            REPO_ROOT, "roles", "orchestrator", "tasks",
+            REPO_ROOT, "roles", "compose", "tasks",
             "crowdsec_autoenroll.yml",
         ))
         assert "tasks_from: ensure_capi.yml" in content, (
@@ -1368,7 +1368,7 @@ class TestCrowdsecRestartEngine:
 
     def _content(self):
         return _read(os.path.join(
-            REPO_ROOT, "roles", "orchestrator", "tasks", "crowdsec_restart_engine.yml",
+            REPO_ROOT, "roles", "compose", "tasks", "crowdsec_restart_engine.yml",
         ))
 
     def test_compose_restarts_only_the_service(self):
@@ -1381,7 +1381,7 @@ class TestCrowdsecResolveCscli:
 
     def _content(self):
         return _read(os.path.join(
-            REPO_ROOT, "roles", "orchestrator", "tasks", "crowdsec_cscli_prefix.yml",
+            REPO_ROOT, "roles", "compose", "tasks", "crowdsec_cscli_prefix.yml",
         ))
 
     def test_compose_prefix(self):
@@ -1412,7 +1412,7 @@ class TestCrowdsecAutoEnroll:
 
     def _autoenroll(self):
         return _read(os.path.join(
-            REPO_ROOT, "roles", "orchestrator", "tasks",
+            REPO_ROOT, "roles", "compose", "tasks",
             "crowdsec_autoenroll.yml"))
 
     def test_autoenroll_registers_capi_and_enrolls_bouncer(self):
@@ -1447,7 +1447,7 @@ class TestCrowdsecAutoEnroll:
 
     def test_autoenroll_shared_by_start_and_create(self):
         start = _read(os.path.join(
-            REPO_ROOT, "roles", "orchestrator", "tasks", "start.yml"))
+            REPO_ROOT, "roles", "compose", "tasks", "start.yml"))
         create = _read(os.path.join(
             REPO_ROOT, "roles", "create", "tasks", "main.yml"))
         assert "crowdsec_autoenroll.yml" in start
@@ -1481,21 +1481,21 @@ class TestCrowdsecAutoEnroll:
         )
 
     def test_create_first_start_defers_compose_enroll(self):
-        # Compose's first start goes through orchestrator start.yml, which would
+        # Compose's first start goes through compose start.yml, which would
         # enroll before _register and fail the registry resolve. create defers
         # it with crowdsec_autoenroll: false; start.yml honors that flag.
         cstart = _read(os.path.join(
             REPO_ROOT, "roles", "create", "tasks", "_start.yml"))
         assert "crowdsec_autoenroll: false" in cstart
         start = _read(os.path.join(
-            REPO_ROOT, "roles", "orchestrator", "tasks", "start.yml"))
+            REPO_ROOT, "roles", "compose", "tasks", "start.yml"))
         assert "crowdsec_autoenroll | default(true)" in start
 
 
 class TestCrowdsecTrustedProxy:
     def test_rewrite_caddy_defaults_private_cidrs(self):
         content = _read(os.path.join(
-            REPO_ROOT, "roles", "orchestrator", "tasks", "rewrite_caddy.yml",
+            REPO_ROOT, "roles", "compose", "tasks", "rewrite_caddy.yml",
         ))
         assert "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16" in content
         assert "CADDY_TRUSTED_PROXY_CIDRS" in content

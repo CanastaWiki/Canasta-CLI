@@ -35,7 +35,7 @@
     - not (skip_enable | default(false) | bool)
 
 - name: Refuse a paused instance
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/refuse_paused.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/refuse_paused.yml"
 
 - name: Refuse --repository/--branch with several names
   ansible.builtin.fail:
@@ -63,7 +63,7 @@
 # container, so check it up front rather than let the first exec fail.
 - name: Check whether web is running
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: check_running.yml
 
 - name: Refuse when web is not running
@@ -78,7 +78,7 @@
   when: mw_version is not defined or mw_version | default('') | trim == ''
   block:
     - name: Run maintenance/version.php
-      ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/exec.yml"
+      ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/exec.yml"
       vars:
         exec_service: web
         exec_command: >-
@@ -130,7 +130,7 @@
 - name: "Probe bundled {{ _item_type }}"
   block:
     - name: "List bundled {{ _item_type }} in the web container"
-      ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/exec.yml"
+      ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/exec.yml"
       vars:
         exec_service: web
         exec_command: >-
@@ -150,7 +150,7 @@
 
     # Including those a user copy currently overrides.
     - name: "List every {{ _item_type[:-1] }} bundled in the image"
-      ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/exec.yml"
+      ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/exec.yml"
       vars:
         exec_service: web
         exec_command: >-
@@ -286,7 +286,7 @@
          | list }}
 
 - name: "Read the bundled versions being overridden"
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/exec.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/exec.yml"
   vars:
     exec_service: web
     exec_command: >-
@@ -335,7 +335,7 @@
   block:
     - name: "Ensure containers are running so the monitor links the new {{ _item_type }}"
       ansible.builtin.include_role:
-        name: orchestrator
+        name: compose
         tasks_from: start.yml
       vars:
         start_quiet_when_running: true

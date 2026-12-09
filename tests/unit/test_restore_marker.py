@@ -22,7 +22,7 @@ from direct_commands import _helpers, info
 
 RESTORE = os.path.join(REPO_ROOT, "roles", "backup", "tasks", "restore.yml")
 RESTORE_INSTANCE = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "restore_instance.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "restore_instance.yml")
 MARKER_TASKS = os.path.join(
     REPO_ROOT, "roles", "backup", "tasks", "_restore_marker.yml")
 MARKER_VARS = os.path.join(REPO_ROOT, "vars", "restore_marker.yml")

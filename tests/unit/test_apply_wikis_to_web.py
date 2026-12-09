@@ -15,7 +15,7 @@ from _reconcile_tasks import reconcile_tasks
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 COMMON = os.path.join(REPO_ROOT, "roles", "common")
-APPLY = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks",
+APPLY = os.path.join(REPO_ROOT, "roles", "compose", "tasks",
                      "apply_wikis_to_web.yml")
 
 
@@ -27,7 +27,7 @@ def _record(line):
 def _run(tmp_path, running="web\ndb", installed=("main", "docs"), db_rc=0):
     """Run the task file with its includes replaced by stubs that record
     what they were given."""
-    tasks = tmp_path / "root" / "roles" / "orchestrator" / "tasks"
+    tasks = tmp_path / "root" / "roles" / "compose" / "tasks"
     tasks.mkdir(parents=True)
     shutil.copy(APPLY, tasks / "apply_wikis_to_web.yml")
     (tasks / "list_running_services.yml").write_text(yaml.safe_dump([

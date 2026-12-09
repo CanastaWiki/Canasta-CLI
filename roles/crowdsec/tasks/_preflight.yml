@@ -61,4 +61,4 @@
       when: "'crowdsec' not in (_crowdsec_running.stdout_lines | default([]))"
 
 - name: Build the cscli command prefix
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/crowdsec_cscli_prefix.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/crowdsec_cscli_prefix.yml"

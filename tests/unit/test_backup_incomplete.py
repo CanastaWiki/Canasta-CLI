@@ -23,7 +23,7 @@ sys.path.insert(0, REPO_ROOT)
 import direct_commands
 from direct_commands import backup as backup_cmd
 
-TASKS = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks")
+TASKS = os.path.join(REPO_ROOT, "roles", "compose", "tasks")
 BACKUP_TASKS = os.path.join(REPO_ROOT, "roles", "backup", "tasks")
 STAGE = os.path.join(TASKS, "backup_stage_db_dumps.yml")
 DUMP_GROUP = os.path.join(TASKS, "backup_dump_db_group.yml")

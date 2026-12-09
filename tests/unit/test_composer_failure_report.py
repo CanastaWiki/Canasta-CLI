@@ -119,7 +119,7 @@ def _run_report(tmp_path, record=None, exec_rc=0):
         (root / "config" / "persistent" / "composer-update.failed") \
             .write_text(record)
     stub_root = tmp_path / "canasta"
-    tasks = stub_root / "roles" / "orchestrator" / "tasks"
+    tasks = stub_root / "roles" / "compose" / "tasks"
     tasks.mkdir(parents=True)
     (tasks / "exec.yml").write_text(yaml.safe_dump([{
         "name": "Stub exec",

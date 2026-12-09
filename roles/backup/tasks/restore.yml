@@ -142,7 +142,7 @@
 # over INCOMPLETE snapshots unless that flag is given.
 - name: List all snapshots as JSON
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/run_backup.yml
+    {{ canasta_root }}/roles/compose/tasks/run_backup.yml
   vars:
     backup_args:
       - "snapshots"
@@ -309,7 +309,7 @@
   block:
     - name: Run the orchestrator restore
       ansible.builtin.include_tasks: >-
-        {{ canasta_root }}/roles/orchestrator/tasks/restore_instance.yml
+        {{ canasta_root }}/roles/compose/tasks/restore_instance.yml
   rescue:
     - name: Read how far the failed restore got
       ansible.builtin.slurp:

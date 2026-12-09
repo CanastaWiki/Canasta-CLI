@@ -7,7 +7,7 @@ deletes any fingerprint left under the new wiki's ID, add runs update.php
 for the new wiki once it is applied to the running instance, and create -d
 runs it for the imported wiki once it is running, the way import does.
 
-The real tasks run against a stub orchestrator (exec logs every command and runs
+The real tasks run against a stub compose role (exec logs every command and runs
 rm locally with /mediawiki pointed at a temp directory; start, stop, restart
 and applying the wiki change only log).
 """
@@ -59,11 +59,11 @@ def _log_task(path, label):
 
 
 def _stub_roles(tmp_path):
-    """Stub orchestrator and instance_lifecycle roles; also the canasta_root."""
+    """Stub compose and instance_lifecycle roles; also the canasta_root."""
     log = tmp_path / "log"
     mw = tmp_path / "mediawiki"
     root = tmp_path / "root"
-    orch = root / "roles" / "orchestrator" / "tasks"
+    orch = root / "roles" / "compose" / "tasks"
     orch.mkdir(parents=True)
     (orch / "exec.yml").write_text(yaml.safe_dump([
         {"ansible.builtin.shell":

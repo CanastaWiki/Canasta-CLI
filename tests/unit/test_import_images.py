@@ -139,7 +139,7 @@ def test_host_and_container_copies_are_removed_in_always():
         "ignore_errors"] is True
 
 
-# Behavior: run the task file against stub orchestrator tasks that record
+# Behavior: run the task file against stub compose tasks that record
 # what was copied into and executed in the "container".
 
 ANSIBLE_PLAYBOOK = os.path.join(os.path.dirname(sys.executable),
@@ -170,7 +170,7 @@ _EXEC_STUB = """
 
 def _run_import(tmp_path, fail_extract, local):
     root = tmp_path / "root"
-    orch = root / "roles" / "orchestrator" / "tasks"
+    orch = root / "roles" / "compose" / "tasks"
     orch.mkdir(parents=True)
     (orch / "copy_into_container.yml").write_text(_COPY_STUB)
     (orch / "exec.yml").write_text(_EXEC_STUB)

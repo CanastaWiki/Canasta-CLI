@@ -16,7 +16,7 @@ import yaml
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 COMMON = os.path.join(REPO_ROOT, "roles", "common")
-PREFLIGHT = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks", "create_preflight.yml")
+PREFLIGHT = os.path.join(REPO_ROOT, "roles", "compose", "tasks", "create_preflight.yml")
 UPGRADE = os.path.join(REPO_ROOT, "playbooks", "upgrade.yml")
 
 
@@ -70,7 +70,7 @@ def test_upgrade_moves_hosts_before_instances_upgrade():
 
 
 def test_instances_get_the_snippet_file_without_clobbering():
-    with open(os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks", "init_config.yml")) as f:
+    with open(os.path.join(REPO_ROOT, "roles", "compose", "tasks", "init_config.yml")) as f:
         top = yaml.safe_load(f)
     tasks = {t.get("name"): t for t in top}
     copy = tasks["Create haproxy-backend.cfg from template (no-clobber)"]["ansible.builtin.copy"]

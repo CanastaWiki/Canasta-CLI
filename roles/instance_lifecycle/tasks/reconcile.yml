@@ -43,7 +43,7 @@
 # env.template has no COMPOSE_PROFILES line, so the render drops it.
 - name: Re-derive COMPOSE_PROFILES after the render
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/sync_compose_profiles.yml
+    {{ canasta_root }}/roles/compose/tasks/sync_compose_profiles.yml
   when:
     - _reconcile_gitops_host.stat.exists
 
@@ -51,7 +51,7 @@
 # so the converge below picks up drift between sources and rendered state.
 - name: Regenerate config
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: update_config.yml
 
 - name: Apply the config to the running containers

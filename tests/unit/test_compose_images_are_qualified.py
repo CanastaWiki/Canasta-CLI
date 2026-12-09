@@ -14,7 +14,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
 
 COMPOSE_FILES = (
-    os.path.join("roles", "orchestrator", "files", "compose",
+    os.path.join("roles", "compose", "files", "compose",
                  "docker-compose.yml"),
 )
 

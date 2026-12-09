@@ -13,11 +13,11 @@ import yaml
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 CADDYFILE_J2 = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "templates", "Caddyfile.j2")
+    REPO_ROOT, "roles", "compose", "templates", "Caddyfile.j2")
 REWRITE_CADDY = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "rewrite_caddy.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "rewrite_caddy.yml")
 COMPOSE = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "files", "compose", "docker-compose.yml")
+    REPO_ROOT, "roles", "compose", "files", "compose", "docker-compose.yml")
 GITIGNORE_DEFAULT = os.path.join(
     REPO_ROOT, "roles", "gitops", "files", "gitignore.default")
 CONFIG_DEFAULTS = os.path.join(

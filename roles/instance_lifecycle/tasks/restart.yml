@@ -27,24 +27,24 @@
 
 - name: Stop containers
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: stop.yml
 
 # Regenerate config before start so `canasta restart` picks up edits to
 # Caddyfile.global and wikis.yaml.
 - name: Regenerate config before start
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: update_config.yml
 
 - name: Start containers
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: start.yml
 
 - name: Learn the wikis' localized Special namespace names for the edge
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: edge_learn.yml
 
 - name: Finish a restore whose own restart failed
@@ -56,7 +56,7 @@
 
 - name: Report wikis that do not answer through the edge
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: edge_probe.yml
 
 - name: Report a failed startup composer update

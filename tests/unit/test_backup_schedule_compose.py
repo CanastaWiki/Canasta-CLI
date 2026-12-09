@@ -25,7 +25,7 @@ REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 # schedule set and the restore / gitops-pull rematerialize); schedule set
 # itself just persists config/backup-schedule.yml and includes apply.
 SCHEDULE_SET = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "backup_schedule_apply.yml",
+    REPO_ROOT, "roles", "compose", "tasks", "backup_schedule_apply.yml",
 )
 # The CLI flags are collected in the backup role's schedule_set entry,
 # which then hands the policy to the shared apply task.
@@ -210,10 +210,10 @@ class TestSchedulePersistence:
     a restore re-materializes the crontab from the file."""
 
     ROLES = os.path.join(REPO_ROOT, "roles")
-    SET = os.path.join(ROLES, "orchestrator", "tasks", "backup_schedule_set.yml")
-    REMOVE = os.path.join(ROLES, "orchestrator", "tasks", "backup_schedule_remove.yml")
+    SET = os.path.join(ROLES, "compose", "tasks", "backup_schedule_set.yml")
+    REMOVE = os.path.join(ROLES, "compose", "tasks", "backup_schedule_remove.yml")
     REMAT = os.path.join(
-        ROLES, "orchestrator", "tasks", "backup_schedule_rematerialize.yml")
+        ROLES, "compose", "tasks", "backup_schedule_rematerialize.yml")
     RESTORE = os.path.join(ROLES, "backup", "tasks", "restore.yml")
     PULL_COMPOSE = os.path.join(ROLES, "gitops", "tasks", "_pull.yml")
 

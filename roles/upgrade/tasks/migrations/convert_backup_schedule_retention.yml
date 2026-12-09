@@ -4,5 +4,5 @@
 
 - name: Convert the backup schedule's retention
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/backup_schedule_read.yml
+    {{ canasta_root }}/roles/compose/tasks/backup_schedule_read.yml
   when: _mig.files.backup_schedule_has_purge_older_than | default(false)

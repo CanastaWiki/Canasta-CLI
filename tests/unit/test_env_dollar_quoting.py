@@ -182,7 +182,7 @@ class TestShellReaders:
 
     def test_restic_task_passes_the_decoded_file(self, tmp_path):
         import jinja2
-        with open(os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks",
+        with open(os.path.join(REPO_ROOT, "roles", "compose", "tasks",
                                "run_backup.yml")) as f:
             text = f.read()
         line = next(l for l in text.splitlines() if "--env-file" in l

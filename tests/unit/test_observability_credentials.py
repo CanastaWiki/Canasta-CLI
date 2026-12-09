@@ -19,7 +19,7 @@ from ansible.template import Templar, trust_as_template
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
 CREDS = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks",
+    REPO_ROOT, "roles", "compose", "tasks",
     "ensure_observability_credentials.yml")
 SIDE_EFFECTS = os.path.join(
     REPO_ROOT, "roles", "config", "tasks", "_side_effects.yml")
@@ -101,9 +101,9 @@ def test_config_set_side_effect_passes_enabling():
 HASH = "$2b$12$o9twYopXabcdefghijklmnOPQRSTUVWXYZ0123456789abcdefgh"
 ESCAPED = HASH.replace("$", "$$")
 REWRITE_CADDY = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "rewrite_caddy.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "rewrite_caddy.yml")
 CADDYFILE_J2 = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "templates", "Caddyfile.j2")
+    REPO_ROOT, "roles", "compose", "templates", "Caddyfile.j2")
 
 
 def _template(expr, variables):

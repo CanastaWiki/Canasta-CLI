@@ -13,7 +13,7 @@
 
 - name: Start containers
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: start.yml
   vars:
     # Defer CrowdSec enrollment to after registration (main.yml): the

@@ -231,12 +231,12 @@
 
     - name: Find where database administration runs
       ansible.builtin.include_tasks: >-
-        {{ canasta_root }}/roles/orchestrator/tasks/db_admin.yml
+        {{ canasta_root }}/roles/compose/tasks/db_admin.yml
       when: not (skip_install | default(false) | bool)
 
     - name: List the databases that exist before the add
       ansible.builtin.include_tasks: >-
-        {{ canasta_root }}/roles/orchestrator/tasks/exec.yml
+        {{ canasta_root }}/roles/compose/tasks/exec.yml
       vars:
         exec_service: "{{ _db_admin_service }}"
         exec_dotenv: "{{ _db_admin_dotenv }}"
@@ -352,7 +352,7 @@
 
         - name: Clean up install temp directory
           ansible.builtin.include_tasks: >-
-            {{ canasta_root }}/roles/orchestrator/tasks/exec.yml
+            {{ canasta_root }}/roles/compose/tasks/exec.yml
           vars:
             exec_service: web
             exec_command: "rm -rf /tmp/canasta-install/"
@@ -389,12 +389,12 @@
       block:
         - name: Find where database administration runs for cleanup
           ansible.builtin.include_tasks: >-
-            {{ canasta_root }}/roles/orchestrator/tasks/db_admin.yml
+            {{ canasta_root }}/roles/compose/tasks/db_admin.yml
           when: _add_created_dbs | length > 0
 
         - name: Drop the new wiki's databases
           ansible.builtin.include_tasks: >-
-            {{ canasta_root }}/roles/orchestrator/tasks/exec.yml
+            {{ canasta_root }}/roles/compose/tasks/exec.yml
           vars:
             exec_service: "{{ _db_admin_service }}"
             exec_dotenv: "{{ _db_admin_dotenv }}"
@@ -447,7 +447,7 @@
 
 - name: Regenerate Caddyfile
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: update_config.yml
 
 # A fingerprint left under this ID by an earlier wiki would make the next
@@ -477,7 +477,7 @@
 # answered there then.
 - name: Clear the Varnish cache for the new wiki's host
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: varnish_ban.yml
   vars:
     varnish_ban_host: "{{ _add_domain | trim }}"

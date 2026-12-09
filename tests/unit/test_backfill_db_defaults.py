@@ -15,7 +15,7 @@ import yaml
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 HEAL = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "heal_mysql_defaults.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "heal_mysql_defaults.yml")
 
 
 def _heal(tmp_path, content):

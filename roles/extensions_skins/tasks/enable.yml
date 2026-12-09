@@ -8,7 +8,7 @@
   ansible.builtin.include_tasks: "{{ canasta_root }}/roles/common/tasks/resolve_instance.yml"
 
 - name: Refuse a paused instance
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/refuse_paused.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/refuse_paused.yml"
 
 - name: Read wikis
   canasta_wikis_yaml:
@@ -30,7 +30,7 @@
 # sub-path (e.g. ConfirmEdit/ReCaptchaNoCaptcha, which the settings loader
 # accepts) is verified too. Echo any name whose directory is missing.
 - name: "Verify {{ _item_type }} are installed"
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/exec.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/exec.yml"
   vars:
     exec_service: web
     exec_command: >-
@@ -129,7 +129,7 @@
       {{ lookup('file', canasta_root ~ '/roles/common/files/legacy_parser_extensions.yml') | from_yaml }}
   block:
     - name: Read each affected wiki's parser and loaded extensions
-      ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/exec.yml"
+      ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/exec.yml"
       vars:
         exec_service: web
         exec_user: www-data

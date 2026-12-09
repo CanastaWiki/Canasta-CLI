@@ -250,7 +250,7 @@ class TestExecTaskNamesAreRedacted:
     [redacted] instead, since task names are printed even under no_log."""
 
     def test_exec_names_redact_under_exec_no_log(self):
-        path = os.path.join(ROLES, "orchestrator", "tasks", "exec.yml")
+        path = os.path.join(ROLES, "compose", "tasks", "exec.yml")
         with open(path) as f:
             tasks = yaml.safe_load(f)
         named = [t for t in tasks

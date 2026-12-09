@@ -24,9 +24,9 @@ ROLES = os.path.join(REPO_ROOT, "roles")
 COMMON = os.path.join(ROLES, "common")
 DEFAULTS = os.path.join(ROLES, "config", "defaults", "main.yml")
 CLASSIFIER = os.path.join(REPO_ROOT, "vars", "secret_classification.yml")
-COMPOSE = os.path.join(ROLES, "orchestrator", "files", "compose", "docker-compose.yml")
+COMPOSE = os.path.join(ROLES, "compose", "files", "compose", "docker-compose.yml")
 VALIDATE_VALUE = os.path.join(ROLES, "config", "tasks", "_validate_value.yml")
-REWRITE = os.path.join(ROLES, "orchestrator", "tasks", "rewrite_caddy.yml")
+REWRITE = os.path.join(ROLES, "compose", "tasks", "rewrite_caddy.yml")
 GENERATE = os.path.join(ROLES, "sitemap", "tasks", "generate.yml")
 RECONCILE = os.path.join(ROLES, "gitops", "tasks", "_reconcile_wikis_template.yml")
 SET_SINGLE = os.path.join(ROLES, "config", "tasks", "_set_single.yml")
@@ -527,7 +527,7 @@ def _generate(tmp_path, extra_vars, wikis=FARM, gitops=False, env_lines=()):
     (root / "roles" / "common" / "tasks").mkdir(parents=True)
     (root / "roles" / "common" / "tasks" / "resolve_instance.yml").write_text(
         "- ansible.builtin.set_fact:\n    instance_id: demo\n")
-    orch = root / "roles" / "orchestrator" / "tasks"
+    orch = root / "roles" / "compose" / "tasks"
     orch.mkdir(parents=True)
     (orch / "exec.yml").write_text(STUB_EXEC)
     gitops_tasks = root / "roles" / "gitops" / "tasks"

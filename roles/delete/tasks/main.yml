@@ -222,7 +222,7 @@
 
 - name: Destroy containers and volumes
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: destroy.yml
 
 # Only after teardown, so a failed delete keeps its backup schedule. A local
@@ -238,7 +238,7 @@
 
 - name: Remove backup schedule
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/backup_schedule_sweep.yml
+    {{ canasta_root }}/roles/compose/tasks/backup_schedule_sweep.yml
 
 - name: Remove maintenance schedules
   canasta_schedules:

@@ -478,7 +478,7 @@ def _sync_compose_profiles(inst):
     Called before 'docker compose up' so hand-edited .env files, gitops
     pulls, or any other drift between the managed flags and
     COMPOSE_PROFILES gets reconciled before compose is invoked. Mirrors
-    roles/orchestrator/tasks/sync_compose_profiles.yml — canasta config
+    roles/compose/tasks/sync_compose_profiles.yml — canasta config
     set has its own copy that fires on the relevant keys.
 
     Returns the parsed .env (empty when there is none) so a caller that

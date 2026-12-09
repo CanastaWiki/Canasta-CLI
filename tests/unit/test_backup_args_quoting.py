@@ -14,7 +14,7 @@ sys.path.insert(0, REPO_ROOT)
 
 import canasta
 
-ORCH = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks")
+ORCH = os.path.join(REPO_ROOT, "roles", "compose", "tasks")
 ARGS = ["--host", "mysite", "--tag", "before upgrade;touch /x", "backup",
         "/currentsnapshot"]
 
