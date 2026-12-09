@@ -72,7 +72,7 @@ def read_sidecars(instance_path):
     path = sidecars_yaml_path(instance_path)
     if not os.path.exists(path):
         return []
-    with open(path, "r") as f:
+    with open(path, "r", encoding="utf-8") as f:
         data = yaml.safe_load(f) or {}
     return data.get("sidecars", [])
 
@@ -81,9 +81,9 @@ def write_sidecars(instance_path, sidecars):
     """Write the sidecars list to sidecars.yaml."""
     path = sidecars_yaml_path(instance_path)
     os.makedirs(os.path.dirname(path), mode=0o755, exist_ok=True)
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         yaml.dump({"sidecars": sidecars}, f,
-                  default_flow_style=False, sort_keys=False)
+                  allow_unicode=True, default_flow_style=False, sort_keys=False)
 
 
 def sidecar_names(sidecars):
