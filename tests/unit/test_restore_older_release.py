@@ -166,31 +166,32 @@ def test_a_clean_older_snapshot_passes(tmp_path):
 
 
 def test_an_older_snapshot_this_release_cannot_run_is_refused(tmp_path):
-    snap = _snapshot(tmp_path, "ghcr.io/canastawiki/canasta:3.6.2", ["Lingo"])
+    snap = _snapshot(tmp_path, "ghcr.io/canastawiki/canasta:3.6.2", ["Interwiki"])
     proc = _run_check(tmp_path, snap)
     out = proc.stdout + proc.stderr
     assert proc.returncode != 0, out
     assert "Snapshot abc123 was taken on ghcr.io/canastawiki/canasta:3.6.2" in out
-    assert "Lingo is enabled for all wikis" in out
+    assert "Interwiki is enabled for all wikis" in out
 
 
 def test_a_snapshot_of_this_major_is_not_probed(tmp_path):
-    snap = _snapshot(tmp_path, NEW, ["Lingo"])
+    snap = _snapshot(tmp_path, NEW, ["Interwiki"])
     proc = _run_check(tmp_path, snap)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "older=False" in proc.stdout
 
 
 def test_a_single_wiki_restore_only_weighs_that_wikis_findings(tmp_path):
-    snap = _snapshot(tmp_path, "ghcr.io/canastawiki/canasta:3.6.2", ["Lingo"],
+    snap = _snapshot(tmp_path, "ghcr.io/canastawiki/canasta:3.6.2", ["Cite"],
                      {"main": ["Cite"], "docs": ["Interwiki"]})
+    _write(snap, "docker-compose.override.yml", "# apt-get install php8.2-ldap\n")
     proc = _run_check(tmp_path, snap, wiki="main")
     assert proc.returncode == 0, proc.stdout + proc.stderr
     proc = _run_check(tmp_path, snap, wiki="docs")
     out = proc.stdout + proc.stderr
     assert proc.returncode != 0, out
     assert "Interwiki is enabled for wiki 'docs'" in out
-    assert "Lingo" not in out.split("cannot run it as it is")[1]
+    assert "PHP 8.2" not in out.split("cannot run it as it is")[1]
 
 
 def test_the_probe_is_the_upgrade_preflight_probe():
