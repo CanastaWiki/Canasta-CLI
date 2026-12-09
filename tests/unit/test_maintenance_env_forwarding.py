@@ -5,7 +5,7 @@ nothing (the value lands in .env but never reaches the pods/containers).
 Keys whose defaults live in the image ENV are forwarded through
 docker-compose.web-env.yml when .env sets them (covered in
 test_maintenance_env_overlay.py); they must NOT have a Compose fallback, since
-podman-compose 1.3.0 passes `${KEY:-default}` through literally. Every key in
+podman-compose before 1.4.0 passes `${KEY:-default}` through literally. Every key in
 the "Maintenance scripts" group must still be in the K8s
 _k8s_pod_env_allowlist (which curates which .env keys reach the web pods via
 the env ConfigMap).

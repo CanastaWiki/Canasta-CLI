@@ -1,10 +1,11 @@
 """Maintenance-script controls in .env reach the web container on Compose.
 
 The image supplies defaults for these keys, so the base compose file must not
-set them with ${KEY:-default}: podman-compose 1.3.0 passes that through as a
-literal string, which isTrue() reads as false and silently disables the
+set them with ${KEY:-default}: podman-compose before 1.4.0 passes that through
+as a literal string, which isTrue() reads as false and silently disables the
 default-true controls. Only keys .env actually sets are passed, so `config set`
-still works while an unset key keeps the image default.
+still works while an unset key keeps the image default. Newer podman-compose
+versions interpolate the default and do not need this workaround.
 """
 
 import os

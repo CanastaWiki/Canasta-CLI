@@ -108,7 +108,8 @@ services:
       # The maintenance-script controls whose defaults are in the image ENV
       # reach web through docker-compose.web-env.yml, only when .env sets them.
       # A ${KEY:-default} here would be passed through literally by
-      # podman-compose 1.3.0 and silently disable the default-true controls.
+      # podman-compose < 1.4.0 and silently disable the default-true controls
+      # (fixed upstream in podman-compose 1.4.0).
       # MW_JOB_RUNNER_MAXTIME and MW_JOB_RUNNER_MAXJOBS have no image default,
       # so they keep their Compose fallbacks here.
       - MW_JOB_RUNNER_MAXTIME=${MW_JOB_RUNNER_MAXTIME:-60}
