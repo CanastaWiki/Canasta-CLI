@@ -16,9 +16,9 @@ import pytest
 import yaml
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-READ = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks",
+READ = os.path.join(REPO_ROOT, "roles", "compose", "tasks",
                     "backup_schedule_read.yml")
-REMATERIALIZE = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks",
+REMATERIALIZE = os.path.join(REPO_ROOT, "roles", "compose", "tasks",
                              "backup_schedule_rematerialize.yml")
 UPGRADE_MIGRATIONS = os.path.join(REPO_ROOT, "roles", "upgrade", "tasks", "run_migrations.yml")
 MIGRATION = os.path.join(REPO_ROOT, "roles", "upgrade", "tasks", "migrations",

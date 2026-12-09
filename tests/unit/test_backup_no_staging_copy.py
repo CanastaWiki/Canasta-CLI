@@ -19,9 +19,9 @@ import yaml
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 RUN_BACKUP = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "run_backup.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "run_backup.yml")
 RESTORE = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "restore_instance.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "restore_instance.yml")
 
 
 def _walk(tasks):

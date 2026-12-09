@@ -63,7 +63,7 @@ class TestCreateBackupHost:
 
 
 RESTORE_INSTANCE_YML = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "restore_instance.yml",
+    REPO_ROOT, "roles", "compose", "tasks", "restore_instance.yml",
 )
 
 

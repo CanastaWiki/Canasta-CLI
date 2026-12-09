@@ -26,13 +26,13 @@ import yaml
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
 HEAL = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "heal_mysql_password.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "heal_mysql_password.yml")
 CHECK = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "check_mysql_password.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "check_mysql_password.yml")
 START = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "start.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "start.yml")
 COMPOSE = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "files", "compose",
+    REPO_ROOT, "roles", "compose", "files", "compose",
     "docker-compose.yml")
 
 

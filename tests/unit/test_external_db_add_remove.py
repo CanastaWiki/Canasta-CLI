@@ -80,7 +80,7 @@ class TestAdd:
     def test_import_runs_where_db_admin_says(self):
         tasks = _load(IMPORT_DB)
         assert tasks[0]["ansible.builtin.include_tasks"].endswith(
-            "/roles/orchestrator/tasks/db_admin.yml")
+            "/roles/compose/tasks/db_admin.yml")
         for t in _walk(tasks):
             v = t.get("vars") or {}
             if "exec_service" in v:
@@ -115,7 +115,7 @@ exit 1
 
 def _stub_root(tmp_path):
     """A canasta_root whose db_admin.yml and exec.yml run locally."""
-    tasks = tmp_path / "root" / "roles" / "orchestrator" / "tasks"
+    tasks = tmp_path / "root" / "roles" / "compose" / "tasks"
     tasks.mkdir(parents=True)
     (tasks / "db_admin.yml").write_text(yaml.safe_dump([{
         "ansible.builtin.set_fact": {

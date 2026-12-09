@@ -10,11 +10,11 @@
 
 - name: Read the persisted backup schedule
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/backup_schedule_read.yml
+    {{ canasta_root }}/roles/compose/tasks/backup_schedule_read.yml
 
 - name: Re-apply the schedule from instance state
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/backup_schedule_apply.yml
+    {{ canasta_root }}/roles/compose/tasks/backup_schedule_apply.yml
   vars:
     cron_expression: "{{ _sched_state_data.cron_expression }}"
     retention: "{{ _sched_state_data.retention | default({}, true) }}"
@@ -24,5 +24,5 @@
 
 - name: Remove the schedule crontab entry when none is persisted
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/backup_schedule_unapply.yml
+    {{ canasta_root }}/roles/compose/tasks/backup_schedule_unapply.yml
   when: not _sched_state.stat.exists

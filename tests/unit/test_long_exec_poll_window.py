@@ -7,9 +7,9 @@ import yaml
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
-EXEC = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks", "exec.yml")
+EXEC = os.path.join(REPO_ROOT, "roles", "compose", "tasks", "exec.yml")
 RESILIENT = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "resilient_exec.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "resilient_exec.yml")
 
 
 def _long_exec_vars():

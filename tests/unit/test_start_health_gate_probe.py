@@ -20,7 +20,7 @@ import yaml
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
-START = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks", "start.yml")
+START = os.path.join(REPO_ROOT, "roles", "compose", "tasks", "start.yml")
 
 
 def _tasks():

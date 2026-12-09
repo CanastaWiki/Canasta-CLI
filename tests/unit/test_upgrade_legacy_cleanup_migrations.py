@@ -97,8 +97,8 @@ class TestWiring:
         inline = {
             "roles/gitops/tasks/_init.yml": "skins/.gitignore",
             "roles/gitops/tasks/join.yml": "skins/.gitignore",
-            "roles/orchestrator/tasks/backup_schedule_apply.yml": "CronJob",
-            "roles/orchestrator/tasks/backup_schedule_unapply.yml": "CronJob",
+            "roles/compose/tasks/backup_schedule_apply.yml": "CronJob",
+            "roles/compose/tasks/backup_schedule_unapply.yml": "CronJob",
         }
         for rel, marker in inline.items():
             with open(os.path.join(REPO_ROOT, rel)) as f:

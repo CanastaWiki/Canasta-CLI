@@ -39,7 +39,7 @@ class TestAdd:
         first_exec = next(i for i, t in enumerate(tasks) if _uses_exec(t))
         assert check < refuse < first_exec
         assert tasks[check]["ansible.builtin.include_role"] == {
-            "name": "orchestrator", "tasks_from": "check_running.yml"}
+            "name": "compose", "tasks_from": "check_running.yml"}
         assert tasks[refuse]["when"] == "not (_container_running | bool)"
         msg = tasks[refuse]["ansible.builtin.fail"]["msg"]
         assert "is not running" in msg

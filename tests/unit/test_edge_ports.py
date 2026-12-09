@@ -23,7 +23,7 @@ from direct_commands import _helpers, doctor
 
 COMMON = os.path.join(REPO_ROOT, "roles", "common")
 CONFIG_TASKS = os.path.join(REPO_ROOT, "roles", "config", "tasks")
-ORCH_TASKS = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks")
+ORCH_TASKS = os.path.join(REPO_ROOT, "roles", "compose", "tasks")
 ENVFILE = os.path.join(REPO_ROOT, "roles", "create", "tasks", "_envfile.yml")
 ADD = os.path.join(REPO_ROOT, "playbooks", "add.yml")
 

@@ -10,7 +10,7 @@ from _gitops_flow import flow_source, flow_tasks
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 GITOPS_TASKS = os.path.join(REPO_ROOT, "roles", "gitops", "tasks")
-ORCHESTRATOR_TASKS = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks")
+ORCHESTRATOR_TASKS = os.path.join(REPO_ROOT, "roles", "compose", "tasks")
 
 
 class TestGitopsDispatchers:

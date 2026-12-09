@@ -103,7 +103,7 @@
         chdir: "{{ instance_path }}"
         stdin: >-
           {{ lookup('ansible.builtin.file', canasta_root
-                    ~ '/roles/orchestrator/files/scripts/ensure_wiki_db_account.sh') }}
+                    ~ '/roles/compose/files/scripts/ensure_wiki_db_account.sh') }}
       register: _ensure_result
       changed_when: "'ENSURED ' in _ensure_result.stdout"
 

@@ -162,7 +162,7 @@ def _names(tasks):
 
 
 def test_start_checks_before_anything_else_on_compose():
-    block = _tasks("roles", "orchestrator", "tasks", "start.yml")
+    block = _tasks("roles", "compose", "tasks", "start.yml")
     assert block[0]["canasta_edge"]["state"] == "check"
 
 

@@ -27,7 +27,7 @@ from mock_ansible import run_module_with_params
 
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-ORCH_TASKS = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks")
+ORCH_TASKS = os.path.join(REPO_ROOT, "roles", "compose", "tasks")
 GITOPS = os.path.join(REPO_ROOT, "roles", "gitops")
 CLASSIFICATION = os.path.join(REPO_ROOT, "vars", "secret_classification.yml")
 BRIDGE = "config/settings/global/00-canasta-sidecar-env.php"

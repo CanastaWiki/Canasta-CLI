@@ -23,7 +23,7 @@ import yaml
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
-TASKS = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks")
+TASKS = os.path.join(REPO_ROOT, "roles", "compose", "tasks")
 BACKUP = os.path.join(TASKS, "backup_discover_build_paths.yml")
 UPGRADE = os.path.join(TASKS, "upgrade_rebuild_buildable.yml")
 

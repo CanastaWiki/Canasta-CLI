@@ -16,7 +16,7 @@ import yaml
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 COMMON = os.path.join(REPO_ROOT, "roles", "common")
-REWRITE = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks", "rewrite_caddy.yml")
+REWRITE = os.path.join(REPO_ROOT, "roles", "compose", "tasks", "rewrite_caddy.yml")
 
 
 def _caddyfile(tmp_path, env_lines, expect_fail=False, global_text=None):

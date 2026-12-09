@@ -14,7 +14,7 @@ from _reconcile_tasks import reconcile_tasks
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 RELOAD_CADDY = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "reload_caddy.yml"
+    REPO_ROOT, "roles", "compose", "tasks", "reload_caddy.yml"
 )
 
 
@@ -154,7 +154,7 @@ class TestCaddyfileIsWrittenInPlace:
     """
 
     REWRITE = os.path.join(
-        REPO_ROOT, "roles", "orchestrator", "tasks", "rewrite_caddy.yml")
+        REPO_ROOT, "roles", "compose", "tasks", "rewrite_caddy.yml")
 
     def _tasks(self):
         with open(self.REWRITE) as f:

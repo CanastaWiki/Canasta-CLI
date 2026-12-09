@@ -49,7 +49,7 @@
          else '--ignore-buildable --ignore-pull-failures' }}
 
 - name: Pull images
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/resilient_exec.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/resilient_exec.yml"
   vars:
     rx_name: "pull Compose images"
     rx_chdir: "{{ instance_path }}"

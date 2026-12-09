@@ -8,7 +8,7 @@
 
 - name: Add the instance to the edge
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: edge_sync.yml
 
 - name: Point the facts at the instance's edge layer

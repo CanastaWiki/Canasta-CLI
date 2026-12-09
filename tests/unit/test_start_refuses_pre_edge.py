@@ -22,7 +22,7 @@ sys.path.insert(0, REPO_ROOT)
 import direct_commands
 
 COMPOSE_TEMPLATE = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "files", "compose", "docker-compose.yml")
+    REPO_ROOT, "roles", "compose", "files", "compose", "docker-compose.yml")
 
 PRE_EDGE_COMPOSE = """services:
   caddy:
@@ -128,7 +128,7 @@ def _unconditional(task):
 
 
 def test_start_refuses_before_it_syncs_the_edge():
-    block = _tasks("roles", "orchestrator", "tasks", "start.yml")
+    block = _tasks("roles", "compose", "tasks", "start.yml")
     names = _names(block)
     assert _guard(block[0], "check")
     assert names.index("Bring the instance's place behind the edge in line") > 0

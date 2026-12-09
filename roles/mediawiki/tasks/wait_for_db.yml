@@ -15,7 +15,7 @@
     _db_port: "{{ _wait_db_env.variables.MYSQL_PORT | default('3306') }}"
 
 - name: Wait for database to accept connections
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/exec.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/exec.yml"
   vars:
     exec_service: web
     exec_command: "/wait-for-it.sh -t {{ canasta_db_wait_timeout }} {{ _db_host }}:{{ _db_port }}"

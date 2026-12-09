@@ -13,11 +13,11 @@ import yaml
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 APPLY = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "backup_schedule_apply.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "backup_schedule_apply.yml")
 SWEEP = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "backup_schedule_sweep.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "backup_schedule_sweep.yml")
 LIST = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "backup_schedule_list.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "backup_schedule_list.yml")
 
 
 def _tasks(path):

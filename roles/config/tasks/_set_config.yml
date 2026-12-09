@@ -106,6 +106,6 @@
 
 - name: Regenerate Caddyfile after config change
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: update_config.yml
   when: not (_config_pre_edge | default(false) | bool)

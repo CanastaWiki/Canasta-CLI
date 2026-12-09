@@ -17,7 +17,7 @@
   register: _missing_db_wikis
 
 - name: Find where database administration runs
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/db_admin.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/db_admin.yml"
 
 - name: List the databases on the server
   ansible.builtin.command:

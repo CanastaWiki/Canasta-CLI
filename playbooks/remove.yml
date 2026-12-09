@@ -55,11 +55,11 @@
   block:
     - name: Find where database administration runs
       ansible.builtin.include_tasks: >-
-        {{ canasta_root }}/roles/orchestrator/tasks/db_admin.yml
+        {{ canasta_root }}/roles/compose/tasks/db_admin.yml
 
     - name: List the instance's running services
       ansible.builtin.include_tasks: >-
-        {{ canasta_root }}/roles/orchestrator/tasks/list_running_services.yml
+        {{ canasta_root }}/roles/compose/tasks/list_running_services.yml
 
     - name: Refuse when database administration has nowhere to run
       ansible.builtin.fail:
@@ -74,7 +74,7 @@
 # Clean up wiki images inside container (owned by www-data on Linux)
 - name: Remove wiki images inside container
   ansible.builtin.include_tasks:
-    file: "{{ canasta_root }}/roles/orchestrator/tasks/exec.yml"
+    file: "{{ canasta_root }}/roles/compose/tasks/exec.yml"
     # ignore_errors must be applied to the included tasks, not the include
     # itself (where it is inert) — OK if the images dir doesn't exist.
     apply:
@@ -86,7 +86,7 @@
 # Clean up public assets (sitemaps etc.)
 - name: Remove wiki public assets
   ansible.builtin.include_tasks:
-    file: "{{ canasta_root }}/roles/orchestrator/tasks/exec.yml"
+    file: "{{ canasta_root }}/roles/compose/tasks/exec.yml"
     # Apply to the included tasks — OK if the assets dir doesn't exist.
     apply:
       ignore_errors: true
@@ -113,13 +113,13 @@
   block:
     - name: Find where database administration runs
       ansible.builtin.include_tasks: >-
-        {{ canasta_root }}/roles/orchestrator/tasks/db_admin.yml
+        {{ canasta_root }}/roles/compose/tasks/db_admin.yml
 
     # One client call per database, so a failure names only the databases
     # it left behind; the names of those that fail go to stdout.
     - name: Drop wiki databases
       ansible.builtin.include_tasks: >-
-        {{ canasta_root }}/roles/orchestrator/tasks/exec.yml
+        {{ canasta_root }}/roles/compose/tasks/exec.yml
       vars:
         exec_service: "{{ _db_admin_service }}"
         exec_dotenv: "{{ _db_admin_dotenv }}"
@@ -170,7 +170,7 @@
 
 - name: Regenerate Caddyfile
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: update_config.yml
 
 - name: Remove the wiki from gitops
@@ -186,7 +186,7 @@
 
 - name: Clear the Varnish cache for the removed wiki's host
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: varnish_ban.yml
   vars:
     varnish_ban_host: >-

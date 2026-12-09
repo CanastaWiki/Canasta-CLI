@@ -58,7 +58,7 @@ from ansible.module_utils.canasta_env_keys import modernize_values
 from ansible.module_utils.canasta_env_lines import read_env_file
 
 # Layer order matches the compose file arguments of
-# roles/orchestrator/tasks/start.yml.
+# roles/compose/tasks/start.yml.
 LAYERS = ("docker-compose.sidecars.yml", "docker-compose.web-env.yml",
           "docker-compose.edge.yml", "docker-compose.opensearch.yml",
           "docker-compose.override.yml")

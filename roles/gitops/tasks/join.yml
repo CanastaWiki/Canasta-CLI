@@ -410,11 +410,11 @@
 # COMPOSE_PROFILES until the next start/reconcile. Mirrors _pull.yml.
 - name: Reconcile COMPOSE_PROFILES after render
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/sync_compose_profiles.yml
+    {{ canasta_root }}/roles/compose/tasks/sync_compose_profiles.yml
 
 - name: Regenerate orchestrator config (Caddyfile)
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: update_config.yml
 
 # Rootless Podman maps container writes to a host subuid, which would later
@@ -422,7 +422,7 @@
 # Re-own the operator-writable, container-read-only directories to the host
 # user now, excluding runtime dirs the containers keep writing into.
 - name: Fix operator directory ownership (rootless Podman)
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/_rootless_operator_chown.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/_rootless_operator_chown.yml"
 
 # --- Step 10: Update submodules ---
 - name: Update submodules

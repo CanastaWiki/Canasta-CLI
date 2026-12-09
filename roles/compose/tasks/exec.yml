@@ -112,7 +112,7 @@
     Execute (long, detached + polled):
     {{ (exec_no_log | default(false) | bool)
        | ternary('[redacted]', exec_command | truncate(60)) }}
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/resilient_exec.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/resilient_exec.yml"
   vars:
     rx_name: >-
       {{ (exec_no_log | default(false) | bool)

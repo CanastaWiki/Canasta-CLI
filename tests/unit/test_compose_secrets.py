@@ -19,7 +19,7 @@ from mock_ansible import run_module_with_params
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 CONFIG_TASKS = os.path.join(REPO_ROOT, "roles", "config", "tasks")
-ORCH_TASKS = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks")
+ORCH_TASKS = os.path.join(REPO_ROOT, "roles", "compose", "tasks")
 GITOPS_TASKS = os.path.join(REPO_ROOT, "roles", "gitops", "tasks")
 CLASSIFICATION = os.path.join(REPO_ROOT, "vars", "secret_classification.yml")
 GITIGNORE = os.path.join(

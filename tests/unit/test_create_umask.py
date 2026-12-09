@@ -67,7 +67,7 @@ class TestCreateUnderRestrictiveUmask:
             "_domain_with_port": "wiki.example.com",
         }, _create_tasks(["Create instance directory"])
             + [{"ansible.builtin.include_role": {
-                "name": "orchestrator",
+                "name": "compose",
                 "tasks_from": "write_stack_files.yml"}}]
             + _create_tasks(["Copy instance template", "Generate wikis.yaml"]))
         assert proc.returncode == 0, proc.stdout + proc.stderr
@@ -117,7 +117,7 @@ class TestInPlaceInstallsUnderRestrictiveUmask:
     with the umask."""
 
     @pytest.mark.parametrize("path, dest, names", [
-        (("roles", "orchestrator", "tasks", "rewrite_caddy.yml"),
+        (("roles", "compose", "tasks", "rewrite_caddy.yml"),
          "config/Caddyfile",
          ["Install the Caddyfile in place", "Set the Caddyfile's mode"]),
         (("roles", "gitops", "tasks", "_render_mycnf.yml"),

@@ -345,7 +345,7 @@
 - name: Probe for userspace listeners on the instance's ports
   ansible.builtin.script:
     cmd: >-
-      {{ canasta_root }}/roles/orchestrator/files/scripts/port_listeners.sh
+      {{ canasta_root }}/roles/compose/files/scripts/port_listeners.sh
       {{ inspect_command | default('docker') | quote }}
       {{ canasta_port_probe_image | quote }}
       {{ _preflight_http_port | quote }} {{ _preflight_https_port | quote }}
@@ -436,7 +436,7 @@
 # OpenSearch or observability, ~8 GiB with both), so it can't be checked
 # here: preflight runs before the -e envfile is merged, so the intended
 # feature flags aren't known yet. create enforces it in _env_update.yml
-# once .env is finalized, via roles/orchestrator/tasks/check_host_memory.yml.
+# once .env is finalized, via roles/compose/tasks/check_host_memory.yml.
 
 # Host-gateway compatibility probe. The web service maps
 # gateway.docker.internal to the magic "host-gateway" value, which

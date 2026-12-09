@@ -8,7 +8,7 @@ import yaml
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 COMPOSE_PATH = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "files", "compose", "docker-compose.yml"
+    REPO_ROOT, "roles", "compose", "files", "compose", "docker-compose.yml"
 )
 
 

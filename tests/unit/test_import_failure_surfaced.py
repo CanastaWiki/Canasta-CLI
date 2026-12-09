@@ -23,7 +23,7 @@ import yaml
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 RESILIENT_EXEC = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "resilient_exec.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "resilient_exec.yml")
 IMPORT_DB = os.path.join(
     REPO_ROOT, "roles", "mediawiki", "tasks", "import_database.yml")
 

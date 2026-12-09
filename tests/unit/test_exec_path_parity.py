@@ -6,7 +6,7 @@ container-exec logic:
   * the Python direct path, `handle_interactive_exec` in canasta.py
     (os.execvp of docker compose or ssh, so an interactive command gets a
     real TTY), and
-  * the Ansible path, roles/orchestrator/tasks/exec.yml (used by everything
+  * the Ansible path, roles/compose/tasks/exec.yml (used by everything
     that runs through the playbook).
 
 These tests pin the invariants both paths must agree on, so an edit to one
@@ -26,7 +26,7 @@ sys.path.insert(0, REPO_ROOT)
 
 import canasta
 
-ORCH_TASKS = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks")
+ORCH_TASKS = os.path.join(REPO_ROOT, "roles", "compose", "tasks")
 
 
 def _norm(text):

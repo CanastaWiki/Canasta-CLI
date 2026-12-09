@@ -6,7 +6,7 @@
   ansible.builtin.include_tasks: "{{ canasta_root }}/roles/common/tasks/resolve_instance.yml"
 
 - name: Refuse a paused instance
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/refuse_paused.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/refuse_paused.yml"
 
 # As in config set.
 - name: Check whether the instance predates the edge
@@ -54,7 +54,7 @@
   when:
     - not (no_restart | default(false) | bool)
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: edge_learn.yml
 
 - name: Report keys removed

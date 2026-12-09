@@ -112,7 +112,7 @@ class TestClassification:
 
 def _list_overrides(tmp_path, stdout, rc=0):
     root = tmp_path / "root"
-    orch = root / "roles" / "orchestrator" / "tasks"
+    orch = root / "roles" / "compose" / "tasks"
     orch.mkdir(parents=True)
     (orch / "exec.yml").write_text(yaml.safe_dump([
         {"ansible.builtin.set_fact": {"exec_result": {

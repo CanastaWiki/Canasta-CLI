@@ -9,7 +9,7 @@
 # A stopped instance joins the edge but stays stopped. podman-compose's
 # ps takes no service name, so ask the container runtime.
 - name: List the instance's running services
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/list_running_services.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/list_running_services.yml"
 
 - name: Remember whether the instance's Caddy was running
   ansible.builtin.set_fact:
@@ -44,19 +44,19 @@
 # follow the edge.
 - name: Refresh the stack files
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: write_stack_files.yml
   vars:
     stack_files_force: true
 
 - name: Derive the addresses Caddy publishes
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: sync_compose_profiles.yml
 
 - name: Render the Caddyfile for the edge
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: update_config.yml
 
 - name: Move Caddy's certificates to the edge

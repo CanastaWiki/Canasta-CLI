@@ -17,8 +17,8 @@ from ansible.template import Templar, trust_as_template
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 TASKS = os.path.join(REPO_ROOT, "roles", "{}", "tasks", "{}")
-START = TASKS.format("orchestrator", "start.yml")
-REFRESH = TASKS.format("orchestrator", "refresh_varnish_backend.yml")
+START = TASKS.format("compose", "start.yml")
+REFRESH = TASKS.format("compose", "refresh_varnish_backend.yml")
 RECREATE = TASKS.format("instance_lifecycle", "recreate_web.yml")
 
 
@@ -171,7 +171,7 @@ class TestReload:
         assert "ansible.builtin.debug" in block["rescue"][0]
 
 
-STOP_WEB = TASKS.format("orchestrator", "stop_web.yml")
+STOP_WEB = TASKS.format("compose", "stop_web.yml")
 
 
 def _names(path):

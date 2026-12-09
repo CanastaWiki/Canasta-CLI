@@ -36,7 +36,7 @@
 # Scheduling is a crontab entry on the host where the instance runs.
 - name: Install backup schedule
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/backup_schedule_set.yml
+    {{ canasta_root }}/roles/compose/tasks/backup_schedule_set.yml
 
 - name: Report schedule set
   ansible.builtin.debug:

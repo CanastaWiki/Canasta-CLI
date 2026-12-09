@@ -13,10 +13,10 @@ import yaml
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
 SCRIPT = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "files", "scripts",
+    REPO_ROOT, "roles", "compose", "files", "scripts",
     "port_listeners.sh")
 EDGE_SYNC = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "edge_sync.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "edge_sync.yml")
 RENDER = os.path.join(
     REPO_ROOT, "roles", "common", "module_utils", "canasta_edge_render.py")
 IMAGES = os.path.join(REPO_ROOT, "vars", "images.yml")

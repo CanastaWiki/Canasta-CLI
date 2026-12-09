@@ -21,7 +21,7 @@ import yaml
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
 PULL = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "pull.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "pull.yml")
 
 DOCKER_ONLY = ("--ignore-buildable", "--ignore-pull-failures")
 

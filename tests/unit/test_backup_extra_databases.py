@@ -20,9 +20,9 @@ import canasta_wikis_yaml
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 STAGE = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "backup_stage_db_dumps.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "backup_stage_db_dumps.yml")
 RESTORE = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "restore_instance.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "restore_instance.yml")
 SEARCH_ROOTS = ["roles", "playbooks", "direct_commands"]
 
 
@@ -247,7 +247,7 @@ class TestPasswordsStayOffTheCommandLine:
         assert "{{ _db_admin_pwd }}" in task["vars"]["rx_cmd"]
 
     def test_the_admin_login_names_no_password(self):
-        with open(os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks",
+        with open(os.path.join(REPO_ROOT, "roles", "compose", "tasks",
                                "db_admin.yml")) as f:
             facts = yaml.safe_load(f)[1]["ansible.builtin.set_fact"]
         assert 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD"' in facts["_db_admin_pwd"]

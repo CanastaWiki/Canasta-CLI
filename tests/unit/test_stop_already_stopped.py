@@ -14,7 +14,7 @@ sys.path.insert(0, REPO_ROOT)
 import direct_commands
 from direct_commands import _helpers
 
-ORCH_STOP = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks",
+ORCH_STOP = os.path.join(REPO_ROOT, "roles", "compose", "tasks",
                          "stop.yml")
 LIFECYCLE_STOP = os.path.join(REPO_ROOT, "roles", "instance_lifecycle",
                               "tasks", "stop.yml")

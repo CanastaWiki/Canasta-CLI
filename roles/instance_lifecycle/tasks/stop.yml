@@ -5,14 +5,14 @@
 # Top-level callers (`playbooks/stop.yml`) need this; nested callers
 # already passed through resolve_instance.yml or have instance_path set.
 # Resolving here also switches the connection to the instance's host, so
-# the orchestrator stop runs there rather than on the controller.
+# the compose stop runs there rather than on the controller.
 - name: Resolve instance (skip if caller already resolved it)
   ansible.builtin.include_tasks: "{{ canasta_root }}/roles/common/tasks/resolve_instance.yml"
   when: instance_path is not defined
 
 - name: Stop containers
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: stop.yml
   vars:
     # Nothing starts again, so the edge is not written.

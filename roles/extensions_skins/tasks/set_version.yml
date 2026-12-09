@@ -10,7 +10,7 @@
   ansible.builtin.include_tasks: "{{ canasta_root }}/roles/common/tasks/resolve_instance.yml"
 
 - name: Refuse a paused instance
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/refuse_paused.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/refuse_paused.yml"
 
 # Reject a name that could escape the extensions dir or name a sub-path — this
 # pins the top-level extension submodule (extensions/<name>).
@@ -50,7 +50,7 @@
     - name: Probe whether the name is a bundled (in-image) extension
       block:
         - name: Check the container's bundled extensions directory
-          ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/exec.yml"
+          ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/exec.yml"
           vars:
             exec_service: web
             exec_command: >-

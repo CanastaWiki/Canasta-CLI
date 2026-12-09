@@ -9,7 +9,7 @@ import pytest
 import yaml
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-DB_ADMIN = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks",
+DB_ADMIN = os.path.join(REPO_ROOT, "roles", "compose", "tasks",
                         "db_admin.yml")
 COMMON = os.path.join(REPO_ROOT, "roles", "common")
 

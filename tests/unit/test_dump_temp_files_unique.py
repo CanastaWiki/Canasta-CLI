@@ -23,7 +23,7 @@ IMPORT_TMP = re.compile(r"/tmp/canasta-import-[a-z0-9]{16}\.sql(\.gz)?")
 
 def _stub_root(tmp_path):
     log = tmp_path / "log"
-    tasks = tmp_path / "root" / "roles" / "orchestrator" / "tasks"
+    tasks = tmp_path / "root" / "roles" / "compose" / "tasks"
     tasks.mkdir(parents=True)
     (tasks / "db_admin.yml").write_text(yaml.safe_dump([{
         "ansible.builtin.set_fact": {

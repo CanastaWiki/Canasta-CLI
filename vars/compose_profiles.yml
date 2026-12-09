@@ -12,7 +12,7 @@ canasta_managed_profiles:
 # Services declared under each managed profile, removed when the profile is
 # turned off. internal-db (the db service) is deliberately absent so a
 # database is never removed. Must match the `profiles:` keys in
-# roles/orchestrator/files/compose/docker-compose.yml.
+# roles/compose/files/compose/docker-compose.yml.
 canasta_managed_profile_services:
   observable: [opensearch, logstash, opensearch-dashboards, observable-init]
   varnish: [varnish]

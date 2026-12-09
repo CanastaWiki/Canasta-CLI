@@ -14,7 +14,7 @@ import yaml
 
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
-STOP = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks", "stop.yml")
+STOP = os.path.join(REPO_ROOT, "roles", "compose", "tasks", "stop.yml")
 
 
 def _includes(task):

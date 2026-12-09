@@ -41,7 +41,7 @@ class TestDumpPassword:
     def test_runs_where_db_admin_says(self):
         tasks = _tasks()
         assert tasks[0]["ansible.builtin.include_tasks"].endswith(
-            "roles/orchestrator/tasks/db_admin.yml")
+            "roles/compose/tasks/db_admin.yml")
         for task in tasks[1:]:
             v = task.get("vars") or {}
             for key in ("exec_service", "copy_service"):

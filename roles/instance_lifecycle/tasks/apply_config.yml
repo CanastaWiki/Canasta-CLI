@@ -5,7 +5,7 @@
 # stopped instance is started.
 #
 # Input: instance_id, instance_path, with the config already rendered
-#   (orchestrator update_config.yml)
+#   (compose update_config.yml)
 
 # Turning Varnish off removes its container at the start of the converge,
 # while Caddy still sends every request to it. The rendered Caddyfile
@@ -20,11 +20,11 @@
 
 - name: List the services running before the converge
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/list_running_services.yml
+    {{ canasta_root }}/roles/compose/tasks/list_running_services.yml
 
 - name: Send requests past a Varnish that is being turned off
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: reload_caddy.yml
   when:
     - _apply_varnish_flag.value | default('true', true) | lower != 'true'
@@ -37,7 +37,7 @@
 # so this is non-disruptive.
 - name: Converge containers (sync profiles + up -d)
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: start.yml
   vars:
     start_converge: true
@@ -49,30 +49,30 @@
 # bring up is already listening.
 - name: Apply Caddy config to the running server
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: reload_caddy.yml
 
 # The converge cannot deliver my.cnf either: it is bind-mounted too, and
 # MariaDB reads it only at startup.
 - name: Recreate the database if my.cnf changed since it started
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: restart_db_for_mycnf.yml
 
 - name: Warn about wiki databases missing on this host
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/warn_missing_wiki_databases.yml
+    {{ canasta_root }}/roles/compose/tasks/warn_missing_wiki_databases.yml
 
 # The converge leaves a running web container as it was, and the container
 # sets up its wikis only when it starts.
 - name: Apply wikis.yaml to the running web container
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: apply_wikis_to_web.yml
 
 # A configuration change can alter every rendered page, and nothing else
 # tells Varnish that what it cached is stale.
 - name: Clear the Varnish cache
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: varnish_ban.yml

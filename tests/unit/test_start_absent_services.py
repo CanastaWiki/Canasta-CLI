@@ -17,7 +17,7 @@ import yaml
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 START = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "start.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "start.yml")
 
 PRESENT = "List the services that have a container"
 DETERMINE = "Determine which expected services never started"

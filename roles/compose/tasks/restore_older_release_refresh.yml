@@ -24,19 +24,19 @@
 
 - name: Refresh the stack files
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: write_stack_files.yml
   vars:
     stack_files_force: true
 
 - name: Regenerate the Caddyfile
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: update_config.yml
 
 - name: Initialize orchestrator config
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: init_config.yml
 
 # The image runs update.php on start unless the restored .env turns that off.

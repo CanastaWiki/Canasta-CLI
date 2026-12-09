@@ -25,7 +25,7 @@
 
 - name: Check whether the instance is running
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/check_running.yml
+    {{ canasta_root }}/roles/compose/tasks/check_running.yml
   when: _build_args_rebuild | bool
 
 # The restart re-checks _container_running after stopping the instance.
@@ -75,7 +75,7 @@
 
 - name: Compare the rebuilt image with the running one
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/compare_rebuilt_image.yml
+    {{ canasta_root }}/roles/compose/tasks/compare_rebuilt_image.yml
   when: _build_args_rebuild | bool
 
 - name: Move web onto the rebuilt image

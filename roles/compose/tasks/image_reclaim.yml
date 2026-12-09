@@ -91,7 +91,7 @@
 
 - name: Reclaim Canasta images with each runtime
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/_image_reclaim_runtime.yml
+    {{ canasta_root }}/roles/compose/tasks/_image_reclaim_runtime.yml
   loop: "{{ _reclaim_runtimes }}"
   loop_control:
     loop_var: _reclaim_cli

@@ -61,7 +61,7 @@
 - name: Find what else listens on the edge's ports
   ansible.builtin.script:
     cmd: >-
-      {{ canasta_root }}/roles/orchestrator/files/scripts/port_listeners.sh
+      {{ canasta_root }}/roles/compose/files/scripts/port_listeners.sh
       {{ inspect_command | default('docker') | quote }}
       {{ canasta_port_probe_image | quote }}
       {{ _edge.ports | default([80, 443]) | map('string') | map('quote') | join(' ') }}

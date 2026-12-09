@@ -11,7 +11,7 @@ import yaml
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 REBUILD_TASKS = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "upgrade_rebuild_buildable.yml"
+    REPO_ROOT, "roles", "compose", "tasks", "upgrade_rebuild_buildable.yml"
 )
 
 

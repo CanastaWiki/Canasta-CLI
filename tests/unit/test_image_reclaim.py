@@ -17,7 +17,7 @@ import yaml
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
-TASKS_DIR = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks")
+TASKS_DIR = os.path.join(REPO_ROOT, "roles", "compose", "tasks")
 TASKS = os.path.join(TASKS_DIR, "image_reclaim.yml")
 RUNTIME_TASKS = os.path.join(TASKS_DIR, "_image_reclaim_runtime.yml")
 

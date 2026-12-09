@@ -19,7 +19,7 @@
 
 - name: Take the instance out of the edge
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: edge_sync.yml
   vars:
     edge_member: absent

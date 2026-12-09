@@ -14,7 +14,7 @@ import yaml
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 DEFAULTS = os.path.join(REPO_ROOT, "roles", "config", "defaults", "main.yml")
 COMPOSE = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "files", "compose", "docker-compose.yml")
+    REPO_ROOT, "roles", "compose", "files", "compose", "docker-compose.yml")
 
 
 def _maintenance_keys():

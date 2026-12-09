@@ -88,7 +88,7 @@ class TestRunningCheck:
         assert check < _index(tasks, "Report settings applied")
         task = tasks[check]
         assert task["ansible.builtin.include_role"] == {
-            "name": "orchestrator", "tasks_from": "check_running.yml"}
+            "name": "compose", "tasks_from": "check_running.yml"}
         when = " ".join(task["when"])
         assert "no_restart" in when
         assert "config_restart_by_caller" in when

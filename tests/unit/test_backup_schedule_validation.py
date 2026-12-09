@@ -14,7 +14,7 @@ from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
-TASKS = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks")
+TASKS = os.path.join(REPO_ROOT, "roles", "compose", "tasks")
 APPLY = os.path.join(TASKS, "backup_schedule_apply.yml")
 SET = os.path.join(TASKS, "backup_schedule_set.yml")
 VALIDATE = os.path.join(TASKS, "backup_schedule_validate.yml")

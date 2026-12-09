@@ -27,7 +27,7 @@ OTHER_KEY = "b" * 64
 def _stub_root(tmp_path):
     root = tmp_path / "root"
     mw = root / "roles" / "mediawiki" / "tasks"
-    orch = root / "roles" / "orchestrator" / "tasks"
+    orch = root / "roles" / "compose" / "tasks"
     mw.mkdir(parents=True)
     orch.mkdir(parents=True)
     for name in ("install.yml", "install_single_wiki.yml",

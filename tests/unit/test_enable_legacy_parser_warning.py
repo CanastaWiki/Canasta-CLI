@@ -29,7 +29,7 @@ LEGACY = "@@wiki main\nparsoid 0\nloaded SemanticMediaWiki\n"
 
 def _run(tmp_path, names, stdout, wiki=""):
     root = tmp_path / "root"
-    orch = root / "roles" / "orchestrator" / "tasks"
+    orch = root / "roles" / "compose" / "tasks"
     orch.mkdir(parents=True)
     (orch / "exec.yml").write_text(STUB_EXEC)
     (root / "roles" / "common").mkdir()

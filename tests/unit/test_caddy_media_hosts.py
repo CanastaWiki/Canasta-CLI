@@ -26,9 +26,9 @@ import yaml
 from jinja2 import Environment, FileSystemLoader
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
-TEMPLATES = os.path.join(REPO_ROOT, "roles", "orchestrator", "templates")
+TEMPLATES = os.path.join(REPO_ROOT, "roles", "compose", "templates")
 REWRITE_CADDY = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "rewrite_caddy.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "rewrite_caddy.yml")
 
 BASE = dict(
     _site_address="www.example.com", _backend="varnish:80",
@@ -152,7 +152,7 @@ class TestShippedScaffold:
     SCAFFOLD = os.path.join(
         REPO_ROOT, "instance_template", "config", "media-hosts.yaml")
     INIT_CONFIG = os.path.join(
-        REPO_ROOT, "roles", "orchestrator", "tasks", "init_config.yml")
+        REPO_ROOT, "roles", "compose", "tasks", "init_config.yml")
 
     def test_scaffold_exists_and_renders_nothing(self):
         with open(self.SCAFFOLD) as f:

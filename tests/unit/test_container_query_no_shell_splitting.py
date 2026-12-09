@@ -23,10 +23,10 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
 # Files whose tasks query the container runtime with a Go template.
 _QUERY_FILES = (
     "roles/crowdsec/tasks/_preflight.yml",
-    "roles/orchestrator/tasks/list_running_services.yml",
-    "roles/orchestrator/tasks/check_running.yml",
-    "roles/orchestrator/tasks/start.yml",
-    "roles/orchestrator/tasks/upgrade_rebuild_buildable.yml",
+    "roles/compose/tasks/list_running_services.yml",
+    "roles/compose/tasks/check_running.yml",
+    "roles/compose/tasks/start.yml",
+    "roles/compose/tasks/upgrade_rebuild_buildable.yml",
 )
 
 _CMD_MODULES = ("ansible.builtin.command", "command")
@@ -99,7 +99,7 @@ def test_the_service_label_queries_use_argv():
     # The two that regressed. Assert the fixed shape directly, so a
     # revert to shell: fails here even if the quoting looks plausible.
     for rel in ("roles/crowdsec/tasks/_preflight.yml",
-                "roles/orchestrator/tasks/list_running_services.yml"):
+                "roles/compose/tasks/list_running_services.yml"):
         flat = [
             str(a)
             for task in _tasks(rel)
@@ -119,8 +119,8 @@ def test_the_service_label_queries_use_argv():
 
 _SERVICE_LABEL_FILES = {
     "roles/crowdsec/tasks/_preflight.yml": "inspect_command",
-    "roles/orchestrator/tasks/list_running_services.yml": "inspect_command",
-    "roles/orchestrator/tasks/start.yml": "_inspect_cmd",
+    "roles/compose/tasks/list_running_services.yml": "inspect_command",
+    "roles/compose/tasks/start.yml": "_inspect_cmd",
 }
 
 

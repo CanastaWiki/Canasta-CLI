@@ -221,8 +221,8 @@ def _canasta_root(tmp_path):
     root = tmp_path / "canasta"
     if root.exists():
         return str(root)
-    (root / "roles" / "orchestrator" / "tasks").mkdir(parents=True)
-    (root / "roles" / "orchestrator" / "tasks" / "exec.yml").write_text(STUB_EXEC)
+    (root / "roles" / "compose" / "tasks").mkdir(parents=True)
+    (root / "roles" / "compose" / "tasks" / "exec.yml").write_text(STUB_EXEC)
     (root / "roles" / "upgrade").mkdir()
     os.symlink(os.path.join(REPO_ROOT, "roles", "upgrade", "files"),
                root / "roles" / "upgrade" / "files")

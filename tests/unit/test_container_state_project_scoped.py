@@ -31,12 +31,12 @@ _PROJECT_FILTER = "label=com.docker.compose.project"
 # Every file that queries container state by label.
 _QUERY_FILES = (
     "roles/crowdsec/tasks/_preflight.yml",
-    "roles/orchestrator/tasks/check_running.yml",
-    "roles/orchestrator/tasks/copy_from_container.yml",
-    "roles/orchestrator/tasks/copy_into_container.yml",
-    "roles/orchestrator/tasks/list_running_services.yml",
-    "roles/orchestrator/tasks/start.yml",
-    "roles/orchestrator/tasks/upgrade_rebuild_buildable.yml",
+    "roles/compose/tasks/check_running.yml",
+    "roles/compose/tasks/copy_from_container.yml",
+    "roles/compose/tasks/copy_into_container.yml",
+    "roles/compose/tasks/list_running_services.yml",
+    "roles/compose/tasks/start.yml",
+    "roles/compose/tasks/upgrade_rebuild_buildable.yml",
 )
 
 

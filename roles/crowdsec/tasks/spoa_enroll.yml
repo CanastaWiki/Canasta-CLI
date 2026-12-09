@@ -66,7 +66,7 @@
 
     - name: Add the edge bouncer to the edge
       ansible.builtin.include_role:
-        name: orchestrator
+        name: compose
         tasks_from: edge_sync.yml
 
     # The bouncer is defined entirely by the edge layer; the base file

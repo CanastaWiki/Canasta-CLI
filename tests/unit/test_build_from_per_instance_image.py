@@ -20,9 +20,9 @@ REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 BUILD_FROM = os.path.join(
     REPO_ROOT, "roles", "imagebuild", "tasks", "build_from_source.yml")
 IMAGE_TAG = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "upgrade_image_tag.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "upgrade_image_tag.yml")
 RECLAIM = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "_image_reclaim_runtime.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "_image_reclaim_runtime.yml")
 
 
 def _flatten(tasks):

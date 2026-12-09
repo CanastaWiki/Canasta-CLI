@@ -16,7 +16,7 @@
 # crontab is re-materialized from.
 - name: Validate the backup schedule
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/backup_schedule_validate.yml
+    {{ canasta_root }}/roles/compose/tasks/backup_schedule_validate.yml
   vars:
     retention: "{{ _retention_policy | default({}, true) }}"
 
@@ -32,6 +32,6 @@
 
 - name: Materialize the schedule as a crontab entry
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/backup_schedule_apply.yml
+    {{ canasta_root }}/roles/compose/tasks/backup_schedule_apply.yml
   vars:
     retention: "{{ _retention_policy | default({}, true) }}"

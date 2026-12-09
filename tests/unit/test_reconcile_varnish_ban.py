@@ -16,7 +16,7 @@ from _reconcile_tasks import reconcile_tasks
 
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
-BAN = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks",
+BAN = os.path.join(REPO_ROOT, "roles", "compose", "tasks",
                    "varnish_ban.yml")
 
 

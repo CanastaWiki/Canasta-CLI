@@ -19,7 +19,7 @@ sys.path.insert(0, REPO_ROOT)
 
 import canasta_web_cause
 
-ORCH_TASKS = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks")
+ORCH_TASKS = os.path.join(REPO_ROOT, "roles", "compose", "tasks")
 
 # Logged by MediaWiki 1.43 on Canasta 3.5.28 with
 # wfLoadExtension( 'GoogleAnalyticsMetrics' ) and the extension absent.

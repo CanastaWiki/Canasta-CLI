@@ -374,7 +374,7 @@
 # Re-own the operator-writable, container-read-only directories to the host
 # user now, excluding runtime dirs the containers keep writing into.
 - name: Fix operator directory ownership (rootless Podman)
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/_rootless_operator_chown.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/_rootless_operator_chown.yml"
 
 # Verify before announcing: the message named a path the file may not be
 # at, and the loss stays invisible until a join or a rebuild needs it.

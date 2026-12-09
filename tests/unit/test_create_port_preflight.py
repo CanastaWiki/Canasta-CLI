@@ -12,7 +12,7 @@ import yaml
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 PREFLIGHT = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "create_preflight.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "create_preflight.yml")
 
 
 def _walk(tasks):

@@ -59,11 +59,11 @@ def _run_purge(tmp_path, extra_vars):
     """Run purge.yml with resolve_instance and run_backup stubbed out."""
     root = tmp_path / "root"
     (root / "roles" / "common" / "tasks").mkdir(parents=True)
-    (root / "roles" / "orchestrator" / "tasks").mkdir(parents=True)
+    (root / "roles" / "compose" / "tasks").mkdir(parents=True)
     (root / "roles" / "common" / "tasks" / "resolve_instance.yml").write_text(
         "- ansible.builtin.meta: noop\n")
     out = tmp_path / "args.json"
-    (root / "roles" / "orchestrator" / "tasks" / "run_backup.yml").write_text(
+    (root / "roles" / "compose" / "tasks" / "run_backup.yml").write_text(
         yaml.safe_dump([
             {"ansible.builtin.copy": {
                 "content": "{{ backup_args | to_json }}", "dest": str(out)}},

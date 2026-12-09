@@ -22,7 +22,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
 VARS_FILE = os.path.join(REPO_ROOT, "vars", "compose_runtime.yml")
 CANASTA_YML = os.path.join(REPO_ROOT, "canasta.yml")
 ORCH_DEFAULTS = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "defaults", "main.yml")
+    REPO_ROOT, "roles", "compose", "defaults", "main.yml")
 CANASTA_PY = os.path.join(REPO_ROOT, "canasta.py")
 
 _KEYS = ("compose_command", "inspect_command")
@@ -53,7 +53,7 @@ class TestPlayScopeDefaults:
             "canasta.yml must include_vars vars/compose_runtime.yml in "
             "pre_tasks — role defaults are role-scoped, and crowdsec, "
             "devmode and upgrade reference these variables from outside "
-            "the orchestrator role. Loaded: %s" % loaded
+            "the compose role. Loaded: %s" % loaded
         )
 
     def test_not_also_declared_in_orchestrator_defaults(self):
@@ -63,7 +63,7 @@ class TestPlayScopeDefaults:
         dupes = [k for k in _KEYS if k in data]
         assert not dupes, (
             "%s declared in both vars/compose_runtime.yml and the "
-            "orchestrator role defaults" % dupes
+            "compose role defaults" % dupes
         )
 
 

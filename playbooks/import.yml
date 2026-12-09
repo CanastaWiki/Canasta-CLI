@@ -66,7 +66,7 @@
 # update.php reads the wiki's settings, so it runs after any replacement
 # Settings.php is in place.
 - name: Run update.php for the imported wiki
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/exec.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/exec.yml"
   vars:
     exec_service: web
     exec_command: "php maintenance/update.php --wiki={{ wiki | quote }}"

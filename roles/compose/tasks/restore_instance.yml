@@ -524,7 +524,7 @@
 
 - name: Regenerate orchestrator config (e.g. Caddyfile)
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: update_config.yml
   when:
     - wiki is not defined

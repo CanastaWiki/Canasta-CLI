@@ -17,7 +17,7 @@
 
 # Internal callers run while their own command manages the instance.
 - name: Refuse a paused instance
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/orchestrator/tasks/refuse_paused.yml"
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/refuse_paused.yml"
   when: _config_set_top_level | bool
 
 # Internal callers (crowdsec bouncer_enroll storing the API key) run during
@@ -158,12 +158,12 @@
   when:
     - not (no_restart | default(false) | bool)
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: edge_learn.yml
 
 - name: Check whether the skipped restart left a running instance
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: check_running.yml
   when:
     - no_restart | default(false) | bool

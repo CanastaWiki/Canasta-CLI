@@ -20,10 +20,10 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
 sys.path.insert(0, REPO_ROOT)
 
 
-SCRIPT = os.path.join(REPO_ROOT, "roles", "orchestrator", "files", "scripts",
+SCRIPT = os.path.join(REPO_ROOT, "roles", "compose", "files", "scripts",
                       "ensure_wiki_db_account.sh")
-TASKS = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks")
-COMPOSE = os.path.join(REPO_ROOT, "roles", "orchestrator", "files",
+TASKS = os.path.join(REPO_ROOT, "roles", "compose", "tasks")
+COMPOSE = os.path.join(REPO_ROOT, "roles", "compose", "files",
                        "compose", "docker-compose.yml")
 
 FAKE_MARIADB = r"""#!/bin/sh

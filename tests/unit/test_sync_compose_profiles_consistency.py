@@ -1,6 +1,6 @@
 """The Compose-profile reconciliation runs from Python
 (direct_commands/_helpers.py: the fast path and the doctor consistency check)
-and from Ansible (roles/orchestrator/tasks/sync_compose_profiles.yml: gitops
+and from Ansible (roles/compose/tasks/sync_compose_profiles.yml: gitops
 pull and config set). Both call module_utils/canasta_compose_profiles.py with
 the tables from vars/compose_profiles.yml and vars/images.yml, and must derive
 identical COMPOSE_PROFILES, CANASTA_CADDY_IMAGE and the addresses Caddy
@@ -22,7 +22,7 @@ from direct_commands import _helpers
 import canasta_compose_profiles
 
 SYNC = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "sync_compose_profiles.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "sync_compose_profiles.yml")
 VARS = os.path.join(REPO_ROOT, "vars")
 COMMON = os.path.join(REPO_ROOT, "roles", "common")
 

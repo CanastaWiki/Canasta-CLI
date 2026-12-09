@@ -15,13 +15,13 @@ import yaml
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 CHECK = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "check_host_memory.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "check_host_memory.yml")
 ENV_UPDATE = os.path.join(
     REPO_ROOT, "roles", "create", "tasks", "_env_update.yml")
 SIDE_EFFECTS = os.path.join(
     REPO_ROOT, "roles", "config", "tasks", "_side_effects.yml")
 PREFLIGHT = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "create_preflight.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "create_preflight.yml")
 
 
 def _load(path):

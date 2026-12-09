@@ -1,5 +1,5 @@
 """Run the config role's set.yml or unset.yml as a localhost play against a
-stub orchestrator and instance_lifecycle: restart, applying the config,
+stub compose and instance_lifecycle: restart, applying the config,
 learning the edge's names, the config update, the secret writes and the
 running check only log what they were asked to do."""
 
@@ -23,7 +23,7 @@ def _stub_root(tmp_path, running):
     log = tmp_path / "log"
     root = tmp_path / "root"
     stubs = {
-        "orchestrator": {
+        "compose": {
             "update_config.yml": [_log(log, "UPDATE_CONFIG")],
             "check_running.yml": [{"ansible.builtin.set_fact": {
                 "_container_running": running}}],
@@ -48,7 +48,7 @@ def _stub_root(tmp_path, running):
     # Roles found ahead of the real ones; the real config role stays in use.
     roles = tmp_path / "roles"
     roles.mkdir()
-    for role in ("orchestrator", "instance_lifecycle"):
+    for role in ("compose", "instance_lifecycle"):
         (roles / role).symlink_to(root / "roles" / role)
     return root, log
 

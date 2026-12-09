@@ -154,7 +154,7 @@
 # stays stopped from here until it is replaced below.
 - name: Stop web while the user extensions and skins move
   ansible.builtin.include_role:
-    name: orchestrator
+    name: compose
     tasks_from: stop_web.yml
 
 - name: Consolidate user extensions

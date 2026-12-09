@@ -12,4 +12,4 @@
 
 - name: Remove the schedule's crontab entry
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/backup_schedule_unapply.yml
+    {{ canasta_root }}/roles/compose/tasks/backup_schedule_unapply.yml

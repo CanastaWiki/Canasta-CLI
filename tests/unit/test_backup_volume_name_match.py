@@ -14,7 +14,7 @@ import yaml
 
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
-ORCHESTRATOR_TASKS = os.path.join(REPO_ROOT, "roles", "orchestrator", "tasks")
+ORCHESTRATOR_TASKS = os.path.join(REPO_ROOT, "roles", "compose", "tasks")
 
 
 def _tasks(filename):

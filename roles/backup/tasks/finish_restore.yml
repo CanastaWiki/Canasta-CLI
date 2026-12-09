@@ -87,7 +87,7 @@
 
 - name: Re-materialize this host's backup schedule
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/backup_schedule_rematerialize.yml
+    {{ canasta_root }}/roles/compose/tasks/backup_schedule_rematerialize.yml
   when: _finish_restore_due | bool
 
 # Before the marker is cleared: a stash left behind after it would be taken

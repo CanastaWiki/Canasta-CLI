@@ -202,7 +202,7 @@ def _boot_unit_tasks(tasks):
 
 
 def _compose_file_args_layers():
-    tasks = _tasks("roles/orchestrator/tasks/compose_file_args.yml")
+    tasks = _tasks("roles/compose/tasks/compose_file_args.yml")
     stat = next(t for t in tasks if "ansible.builtin.stat" in t)
     build = next(t for t in tasks if "ansible.builtin.set_fact" in t)
     dev = re.findall(r"'(docker-compose\.dev\.yml)'",
@@ -215,13 +215,13 @@ def _includes_compose_file_args(relpath):
 
 
 def test_the_unit_layers_match_the_start_compose_files():
-    assert _includes_compose_file_args("roles/orchestrator/tasks/start.yml")
+    assert _includes_compose_file_args("roles/compose/tasks/start.yml")
     assert _compose_file_args_layers() == (
         ["docker-compose.yml"] + list(mod.LAYERS) + [mod.DEV_LAYER])
 
 
 def test_compose_start_enables_the_unit_last():
-    tasks = _tasks("roles/orchestrator/tasks/start.yml")
+    tasks = _tasks("roles/compose/tasks/start.yml")
     last = [t for t in tasks
             if t["name"] != "Fail on the edge configuration error"][-1]
     assert last["canasta_boot_unit"]["state"] == "enabled"
@@ -231,11 +231,11 @@ def test_an_operator_stop_disables_the_unit():
     (task,) = _boot_unit_tasks(_tasks("roles/instance_lifecycle/tasks/stop.yml"))
     assert task["canasta_boot_unit"]["state"] == "disabled"
     # A stop inside restart or upgrade keeps it.
-    assert not _boot_unit_tasks(_tasks("roles/orchestrator/tasks/stop.yml"))
+    assert not _boot_unit_tasks(_tasks("roles/compose/tasks/stop.yml"))
 
 
 def test_delete_removes_the_unit_wiring():
-    (task,) = _boot_unit_tasks(_tasks("roles/orchestrator/tasks/destroy.yml"))
+    (task,) = _boot_unit_tasks(_tasks("roles/compose/tasks/destroy.yml"))
     assert task["canasta_boot_unit"]["state"] == "absent"
 
 
@@ -246,4 +246,4 @@ def test_upgrade_enables_the_unit_for_a_running_instance():
 
 
 def test_stop_uses_the_start_compose_files():
-    assert _includes_compose_file_args("roles/orchestrator/tasks/stop.yml")
+    assert _includes_compose_file_args("roles/compose/tasks/stop.yml")

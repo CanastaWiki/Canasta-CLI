@@ -8,7 +8,7 @@
 
 - name: Reclaim image storage on the host
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/image_reclaim.yml
+    {{ canasta_root }}/roles/compose/tasks/image_reclaim.yml
   vars:
     _reclaim_host_name: "{{ target_host | default('localhost') }}"
     reclaim_dry_run: "{{ dry_run | default(false) }}"

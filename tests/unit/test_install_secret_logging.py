@@ -3,7 +3,7 @@
 run_install_php.yml hands install.php the DB and admin passwords through
 files staged from the exec's stdin, so neither reaches a command line
 (host or container) or the async job file of the long exec. The
-orchestrator exec primitive only redacts the command (and the task
+compose exec primitive only redacts the command (and the task
 banner) when exec_no_log is true, so every exec that touches a password
 must still set it.
 """
@@ -41,7 +41,7 @@ def _walk_tasks(tasks):
 
 def _exec_includes(path):
     """Yield the vars dict of every include_tasks that pulls the
-    orchestrator exec primitive."""
+    compose exec primitive."""
     with open(path) as f:
         tasks = yaml.safe_load(f)
     for task in _walk_tasks(tasks):
@@ -51,7 +51,7 @@ def _exec_includes(path):
             include = include.get("file")
         if not isinstance(include, str):
             continue
-        if "orchestrator/tasks/exec.yml" in include:
+        if "compose/tasks/exec.yml" in include:
             yield task.get("vars") or {}
 
 

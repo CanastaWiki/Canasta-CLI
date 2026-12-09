@@ -5,7 +5,7 @@
 
 - name: List backup snapshots
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/run_backup.yml
+    {{ canasta_root }}/roles/compose/tasks/run_backup.yml
   vars:
     backup_args: ["snapshots"]
 
@@ -21,7 +21,7 @@
 # INCOMPLETE snapshot is missing below it.
 - name: List INCOMPLETE snapshots as JSON
   ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/orchestrator/tasks/run_backup.yml
+    {{ canasta_root }}/roles/compose/tasks/run_backup.yml
   vars:
     backup_args: ["snapshots", "--json", "--tag", "INCOMPLETE"]
   when: "'INCOMPLETE' in _backup_list_table"

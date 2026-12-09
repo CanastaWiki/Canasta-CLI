@@ -16,7 +16,7 @@ sys.path.insert(0, REPO_ROOT)
 from direct_commands import _helpers
 
 TASK_FILE = os.path.join(
-    REPO_ROOT, "roles", "orchestrator", "tasks", "_rootless_operator_chown.yml")
+    REPO_ROOT, "roles", "compose", "tasks", "_rootless_operator_chown.yml")
 
 DOCKER = {"path": "/srv/test", "orchestrator": "compose",
           "host": "localhost", "inspectCommand": "docker"}

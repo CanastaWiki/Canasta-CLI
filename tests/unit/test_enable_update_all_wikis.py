@@ -44,7 +44,7 @@ def _run(tmp_path, update_php_wikis=None):
         {"id": "main", "url": "wiki.example.com"},
         {"id": "draft", "url": "wiki.example.com/draft"},
     ]}))
-    stub = tmp_path / "root" / "roles" / "orchestrator" / "tasks"
+    stub = tmp_path / "root" / "roles" / "compose" / "tasks"
     stub.mkdir(parents=True)
     log = tmp_path / "exec.log"
     (stub / "exec.yml").write_text(yaml.safe_dump([{
