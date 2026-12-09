@@ -89,6 +89,7 @@ def test_the_probe_covers_each_extension_doctor_warns_about():
     assert {"SemanticMediaWiki", "NumerAlpha"} <= set(needs)
     assert "TitleIcon" not in needs
     assert "Lingo" not in needs
+    assert "PageForms" not in needs
     for name in needs:
         assert "'%s' =>" % name in probe
 
