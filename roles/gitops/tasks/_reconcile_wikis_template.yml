@@ -71,7 +71,7 @@
           {% set extras = _reconcile_wikis_data.db_groups[loop.index0].databases[1:] %}
           - id: {{ w.id }}
             url: {{ '{{' }}wiki_url_{{ w.id }}{{ '}}' }}
-            name: {{ w.name | default(w.id) | to_json }}
+            name: {{ w.name | default(w.id) | to_json(ensure_ascii=False) }}
           {% if extras %}
             extra_databases:
           {% for db in extras %}
@@ -79,12 +79,12 @@
           {% endfor %}
           {% endif %}
           {% if w.sitemap_identifier is defined %}
-            sitemap_identifier: {{ w.sitemap_identifier | string | to_json }}
+            sitemap_identifier: {{ w.sitemap_identifier | string | to_json(ensure_ascii=False) }}
           {% endif %}
           {% if aliases %}
             aliases:
           {% for a in aliases if a %}
-            - {{ a | string | to_json }}
+            - {{ a | string | to_json(ensure_ascii=False) }}
           {% endfor %}
           {% endif %}
           {% endfor %}

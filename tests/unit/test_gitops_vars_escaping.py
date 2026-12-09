@@ -25,6 +25,7 @@ AWKWARD = [
     "single ' quote",
     'dollar $and #hash: colon',
     'unicode café',
+    'ويكي 维基',
 ]
 
 
@@ -66,8 +67,8 @@ def test_vars_yaml_round_trips(value):
 def test_wikis_template_site_name_round_trips(value):
     with open(RECONCILE) as f:
         text = f.read()
-    assert 'name: {{ w.name | default(w.id) | to_json }}' in text
+    assert 'name: {{ w.name | default(w.id) | to_json(ensure_ascii=False) }}' in text
     templar = Templar(loader=DataLoader(), variables={"w": {"id": "main", "name": value}})
     line = templar.template(trust_as_template(
-        "name: {{ w.name | default(w.id) | to_json }}"))
+        "name: {{ w.name | default(w.id) | to_json(ensure_ascii=False) }}"))
     assert yaml.safe_load(line)["name"] == value
