@@ -65,7 +65,7 @@ def read_sidecars(instance_path):
     path = os.path.join(instance_path, "config", "sidecars.yaml")
     if not os.path.exists(path):
         return []
-    with open(path) as handle:
+    with open(path, encoding="utf-8") as handle:
         data = yaml.safe_load(handle) or {}
     return data.get("sidecars", [])
 
@@ -89,10 +89,10 @@ def write_or_remove(path, content, check_mode, mode=None):
         return False
     existing = None
     if os.path.exists(path):
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             existing = handle.read()
     if existing != content and not check_mode:
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             handle.write(content)
     if mode is not None and not check_mode:
         os.chmod(path, mode)
@@ -124,7 +124,7 @@ def run_module():
     content = None
     if override is not None:
         content = _HEADER + yaml.dump(
-            override, default_flow_style=False, sort_keys=False)
+            override, allow_unicode=True, default_flow_style=False, sort_keys=False)
 
     changed = write_or_remove(dest, content, module.check_mode)
 
