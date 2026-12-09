@@ -86,8 +86,9 @@ def test_the_probe_covers_each_extension_doctor_warns_about():
     with open(doctor.LEGACY_PARSER_PROBE, encoding="utf-8") as f:
         probe = f.read()
     needs = doctor._needs_legacy_parser()
-    assert {"SemanticMediaWiki", "Lingo"} <= set(needs)
+    assert {"SemanticMediaWiki", "NumerAlpha"} <= set(needs)
     assert "TitleIcon" not in needs
+    assert "Lingo" not in needs
     for name in needs:
         assert "'%s' =>" % name in probe
 

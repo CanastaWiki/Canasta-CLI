@@ -4,7 +4,6 @@
 ApprovedRevs: shows the newest version of files on them, not the approved one
 BootstrapComponents: shows __NOIMAGEMODAL__ as text and skips its modules on them
 FlexDiagrams: does not send red links on them to the diagram editor
-Lingo: marks up no terms on them
 NumerAlpha: does not start its counters at 1 on them
 PageForms: does not send red links on them to forms
 PageImages: removes the page image from them when they are edited
