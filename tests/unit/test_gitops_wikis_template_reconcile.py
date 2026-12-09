@@ -85,7 +85,7 @@ class TestReconcileTask:
             content = f.read()
         # url is host-specific -> placeholder; name is shared -> literal.
         assert "wiki_url_{{ w.id }}" in content, "url must stay a placeholder"
-        assert 'name: {{ w.name | default(w.id) | to_json }}' in content, (
+        assert 'name: {{ w.name | default(w.id) | to_json(ensure_ascii=False) }}' in content, (
             "name must be copied through as a literal so display-name edits "
             "are captured"
         )
@@ -236,3 +236,26 @@ class TestWiring:
             isinstance(t, dict) and RECONCILE_INCLUDE in _include_path(t)
             for t in raw
         ), "reconcile must not capture unconditionally; that drops template edits"
+
+
+class TestUnicodeSurvivesRender:
+    """Non-ASCII names, sitemap identifiers and aliases are written as they
+    are, not as \\u escapes. render_compose.yml copies the template into
+    config/wikis.yaml, so an escape here reaches every host's wikis.yaml."""
+
+    def test_non_ascii_values_are_written_as_is(self):
+        rendered = TestExtraDatabasesSurviveRender()._render(
+            [{"id": "ar", "name": "ويكي مثال", "sitemap_identifier": "مثال",
+              "aliases": ["例子.example.com"]},
+             {"id": "zh", "name": "维基百科"}],
+            [{"wiki": "ar", "databases": ["ar"]},
+             {"wiki": "zh", "databases": ["zh"]}])
+        assert "\\u" not in rendered
+        assert 'name: "ويكي مثال"' in rendered
+        assert 'sitemap_identifier: "مثال"' in rendered
+        assert '- "例子.example.com"' in rendered
+        assert 'name: "维基百科"' in rendered
+        parsed = yaml.safe_load(
+            re.sub(r"\{\{wiki_url_[^}]+\}\}", "https://example.com", rendered))
+        assert [w["name"] for w in parsed["wikis"]] == ["ويكي مثال", "维基百科"]
+        assert parsed["wikis"][0]["aliases"] == ["例子.example.com"]
