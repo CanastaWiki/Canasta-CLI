@@ -56,16 +56,15 @@ def test_a_plain_instance_has_nothing_to_report(inst):
 def test_dropped_extensions_block_wherever_they_are_enabled(inst):
     _settings(inst, ["Cite", "Interwiki"])
     _write(inst, "config/settings/wikis/docs/Glossary.php",
-           "<?php\nwfLoadExtensions( [ 'Lingo', 'SemanticWatchlist' ] );\n")
+           "<?php\nwfLoadExtensions( [ 'Interwiki', 'SemanticWatchlist' ] );\n")
     blockers = probe.check(str(inst))["blockers"]
-    assert len(blockers) == 2
-    assert any(b.startswith("Interwiki is enabled for all wikis") for b in blockers)
-    assert any("Lingo is enabled for config/settings/wikis/docs/Glossary.php"
-               in b for b in blockers)
+    assert len(blockers) == 1
+    assert blockers[0].startswith("Interwiki is enabled for all wikis, "
+                                  "config/settings/wikis/docs/Glossary.php")
 
 
 def test_an_extension_the_1_47_image_ships_does_not_block(inst):
-    _settings(inst, ["SemanticWatchlist"], wiki="docs")
+    _settings(inst, ["Lingo", "SemanticWatchlist"], wiki="docs")
     assert probe.check(str(inst))["blockers"] == []
 
 
@@ -120,8 +119,8 @@ def test_an_unreadable_constraint_warns(inst):
 
 
 def test_an_own_copy_of_a_dropped_extension_is_checked_as_a_user_extension(inst):
-    _settings(inst, ["Lingo"])
-    _user_extension(inst, "Lingo", ">= 1.43")
+    _settings(inst, ["Interwiki"])
+    _user_extension(inst, "Interwiki", ">= 1.43")
     assert probe.check(str(inst))["blockers"] == []
 
 

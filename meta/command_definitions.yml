@@ -1227,7 +1227,7 @@ commands:
       nothing does; otherwise it names each problem and stays where it is,
       with no instance moved. For the move to 5.x, which runs MediaWiki
       1.47 on Docker Compose only, these stop it: a Kubernetes instance; the
-      Interwiki or Lingo extension enabled or loaded, which
+      Interwiki extension enabled or loaded, which
       the 1.47 image does not ship; an enabled extension in the instance's
       `extensions` directory whose `requires.MediaWiki` excludes 1.47; and
       `php8.2` packages or
