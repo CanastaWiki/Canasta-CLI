@@ -56,7 +56,7 @@ def _render(inst, env, web_keys=()):
 
 def test_base_compose_file_leaves_maintenance_keys_out():
     compose = _load(
-        "roles", "orchestrator", "files", "compose", "docker-compose.yml")
+        "roles", "compose", "files", "compose", "docker-compose.yml")
     env = compose["services"]["web"]["environment"]
     names = {e.split("=", 1)[0] for e in env}
     assert not names & set(MAINTENANCE_KEYS)
