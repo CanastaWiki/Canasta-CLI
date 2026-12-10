@@ -90,6 +90,7 @@ def test_the_probe_covers_each_extension_doctor_warns_about():
     assert "TitleIcon" not in needs
     assert "Lingo" not in needs
     assert "PageForms" not in needs
+    assert "FlexDiagrams" not in needs
     for name in needs:
         assert "'%s' =>" % name in probe
 
@@ -125,8 +126,8 @@ def test_the_probe_reports_extensions_by_directory_name(tmp_path):
     out = subprocess.run(["php", str(script)], capture_output=True, text=True,
                          check=True).stdout
     found = doctor._parse_parser_probe("@@wiki main\n" + out)
-    assert found == {"main": (True, ["ApprovedRevs", "FlexDiagrams", "PageImages"])}
-    assert len(doctor._legacy_parser_warnings(found)) == 3
+    assert found == {"main": (True, ["ApprovedRevs", "PageImages"])}
+    assert len(doctor._legacy_parser_warnings(found)) == 2
 
 
 def test_a_paused_instance_is_not_probed():
