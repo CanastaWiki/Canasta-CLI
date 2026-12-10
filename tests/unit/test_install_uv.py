@@ -89,13 +89,13 @@ class TestTheLinkMakesTheToolResolve:
 
 class TestTheVersionPin:
     def test_podman_compose_is_pinned_above_the_broken_release(self):
-        # doctor tells operators the fix is >= 1.3.1; an
-        # unpinned `uv tool install` could hand back the broken 1.3.0
-        # from a stale index.
+        # doctor tells operators the fix is >= 1.4.0; an
+        # unpinned `uv tool install` could hand back a broken older
+        # release from a stale index.
         spec = _named(UV, "Resolve version constraints per tool")
         assert spec, "no task rewrites tool specs with a version pin"
         expr = str(spec["ansible.builtin.set_fact"]["_uv_tool_specs"])
-        assert "podman-compose>=1.3.1" in expr
+        assert "podman-compose>=1.4.0" in expr
 
 
 class TestFailuresAreNotSwallowed:

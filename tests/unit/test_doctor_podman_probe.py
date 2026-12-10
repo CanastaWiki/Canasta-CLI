@@ -93,8 +93,8 @@ class TestReportLine:
 
 
 class TestPodmanComposeReport:
-    """The 1.3.0 warning is a version-string parse; hold it to the same
-    probe contract as the podman line above."""
+    """Every version below 1.4.0 warns; hold the version-string parse to
+    the same probe contract as the podman line above."""
 
     def _lines(self, podman_compose):
         return doctor._parse_doctor(_stdout(podman_compose=podman_compose), "h")
@@ -104,27 +104,32 @@ class TestPodmanComposeReport:
             "a host without podman-compose gets no line, not a claim about it"
         )
 
-    def test_130_warns(self):
-        body = self._lines(
-            "podman-compose version 1.3.0\npodman version 5.4.2")
-        assert "1.3.0" in body and "WARNING" in body
+    def test_versions_below_140_warn(self):
+        for version in ("1.2.0", "1.3.0", "1.3.1", "1.3.2"):
+            body = self._lines(
+                "podman-compose version %s\npodman version 5.4.2" % version)
+            assert version in body and "WARNING" in body, version
+            assert ">= 1.4.0" in body, version
 
     def test_130_post1_warns(self):
         # The regex picks '1.3.0' out of '1.3.0.post1'; the bug is in the
         # base release, so the post release is flagged with it.
         body = self._lines(
             "podman-compose version 1.3.0.post1\npodman version 5.4.2")
-        assert "WARNING" in body
+        assert "1.3.0" in body and "WARNING" in body
 
-    def test_other_versions_are_reported_neutrally(self):
-        body = self._lines(
-            "podman-compose version 1.5.0\npodman version 5.4.2")
-        assert "1.5.0" in body
-        assert "WARNING" not in body
-        assert "(OK)" not in body, (
-            "no known floor for podman-compose, so (OK) would overstate "
-            "what has been checked"
-        )
+    def test_fixed_versions_are_reported_neutrally(self):
+        # 1.10.0 guards against a lexical comparison, which would put
+        # it below 1.4.0.
+        for version in ("1.4.0", "1.4.1", "1.5.0", "1.10.0"):
+            body = self._lines(
+                "podman-compose version %s\npodman version 5.4.2" % version)
+            assert version in body, version
+            assert "WARNING" not in body, version
+            assert "(OK)" not in body, (
+                "podman-compose is only checked for the known-bad range, "
+                "so (OK) would overstate what has been checked"
+            )
 
     def test_unparsable_output_falls_back_to_first_line(self):
         body = self._lines("podman-compose version\nweird output")
