@@ -105,13 +105,11 @@ services:
       - CANASTA_ENABLE_VERY_SHORT_URLS=${CANASTA_ENABLE_VERY_SHORT_URLS:-false}
       - MW_SITEMAP_PAUSE_DAYS=${MW_SITEMAP_PAUSE_DAYS:-1}
       - MW_SITEMAP_URL_PATH=${MW_SITEMAP_URL_PATH:-/public_assets/sitemap}
-      # The maintenance-script controls whose defaults are in the image ENV
-      # reach web through docker-compose.web-env.yml, only when .env sets them.
-      # A ${KEY:-default} here would be passed through literally by
-      # podman-compose < 1.4.0 and silently disable the default-true controls
-      # (fixed upstream in podman-compose 1.4.0).
-      # All nine maintenance controls, including the job runner's maxtime
-      # and maxjobs, take their defaults from the image ENV.
+      # The maintenance-script controls reach web through
+      # docker-compose.web-env.yml, only when .env sets them, and otherwise
+      # take their defaults from the image ENV. A ${KEY:-default} here would
+      # be passed through literally by podman-compose < 1.4.0 and silently
+      # disable the default-true controls.
     volumes:
       - ./extensions:/var/www/mediawiki/w/user-extensions
       - ./skins:/var/www/mediawiki/w/user-skins
