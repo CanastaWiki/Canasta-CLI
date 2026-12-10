@@ -110,10 +110,8 @@ services:
       # A ${KEY:-default} here would be passed through literally by
       # podman-compose < 1.4.0 and silently disable the default-true controls
       # (fixed upstream in podman-compose 1.4.0).
-      # MW_JOB_RUNNER_MAXTIME and MW_JOB_RUNNER_MAXJOBS have no image default,
-      # so they keep their Compose fallbacks here.
-      - MW_JOB_RUNNER_MAXTIME=${MW_JOB_RUNNER_MAXTIME:-60}
-      - MW_JOB_RUNNER_MAXJOBS=${MW_JOB_RUNNER_MAXJOBS:-}
+      # All nine maintenance controls, including the job runner's maxtime
+      # and maxjobs, take their defaults from the image ENV.
     volumes:
       - ./extensions:/var/www/mediawiki/w/user-extensions
       - ./skins:/var/www/mediawiki/w/user-skins

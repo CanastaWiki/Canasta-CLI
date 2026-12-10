@@ -23,6 +23,8 @@ MAINTENANCE_KEYS = {
     "MW_ENABLE_JOB_RUNNER": "true",
     "MW_JOB_RUNNER_PAUSE": "2",
     "MW_JOB_RUNNER_MEMORY_LIMIT": "512M",
+    "MW_JOB_RUNNER_MAXTIME": "60",
+    "MW_JOB_RUNNER_MAXJOBS": "",
     "MW_ENABLE_TRANSCODER": "true",
     "MW_JOB_TRANSCODER_PAUSE": "60",
     "MW_ENABLE_LOG_ROTATOR": "true",
@@ -73,7 +75,8 @@ def test_keys_set_in_env_are_passed(tmp_dir):
 def test_unset_or_empty_keys_are_left_out(tmp_dir):
     _, overlay = _render(
         tmp_dir,
-        "MW_ENABLE_LOG_ROTATOR=false\nMW_JOB_RUNNER_PAUSE=\nMW_AUTOUPDATE=''\n")
+        "MW_ENABLE_LOG_ROTATOR=false\nMW_JOB_RUNNER_PAUSE=\n"
+        "MW_JOB_RUNNER_MAXJOBS=\nMW_AUTOUPDATE=''\n")
     assert overlay == ["MW_ENABLE_LOG_ROTATOR=${MW_ENABLE_LOG_ROTATOR}"]
 
 
@@ -108,4 +111,5 @@ def test_keys_are_known_with_image_defaults():
     known = {k["name"]: k for k in data["canasta_known_keys"]}
     for key, default in MAINTENANCE_KEYS.items():
         assert key in known, key
-        assert known[key].get("default") == default, key
+        # An empty documented default is represented by a missing field.
+        assert known[key].get("default", "") == default, key

@@ -12,7 +12,6 @@ the env ConfigMap).
 """
 
 import os
-import re
 
 import yaml
 
@@ -36,16 +35,6 @@ def _maintenance_defaults():
             if e.get("group") == "Maintenance scripts"}
 
 
-def _compose_web_env_fallbacks():
-    doc = yaml.safe_load(open(COMPOSE))
-    fallbacks = {}
-    for item in doc["services"]["web"]["environment"]:
-        key, value = item.split("=", 1)
-        m = re.fullmatch(r"\$\{%s:-(.*)\}" % re.escape(key), value)
-        fallbacks[key] = m.group(1) if m else None
-    return fallbacks
-
-
 def _compose_web_env_keys():
     doc = yaml.safe_load(open(COMPOSE))
     env = doc["services"]["web"]["environment"]
@@ -59,6 +48,8 @@ IMAGE_DEFAULT_KEYS = {
     "MW_ENABLE_JOB_RUNNER": "true",
     "MW_JOB_RUNNER_PAUSE": "2",
     "MW_JOB_RUNNER_MEMORY_LIMIT": "512M",
+    "MW_JOB_RUNNER_MAXTIME": "60",
+    "MW_JOB_RUNNER_MAXJOBS": "",
     "MW_ENABLE_TRANSCODER": "true",
     "MW_JOB_TRANSCODER_PAUSE": "60",
     "MW_ENABLE_LOG_ROTATOR": "true",
@@ -100,8 +91,8 @@ class TestMaintenanceEnvForwarding:
             "canasta_known_keys defaults that differ from the image defaults "
             "(documented, image): %s" % mismatched)
 
-    def test_keys_without_image_default_keep_compose_fallback(self):
-        fallbacks = _compose_web_env_fallbacks()
-        for key, default in (("MW_JOB_RUNNER_MAXTIME", "60"),
-                             ("MW_JOB_RUNNER_MAXJOBS", "")):
-            assert fallbacks.get(key) == default, key
+    def test_all_maintenance_keys_are_out_of_compose_web(self):
+        present = _maintenance_keys() & _compose_web_env_keys()
+        assert not present, (
+            "every maintenance control must take its default from the image "
+            "or .env, not a Compose fallback: %s" % sorted(present))
