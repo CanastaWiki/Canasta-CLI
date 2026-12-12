@@ -46,8 +46,8 @@ def test_warns_only_where_the_extension_runs_under_parsoid():
 
 
 def test_each_extension_gets_its_own_reason():
-    lines = doctor._legacy_parser_warnings({"main": (True, ["NumerAlpha", "SemanticDrilldown"])})
-    assert ["does not start its counters" in lines[0],
+    lines = doctor._legacy_parser_warnings({"main": (True, ["ApprovedRevs", "SemanticDrilldown"])})
+    assert ["newest version of files" in lines[0],
             "ignores __SHOWINDRILLDOWN__" in lines[1]] == [True, True]
 
 
@@ -86,11 +86,12 @@ def test_the_probe_covers_each_extension_doctor_warns_about():
     with open(doctor.LEGACY_PARSER_PROBE, encoding="utf-8") as f:
         probe = f.read()
     needs = doctor._needs_legacy_parser()
-    assert {"SemanticMediaWiki", "NumerAlpha"} <= set(needs)
+    assert {"SemanticMediaWiki", "SemanticDrilldown"} <= set(needs)
     assert "TitleIcon" not in needs
     assert "Lingo" not in needs
     assert "PageForms" not in needs
     assert "FlexDiagrams" not in needs
+    assert "NumerAlpha" not in needs
     for name in needs:
         assert "'%s' =>" % name in probe
 
