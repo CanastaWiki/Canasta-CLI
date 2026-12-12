@@ -4081,6 +4081,38 @@ class TestMaintenanceUpdate:
             "rebuildData.php --wiki='main'"
         ]
 
+    def test_smw_skipped_on_wiki_whose_runjobs_failed(
+        self, monkeypatch, capsys,
+    ):
+        # runJobs.php running out of memory leaves jobs in the queue, so
+        # rebuildData.php must not run on that wiki.
+        self._patch_resolve(monkeypatch, wikis=["main", "draft"])
+        fake_exec, _ = self._fake_smw_exec({
+            "main": (0, "SMW_LOADED=1\n"),
+            "draft": (0, "SMW_LOADED=1\n"),
+        })
+        monkeypatch.setattr(direct_commands._helpers, "_exec_in_container",
+                            fake_exec)
+        commands = []
+
+        def fake_stream(inst_id, inst, command, service="web",
+                        retry_on_reset=False, user=None):
+            commands.append(command)
+            if "runJobs.php --wiki='main'" in command:
+                return 255
+            return 0
+
+        monkeypatch.setattr(direct_commands._helpers, "_stream_in_container",
+                            fake_stream)
+        rc = direct_commands.cmd_maintenance_update(self._args())
+        assert rc == 255
+        rebuilds = [c for c in commands if "rebuildData.php" in c]
+        assert rebuilds == [
+            "php extensions/SemanticMediaWiki/maintenance/"
+            "rebuildData.php --wiki='draft'"
+        ]
+        assert "Maintenance update failed for: main" in capsys.readouterr().err
+
     def test_smw_probe_failure_skips_with_warning(self, monkeypatch, capsys):
         self._patch_resolve(monkeypatch, wikis=["main", "draft"])
         fake_exec, _ = self._fake_smw_exec({

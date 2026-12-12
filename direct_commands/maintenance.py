@@ -213,7 +213,11 @@ def cmd_maintenance_update(args):
             "&& echo yes || echo no",
         )
         if rc == 0 and out.strip() == "yes":
-            for w in updated:
+            # A wiki whose runJobs.php failed (for example, out of memory)
+            # still has jobs queued; rebuilding its SMW data now would race
+            # the leftover queue.
+            jobs_done = [w for w in updated if w not in failed]
+            for w in jobs_done:
                 loaded = _smw_loaded(inst_id, inst, w)
                 if loaded is None:
                     print(
