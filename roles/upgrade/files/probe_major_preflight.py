@@ -31,7 +31,6 @@ REMOVED_SETTINGS = {
 # in MediaWiki 1.47 by default, with what each loses on the pages Parsoid
 # parses.
 NEEDS_LEGACY_PARSER = {
-    "NumerAlpha": "NumerAlpha counters do not start at 1 on pages Parsoid parses",
     "SemanticDrilldown":
         "Semantic Drilldown ignores __SHOWINDRILLDOWN__ and __HIDEFROMDRILLDOWN__ "
         "on pages Parsoid parses",
