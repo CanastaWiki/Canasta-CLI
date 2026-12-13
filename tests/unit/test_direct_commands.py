@@ -4111,7 +4111,10 @@ class TestMaintenanceUpdate:
             "php extensions/SemanticMediaWiki/maintenance/"
             "rebuildData.php --wiki='draft'"
         ]
-        assert "Maintenance update failed for: main" in capsys.readouterr().err
+        err = capsys.readouterr().err
+        assert ("Skipping rebuildData.php for wiki 'main': runJobs.php failed."
+                in err)
+        assert "Maintenance update failed for: main" in err
 
     def test_smw_probe_failure_skips_with_warning(self, monkeypatch, capsys):
         self._patch_resolve(monkeypatch, wikis=["main", "draft"])

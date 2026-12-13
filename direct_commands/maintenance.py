@@ -213,11 +213,7 @@ def cmd_maintenance_update(args):
             "&& echo yes || echo no",
         )
         if rc == 0 and out.strip() == "yes":
-            # A wiki whose runJobs.php failed (for example, out of memory)
-            # still has jobs queued; rebuilding its SMW data now would race
-            # the leftover queue.
-            jobs_done = [w for w in updated if w not in failed]
-            for w in jobs_done:
+            for w in updated:
                 loaded = _smw_loaded(inst_id, inst, w)
                 if loaded is None:
                     print(
@@ -228,6 +224,15 @@ def cmd_maintenance_update(args):
                     )
                     continue
                 if not loaded:
+                    continue
+                if w in failed:
+                    # Its runJobs.php failed (for example, out of memory),
+                    # so jobs are still queued and would race the rebuild.
+                    print(
+                        "\nSkipping rebuildData.php for wiki '%s': "
+                        "runJobs.php failed." % w,
+                        file=sys.stderr,
+                    )
                     continue
                 print("\n=== rebuildData.php (%s) ===" % w, file=sys.stderr)
                 # Match the playbook: SMW rebuild failures don't
