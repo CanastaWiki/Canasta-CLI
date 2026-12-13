@@ -9,6 +9,7 @@
     state: probe
     instance_id: "{{ instance_id }}"
     instance_path: "{{ instance_path }}"
+    inspect_command: "{{ inspect_command | default('docker') }}"
   register: _edge_probe
 
 - name: Report the wikis that do not answer through the edge

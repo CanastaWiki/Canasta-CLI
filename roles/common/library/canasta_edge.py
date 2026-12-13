@@ -1428,18 +1428,52 @@ def wiki_answer(port, tls, server, path, timeout=ANSWER_TIMEOUT):
         return "port %d: %s" % (port, exc)
     finally:
         conn.close()
-    if response.status == 404 and body == NO_SITE:
+    return answer_problem(response.status, body, response.getheader("Content-Type"))
+
+
+# Exit code curl gives when --max-time runs out.
+CURL_TIMEOUT = 28
+# The status line wiki_answer_from_host asks curl to print after the body.
+CURL_STATUS = "\n%{http_code} %{content_type}"
+
+
+def wiki_answer_from_host(run, inspect, port, tls, server, path, timeout=ANSWER_TIMEOUT):
+    """wiki_answer for the CLI running under canasta-docker. Inside its
+    container, 127.0.0.1 is the container's own loopback, so the request is
+    sent with curl from a container on the host's network instead.
+    --connect-to sends it to the host's port while the URL names the wiki,
+    so SNI and the Host header are what wiki_answer sends."""
+    url = "%s://%s%s" % ("https" if tls else "http", server, path)
+    rc, out, err = run([inspect, "run", "--rm", "--network", "host",
+                        "--entrypoint", "curl", ACME_IMAGE, "-sSk", "--max-time", str(timeout),
+                        "--connect-to", "::127.0.0.1:%d" % port,
+                        "-w", CURL_STATUS, url])
+    if rc == CURL_TIMEOUT:
+        return NO_ANSWER
+    body, _, status = (out or "").rpartition("\n")
+    code, _, content_type = status.partition(" ")
+    if rc != 0 or not code.isdigit() or code == "000":
+        return "port %d: %s" % (port, _tail(out, err) or "curl exited with %d" % rc)
+    return answer_problem(int(code), body.strip(), content_type)
+
+
+def answer_problem(status, body, content_type):
+    """None when an answer with this status and body came from behind the
+    edge, else why not."""
+    if status == 404 and body == NO_SITE:
         return "the edge serves no site at this address"
-    if response.status >= 500:
+    if status >= 500:
         text = body if "\n" not in body and len(body) <= 100 and (
-            response.getheader("Content-Type") or "").startswith("text/plain") else ""
-        return "HTTP %d%s" % (response.status, ": " + text.rstrip(".") if text else "")
+            content_type or "").startswith("text/plain") else ""
+        return "HTTP %d%s" % (status, ": " + text.rstrip(".") if text else "")
     return None
 
 
-def unanswered_wikis(instance_id, instance_path):
+def unanswered_wikis(instance_id, instance_path, answer=None):
     """[{wiki, url, reason}] for the instance's wikis that do not answer
-    through the edge within ANSWER_WAIT seconds."""
+    through the edge within ANSWER_WAIT seconds, asked with answer, by
+    default wiki_answer."""
+    answer = answer or wiki_answer
     inst = load_instance(instance_id, instance_path)
     if inst is None:
         return []
@@ -1452,7 +1486,7 @@ def unanswered_wikis(instance_id, instance_path):
         failed = []
         for wiki in pending:
             timeout = max(1, min(ANSWER_TIMEOUT, int(deadline - time.monotonic())))
-            reason = wiki_answer(port, tls, wiki[2], wiki[3], timeout)
+            reason = answer(port, tls, wiki[2], wiki[3], timeout)
             if reason:
                 failed.append((wiki, reason))
         if not failed or time.monotonic() >= deadline:
@@ -1463,12 +1497,13 @@ def unanswered_wikis(instance_id, instance_path):
         time.sleep(2)
 
 
-def probe(instance_id, instance_path):
-    # Inside the canasta-docker container, 127.0.0.1 is the container's own
-    # loopback, not the host the edge listens on.
-    probed = os.environ.get("CANASTA_RUN_MODE") != "docker"
-    return {"changed": False, "probed": probed,
-            "unanswered": unanswered_wikis(instance_id, instance_path) if probed else []}
+def probe(run, inspect, instance_id, instance_path):
+    answer = None
+    if os.environ.get("CANASTA_RUN_MODE") == "docker":
+        def answer(port, tls, server, path, timeout):
+            return wiki_answer_from_host(run, inspect, port, tls, server, path, timeout)
+    return {"changed": False, "probed": True,
+            "unanswered": unanswered_wikis(instance_id, instance_path, answer)}
 
 
 # Where Caddy keeps the certificates each CA issued, in its data volume.
@@ -1653,7 +1688,8 @@ def run_module():
                     return
             result = {"changed": False, "tls_directives": []}
         elif params["state"] == "probe":
-            result = probe(params["instance_id"], params["instance_path"])
+            result = probe(run, params["inspect_command"], params["instance_id"],
+                           params["instance_path"])
         elif params["state"] == "writable":
             check_writable(edge_dir, params["instance_path"])
             result = {"changed": False}

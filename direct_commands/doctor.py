@@ -1476,7 +1476,9 @@ def _origin_tls_lines(inst):
         "delim": _helpers._SENTINEL,
     }
     try:
-        if _helpers._is_localhost(host):
+        if _helpers._is_localhost(host) and os.environ.get("CANASTA_RUN_MODE") == "docker":
+            stdout = _origin_tls_from_host(inst, script)
+        elif _helpers._is_localhost(host):
             stdout = subprocess.run(
                 ["bash", "-c", script],
                 capture_output=True, text=True, timeout=60,
@@ -1499,6 +1501,18 @@ def _origin_tls_lines(inst):
         inst.get("id", "?"), _parse_origin_tls(stdout),
         datetime.datetime.now(datetime.timezone.utc),
         internal_names=internal_names)
+
+
+def _origin_tls_from_host(inst, script):
+    """The Origin TLS probe's output for the CLI running under
+    canasta-docker. Inside its container, 127.0.0.1 is the container's own
+    loopback, so the probe runs with openssl from a container on the host's
+    network instead."""
+    rc, stdout = _helpers._runtime_capture(inst, [
+        _helpers._resolve_inspect_cmd(inst), "run", "--rm", "--network", "host",
+        "--entrypoint", "sh", canasta_edge_render.ACME_IMAGE, "-c", script,
+    ], timeout=60)
+    return stdout if rc == 0 else ""
 
 
 def _composer_failure_lines(inst):
