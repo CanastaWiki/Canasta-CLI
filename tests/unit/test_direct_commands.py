@@ -4049,7 +4049,7 @@ class TestMaintenanceUpdate:
 
         monkeypatch.setattr(direct_commands._helpers, "_stream_in_container",
                             fake_stream)
-        rc = direct_commands.cmd_maintenance_update(self._args())
+        rc = direct_commands.maintenance.cmd_maintenance_update(self._args())
         assert rc == 255
         rebuilds = [c for c in commands if "rebuildData.php" in c]
         assert rebuilds == [
