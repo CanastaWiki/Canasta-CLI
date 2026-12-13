@@ -9,6 +9,7 @@
     state: probe
     instance_id: "{{ instance_id }}"
     instance_path: "{{ instance_path }}"
+    inspect_command: "{{ inspect_command | default('docker') }}"
   register: _edge_probe
   when: not (instance_is_k8s | bool)
 

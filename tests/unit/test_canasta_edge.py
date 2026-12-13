@@ -2236,11 +2236,43 @@ def test_an_instance_served_over_https_is_asked_on_its_https_port(tmp_path, monk
     assert asked == [(8443, True)]
 
 
-def test_the_cli_container_does_not_probe_its_own_loopback(tmp_path, monkeypatch):
-    monkeypatch.setattr(mod, "unanswered_wikis", lambda inst_id, path: 1 / 0)
+def test_the_cli_container_asks_from_the_hosts_network(tmp_path, monkeypatch):
+    monkeypatch.setattr(mod, "ANSWER_WAIT", 0)
     monkeypatch.setenv("CANASTA_RUN_MODE", "docker")
-    assert mod.probe("one", str(tmp_path)) == {"changed": False, "probed": False,
-                                               "unanswered": []}
-    monkeypatch.delenv("CANASTA_RUN_MODE")
-    monkeypatch.setattr(mod, "unanswered_wikis", lambda inst_id, path: ["w0"])
-    assert mod.probe("one", str(tmp_path))["unanswered"] == ["w0"]
+    monkeypatch.setattr(mod, "wiki_answer", lambda *a: 1 / 0)
+    calls = []
+
+    def run(argv, **kw):
+        calls.append(argv)
+        return 0, '{"batchcomplete":""}\n200 application/json', ""
+
+    path = _instance(tmp_path, "one", env={"HTTPS_PORT": "8443"})
+    assert mod.probe(run, "podman", "one", path) == {
+        "changed": False, "probed": True, "unanswered": []}
+    argv = calls[0]
+    assert argv[:5] == ["podman", "run", "--rm", "--network", "host"]
+    assert argv[argv.index("--connect-to") + 1] == "::127.0.0.1:8443"
+    assert argv[-1] == "https://example.com" + mod.SITEINFO
+
+
+def test_natively_the_cli_asks_its_own_loopback(tmp_path, monkeypatch):
+    monkeypatch.delenv("CANASTA_RUN_MODE", raising=False)
+    monkeypatch.setattr(mod, "ANSWER_WAIT", 0)
+    monkeypatch.setattr(mod, "wiki_answer", lambda *a: "HTTP 502")
+    path = _instance(tmp_path, "one")
+    assert [w["reason"] for w in mod.probe(lambda *a, **k: 1 / 0, "docker", "one",
+                                            path)["unanswered"]] == ["HTTP 502"]
+
+
+@pytest.mark.parametrize("rc, out, err, reason", [
+    (0, '{"batchcomplete":""}\n200 application/json', "", None),
+    (0, "\n404 text/plain", "", None),
+    (0, mod.NO_SITE + "\n404 text/plain", "", "the edge serves no site at this address"),
+    (0, "Bad gateway.\n502 text/plain", "", "HTTP 502: Bad gateway"),
+    (0, "<html>\n</html>\n503 text/html", "", "HTTP 503"),
+    (28, "", "curl: (28) timed out", mod.NO_ANSWER),
+    (7, "\n000 ", "curl: (7) Failed to connect", "port 8443: curl: (7) Failed to connect"),
+])
+def test_an_answer_from_the_hosts_network(rc, out, err, reason):
+    assert mod.wiki_answer_from_host(lambda argv: (rc, out, err), "docker", 8443, True,
+                                     "example.com", mod.SITEINFO, 5) == reason

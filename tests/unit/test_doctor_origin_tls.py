@@ -191,6 +191,42 @@ class TestOriginTlsGate:
         assert "127.0.0.1:'8443'" in seen["script"]
         assert "-servername" in seen["script"]
 
+    def test_under_canasta_docker_asks_from_the_hosts_network(self, monkeypatch):
+        later = (datetime.datetime.now(datetime.timezone.utc)
+                 + datetime.timedelta(days=60))
+        cert = ("subject=CN = a.example.org\nissuer=%s\nnotAfter=%s\n"
+                % (LE, _fmt(later)))
+        ran = {}
+
+        class _R:
+            stdout = ""
+
+        monkeypatch.setenv("CANASTA_RUN_MODE", "docker")
+        monkeypatch.setattr(
+            doctor._helpers, "_read_env_for",
+            lambda inst, key: {"HTTPS_PORT": "8443"}.get(key))
+        monkeypatch.setattr(
+            doctor._helpers, "_read_wikis",
+            lambda path, host: [{"url": "a.example.org"}])
+        monkeypatch.setattr(doctor._helpers, "_resolve_inspect_cmd",
+                            lambda inst: "podman")
+        monkeypatch.setattr(
+            doctor.subprocess, "run",
+            lambda argv, **k: (ran.update(local=argv[2]) or _R()))
+
+        def capture(inst, argv, timeout=30):
+            ran["argv"] = argv
+            return 0, "%sNAME:a.example.org\n%s" % (
+                doctor._helpers._SENTINEL, cert)
+
+        monkeypatch.setattr(doctor._helpers, "_runtime_capture", capture)
+        lines = "\n".join(doctor._origin_tls_lines(self._inst()))
+        assert ran["argv"][:5] == ["podman", "run", "--rm", "--network", "host"]
+        assert "127.0.0.1:'8443'" in ran["argv"][-1]
+        assert "openssl" not in ran["local"]
+        assert "no certificate served" not in lines
+        assert "a.example.org: OK" in lines
+
 
 # Real issuer string from a Let's Encrypt staging certificate.
 LE_STAGING = ("C=US, O=(STAGING) Let's Encrypt, "

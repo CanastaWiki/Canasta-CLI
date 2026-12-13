@@ -996,16 +996,21 @@ _TLS_LOCAL_SUFFIXES = (
 
 # Probed per SNI name: a host serving several domains can have one fall back
 # while the others hold valid certificates.
-_ORIGIN_TLS_SCRIPT = r"""
-command -v openssl >/dev/null 2>&1 || { echo NO_OPENSSL; exit 0; }
-printf '%%sTLSINTERNAL:%%s\n' '%(delim)s' "$(grep -lE '^[[:space:]]*tls[[:space:]]+internal([[:space:]]|$)' %(cfg)s 2>/dev/null | head -1)"
-[ -f %(values)s ] && { printf '%%sVALUES:\n' '%(delim)s'; cat %(values)s; }
+_ORIGIN_TLS_PROBE = r"""
 for n in %(names)s; do
   printf '%%sNAME:%%s\n' '%(delim)s' "$n"
   echo | openssl s_client -connect 127.0.0.1:%(port)s -servername "$n" \
       2>/dev/null | openssl x509 -noout -subject -issuer -enddate 2>/dev/null
 done
 """
+
+_ORIGIN_TLS_FILES = r"""
+printf '%%sTLSINTERNAL:%%s\n' '%(delim)s' "$(grep -lE '^[[:space:]]*tls[[:space:]]+internal([[:space:]]|$)' %(cfg)s 2>/dev/null | head -1)"
+[ -f %(values)s ] && { printf '%%sVALUES:\n' '%(delim)s'; cat %(values)s; }
+"""
+_ORIGIN_TLS_SCRIPT = r"""
+command -v openssl >/dev/null 2>&1 || { echo NO_OPENSSL; exit 0; }
+""" + _ORIGIN_TLS_FILES + _ORIGIN_TLS_PROBE
 
 
 def _is_public_hostname(name):
@@ -1643,7 +1648,7 @@ def _origin_tls_lines(inst):
     names = _origin_tls_server_names(path, host)
     if not names:
         return []
-    script = _ORIGIN_TLS_SCRIPT % {
+    fields = {
         "names": " ".join(_helpers._shell_quote(n) for n in names),
         "port": _helpers._shell_quote(str(port)),
         "delim": _helpers._SENTINEL,
@@ -1652,8 +1657,12 @@ def _origin_tls_lines(inst):
             for f in ("Caddyfile", "Caddyfile.site")),
         "values": _helpers._shell_quote(os.path.join(path, "values.yaml")),
     }
+    script = _ORIGIN_TLS_SCRIPT % fields
     try:
-        if _helpers._is_localhost(host):
+        if _helpers._is_localhost(host) and os.environ.get("CANASTA_RUN_MODE") == "docker":
+            stdout = _origin_tls_from_host(inst, _ORIGIN_TLS_FILES % fields,
+                                           _ORIGIN_TLS_PROBE % fields)
+        elif _helpers._is_localhost(host):
             stdout = subprocess.run(
                 ["bash", "-c", script],
                 capture_output=True, text=True, timeout=60,
@@ -1683,6 +1692,21 @@ def _origin_tls_lines(inst):
         tls_internal=tls_internal, k8s=is_k8s,
         cert_manager=_parse_cert_manager(stdout) if is_k8s else None,
         edge=edge, internal_names=internal_names)
+
+
+def _origin_tls_from_host(inst, files, probe):
+    """The Origin TLS probe's output for the CLI running under
+    canasta-docker. Inside its container, 127.0.0.1 is the container's own
+    loopback, so the certificates are asked for with openssl from a
+    container on the host's network instead; the instance's files are read
+    here, where the CLI sees them."""
+    local = subprocess.run(["bash", "-c", files],
+                           capture_output=True, text=True, timeout=60).stdout
+    rc, remote = _helpers._runtime_capture(inst, [
+        _helpers._resolve_inspect_cmd(inst), "run", "--rm", "--network", "host",
+        "--entrypoint", "sh", canasta_edge_render.ACME_IMAGE, "-c", probe,
+    ], timeout=60)
+    return local + (remote if rc == 0 else "")
 
 
 # --- Kubernetes config drift ------------------------------------------------
