@@ -1651,20 +1651,48 @@ def _probe_wiki_local(url, instance_path):
 
     # Already a localhost URL with an explicit port: use it as-is.
     if domain.split(":")[0] in _WIKI_LOCAL_DOMAINS and ":" in domain:
-        return _fetch_is_mediawiki(url)
-
-    env = _read_env_file(instance_path, "localhost") if instance_path else {}
-    port = (
-        env.get("HTTPS_PORT", "") if parsed.scheme == "https"
-        else env.get("HTTP_PORT", "")
-    )
-
-    try:
-        loopback_port = int(str(port).strip())
-    except (TypeError, ValueError):
         loopback_port = None
+    else:
+        env = (_read_env_file(instance_path, "localhost")
+               if instance_path else {})
+        port = (
+            env.get("HTTPS_PORT", "") if parsed.scheme == "https"
+            else env.get("HTTP_PORT", "")
+        )
 
+        try:
+            loopback_port = int(str(port).strip())
+        except (TypeError, ValueError):
+            loopback_port = None
+
+    if os.environ.get("CANASTA_RUN_MODE") == "docker":
+        return _fetch_is_mediawiki_from_host(url, loopback_port, instance_path)
     return _fetch_is_mediawiki(url, loopback_port=loopback_port)
+
+
+def _fetch_is_mediawiki_from_host(url, loopback_port, instance_path):
+    """_fetch_is_mediawiki for the CLI running under canasta-docker.
+
+    Inside the CLI container, 127.0.0.1 and localhost are the container's
+    own loopback, not the host the instance publishes its ports on, so
+    every local wiki was reported unreachable. curl runs instead in a
+    container on the host's network, from the image the HAProxy edge
+    already uses, and --connect-to does what the loopback opener does:
+    the request still names the wiki, so SNI and the Host header stay
+    correct.
+    """
+    curl_args = ["-sSLk", "--max-time", "15"]
+    if loopback_port:
+        parsed = urllib.parse.urlsplit(url)
+        url_port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        curl_args += ["--connect-to", "%s:%d:127.0.0.1:%d"
+                      % (parsed.hostname, url_port, loopback_port)]
+    inst = {"path": instance_path, "host": "localhost"}
+    rc, stdout = _runtime_capture(inst, [
+        _resolve_inspect_cmd(inst), "run", "--rm", "--network", "host",
+        "--entrypoint", "curl", canasta_edge_render.ACME_IMAGE,
+    ] + curl_args + [url], timeout=60)
+    return rc == 0 and _is_mediawiki_response(stdout)
 
 
 def _probe_wiki(wiki_url, host, instance_path=""):
