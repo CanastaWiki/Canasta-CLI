@@ -12,6 +12,9 @@ import wiki_publish as wp
 
 
 PAGES = [("CLI:canasta create", "body"), ("CLI:canasta start", "body")]
+PREFIXED = [("CLI:4.x/canasta create", "body"),
+            ("CLI:4.x/canasta scale", "body")]
+titles_and_bodies = PAGES + PREFIXED
 
 
 class _Client:
@@ -24,7 +27,7 @@ class _Client:
         self.edits = []
 
     def fetch_page_texts(self, titles):
-        return {wp._normalize_title(t): c for t, c in PAGES}
+        return {wp._normalize_title(t): c for t, c in titles_and_bodies}
 
     def edit_page(self, title, content, summary):
         self.edits.append(title)
@@ -41,9 +44,11 @@ class _Client:
         self.deleted.append(title)
 
 
-def _run(monkeypatch, client, *extra):
+def _run(monkeypatch, client, *extra, pages=PAGES):
+    # main() sets the module's prefix from --prefix; restore it after.
+    monkeypatch.setattr(wp, "PAGE_PREFIX", wp.DEFAULT_PAGE_PREFIX)
     monkeypatch.setattr(wp, "load_definitions", lambda: {})
-    monkeypatch.setattr(wp, "generate_all_pages", lambda data: PAGES)
+    monkeypatch.setattr(wp, "generate_all_pages", lambda data: pages)
     monkeypatch.setattr(wp, "MediaWikiClient", lambda *a, **k: client)
     monkeypatch.setattr(wp.time, "sleep", lambda s: None)
     monkeypatch.setattr(sys, "argv", [
@@ -94,3 +99,41 @@ class TestMainPrune:
         err = capsys.readouterr().err
         assert "refusing" in err
         assert "Failed to prune 1 orphaned page(s)" in err
+
+
+class TestPruneScope:
+    """A release line published under a subpage prefix and the top-level
+    reference each prune only their own pages."""
+
+    EXISTING = [
+        "CLI:Canasta create", "CLI:Canasta start", "CLI:Canasta gone",
+        "CLI:4.x/canasta create", "CLI:4.x/canasta scale",
+        "CLI:4.x/canasta removed",
+    ]
+
+    def test_top_level_run_leaves_subpages_alone(self, monkeypatch):
+        client = _Client(self.EXISTING)
+        assert _run(monkeypatch, client, "--prune") == 0
+        assert client.deleted == ["CLI:Canasta gone"]
+
+    def test_prefixed_run_prunes_only_under_its_prefix(self, monkeypatch):
+        client = _Client(self.EXISTING)
+        assert _run(monkeypatch, client, "--prune", "--prefix", "CLI:4.x/",
+                    pages=PREFIXED) == 0
+        assert client.deleted == ["CLI:4.x/canasta removed"]
+
+    def test_first_prefixed_run_deletes_nothing(self, monkeypatch, capsys):
+        client = _Client(EXISTING)
+        assert _run(monkeypatch, client, "--prune", "--prefix", "CLI:4.x/",
+                    pages=PREFIXED) == 0
+        assert client.deleted == []
+        assert "No orphaned CLI:4.x/ pages to prune" in capsys.readouterr().out
+
+
+class TestPrefixValidation:
+    @pytest.mark.parametrize("prefix", ["Help:", "CLI:4.x", "CLI:/", "4.x/"])
+    def test_rejected(self, monkeypatch, capsys, prefix):
+        client = _Client(EXISTING)
+        assert _run(monkeypatch, client, "--prefix", prefix) == 1
+        assert "--prefix must be" in capsys.readouterr().err
+        assert client.edits == []

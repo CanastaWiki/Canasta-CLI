@@ -3,7 +3,8 @@
 #
 # Fires on every push to main and on manual dispatch. Publishes the
 # CLI: namespace and MediaWiki:Menu-cli-reference to the wiki at
-# WIKI_API_URL.
+# WIKI_API_URL. A manual run can publish under a subpage prefix such as
+# CLI:4.x/ instead, for a release line other than the current one.
 #
 # Required secrets (set at the repo or org level):
 #   WIKI_API_URL      - e.g. https://canasta.wiki/w/api.php
@@ -21,6 +22,15 @@ on:
       - 'scripts/wiki_publish.py'
       - '.github/workflows/wiki-publish.yml'
   workflow_dispatch:
+    inputs:
+      prefix:
+        description: "Title prefix: CLI: or a subpage prefix such as CLI:4.x/"
+        required: false
+        default: "CLI:"
+      banner:
+        description: "Wikitext at the top of every page, e.g. {{4.x only}}"
+        required: false
+        default: ""
 
 # Publishing happens against an external MediaWiki via API; the
 # workflow doesn't need to write to this repo.
@@ -53,9 +63,17 @@ jobs:
         run: pip install pyyaml
 
       - name: Publish CLI reference pages
+        env:
+          PUBLISH_PREFIX: ${{ inputs.prefix || 'CLI:' }}
+          PUBLISH_BANNER: ${{ inputs.banner }}
         run: |
+          banner=()
+          if [ -n "$PUBLISH_BANNER" ]; then
+            banner=(--banner "$PUBLISH_BANNER")
+          fi
           python scripts/wiki_publish.py \
             --api "${{ env.WIKI_API_URL }}" \
             --user "${{ secrets.WIKI_BOT_USER }}" \
             --pass "${{ secrets.WIKI_BOT_PASSWORD }}" \
+            --prefix "$PUBLISH_PREFIX" "${banner[@]}" \
             --prune
