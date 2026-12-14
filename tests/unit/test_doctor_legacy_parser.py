@@ -46,9 +46,9 @@ def test_warns_only_where_the_extension_runs_under_parsoid():
 
 
 def test_each_extension_gets_its_own_reason():
-    lines = doctor._legacy_parser_warnings({"main": (True, ["ApprovedRevs", "SemanticDrilldown"])})
+    lines = doctor._legacy_parser_warnings({"main": (True, ["ApprovedRevs", "SemanticMediaWiki"])})
     assert ["newest version of files" in lines[0],
-            "ignores __SHOWINDRILLDOWN__" in lines[1]] == [True, True]
+            "stores no semantic data" in lines[1]] == [True, True]
 
 
 def _inst(monkeypatch, rc=0, out=OUT):
@@ -86,7 +86,8 @@ def test_the_probe_covers_each_extension_doctor_warns_about():
     with open(doctor.LEGACY_PARSER_PROBE, encoding="utf-8") as f:
         probe = f.read()
     needs = doctor._needs_legacy_parser()
-    assert {"SemanticMediaWiki", "SemanticDrilldown"} <= set(needs)
+    assert "SemanticMediaWiki" in needs
+    assert "SemanticDrilldown" not in needs
     assert "TitleIcon" not in needs
     assert "Lingo" not in needs
     assert "PageForms" not in needs

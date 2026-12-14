@@ -165,10 +165,10 @@ def test_semantic_mediawiki_with_parsoid_warns(inst):
 
 def test_each_extension_that_needs_the_legacy_parser_warns(inst):
     _settings(inst, ["Cite", "HeaderTabs", "NumerAlpha", "SemanticDrilldown",
-                     "TitleIcon", "Widgets"])
+                     "SemanticMediaWiki", "TitleIcon", "Widgets"])
     warnings = probe.check(str(inst))["warnings"]
-    assert [w.split(" ")[0] for w in warnings] == ["SemanticDrilldown"]
-    assert "ignores __SHOWINDRILLDOWN__" in warnings[0]
+    assert [w.split(" ")[0] for w in warnings] == ["SemanticMediaWiki"]
+    assert "stores no data" in warnings[0]
 
 
 @pytest.mark.parametrize("opt_out, warns", [
