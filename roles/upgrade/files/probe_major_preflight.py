@@ -31,9 +31,6 @@ REMOVED_SETTINGS = {
 # in MediaWiki 1.47 by default, with what each loses on the pages Parsoid
 # parses.
 NEEDS_LEGACY_PARSER = {
-    "SemanticDrilldown":
-        "Semantic Drilldown ignores __SHOWINDRILLDOWN__ and __HIDEFROMDRILLDOWN__ "
-        "on pages Parsoid parses",
     "SemanticMediaWiki": "Semantic MediaWiki stores no data from pages Parsoid parses",
 }
 LEGACY_PARSER = re.compile(r"\$wgUseParsoidParser\s*=\s*false\b", re.I)
