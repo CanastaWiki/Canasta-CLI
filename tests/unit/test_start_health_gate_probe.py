@@ -21,6 +21,9 @@ import yaml
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
 START = os.path.join(REPO_ROOT, "roles", "compose", "tasks", "start.yml")
+with open(os.path.join(REPO_ROOT, "roles", "common", "library",
+                       "canasta_web_boot.py")) as _f:
+    WEB_BOOT = _f.read()
 
 
 def _tasks():
@@ -92,9 +95,10 @@ class TestHealthWaitIsGatedOnANonEmptyStatus:
 
     def test_wait_still_waits_for_healthy(self):
         wait = _task("Wait for web container to report healthy")
-        assert "healthy" in str(wait.get("until", "")), (
-            "the gate must still wait for 'healthy' — it exists to stop "
-            "install.php racing composer"
+        assert wait["canasta_web_boot"]["check"] == "health"
+        assert ".ready" in str(wait.get("until", "")), (
+            "the gate must still wait for web to be healthy — it exists to "
+            "stop install.php racing composer"
         )
 
 
@@ -126,28 +130,30 @@ class TestPodmanDrivesTheHealthcheck:
             "Podman needs its own readiness wait; without one the gate is "
             "skipped for every container and create races composer"
         )
-        argv = " ".join(str(a) for a in wait["ansible.builtin.command"]["argv"])
-        assert "exec" in argv and "server-status" in argv, (
+        assert wait["canasta_web_boot"]["check"] == "answer", (
             "make the request from the play; podman cannot be asked to run "
             "the image's healthcheck"
         )
+        assert '"exec", container' in WEB_BOOT and "server-status" in WEB_BOOT
 
     def test_it_addresses_loopback_numerically(self):
         wait = _task("Wait for web to answer on Podman")
-        argv = " ".join(str(a) for a in wait["ansible.builtin.command"]["argv"])
+        assert wait["canasta_web_boot"]["check"] == "answer"
+        argv = WEB_BOOT
         assert "127.0.0.1/server-status" in argv, (
             "mediawiki.conf serves /server-status only when REMOTE_ADDR is "
             "exactly '127.0.0.1'; localhost resolves to ::1 first under "
             "rootless podman and falls through to MediaWiki as a 404"
         )
-        assert "localhost" not in argv, (
+        assert "localhost/server-status" not in argv, (
             "a name here reintroduces the ::1 404"
         )
 
     def test_it_waits_for_success_not_a_status_string(self):
         wait = _task("Wait for web to answer on Podman")
-        assert "rc == 0" in str(wait.get("until", "")), (
-            "the request signals readiness through its exit code"
+        assert ".ready" in str(wait.get("until", "")), (
+            "the request signals readiness through its exit code, which "
+            "the module reports as ready"
         )
 
     def test_it_cannot_fail_the_create(self):
@@ -161,12 +167,14 @@ class TestPodmanDrivesTheHealthcheck:
 
     def test_its_budget_is_bounded(self):
         wait = _task("Wait for web to answer on Podman")
-        budget = wait.get("retries", 0) * wait.get("delay", 0)
-        assert 0 < budget <= 300, (
+        limit = wait["canasta_web_boot"]["limit"]
+        assert 0 < limit <= 300, (
             "bound the wait to the image healthcheck's 5 min --start-period: "
             "past that the signal is not coming, and since overrunning only "
-            "warns, waiting longer just delays the real error"
+            "warns, waiting longer just delays the real error. The time "
+            "web's startup maintenance scripts run is not counted"
         )
+        assert ".timed_out" in str(wait.get("until", ""))
 
     def test_it_only_runs_when_no_status_is_reported(self):
         conditions = [

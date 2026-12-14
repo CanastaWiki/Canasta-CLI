@@ -256,6 +256,14 @@
     - start_quiet_when_running | default(false) | bool
     - not (_container_running | default(false) | bool)
 
+# The wait for web relays only the log lines web writes after this, so
+# starting a running instance does not repeat an earlier start's output.
+- name: Note the host's clock before starting
+  ansible.builtin.command:
+    argv: [date, "+%s"]
+  register: _start_clock
+  changed_when: false
+
 # web runs update.php for every wiki as soon as it boots, so MediaWiki's
 # database account and its grants must be in place before web starts.
 # Start the bundled database on its own and ensure the account first.
@@ -495,26 +503,29 @@
   changed_when: false
   when: _start_web_cid.stdout | trim != ''
 
-# Up to 60 retries × 10s = 10 min — comfortably above the
-# canasta-base healthcheck's 5 min --start-period plus a slow
-# first-time composer install.
+# 10 min is comfortably above the canasta-base healthcheck's 5 min
+# --start-period plus a slow first-time composer install. web runs
+# update.php before it starts Apache, which on a large wiki can take
+# hours, so the time its maintenance scripts run does not count, and
+# their output is shown as it arrives. 4320 × 10s is a 12-hour ceiling.
 #
-# failed_when: false so the fail below can name the last status;
-# exhausting the retries reports only the inspect invocation.
+# failed_when: false so the fail below can name the last status.
 - name: Wait for web container to report healthy
-  ansible.builtin.command:
-    argv:
-      - "{{ _inspect_cmd }}"
-      - inspect
-      - "-f"
-      - "{% raw %}{{.State.Health.Status}}{% endraw %}"
-      - "{{ _start_web_cid.stdout | trim }}"
+  canasta_web_boot:
+    inspect_command: "{{ _inspect_cmd }}"
+    container: "{{ _start_web_cid.stdout | trim }}"
+    check: health
+    started_after: "{{ _start_clock.stdout | trim }}"
+    limit: 600
   register: _start_web_health
   changed_when: false
   failed_when: false
-  retries: 60
+  retries: 4320
   delay: 10
-  until: _start_web_health.stdout | trim == 'healthy'
+  # A poll that returns no answer at all ends the wait too.
+  until: >-
+    'ready' not in _start_web_health
+    or _start_web_health.ready or _start_web_health.timed_out
   when:
     - _start_web_cid.stdout | trim != ''
     - _start_web_has_health.stdout | default('') | trim != ''
@@ -527,7 +538,7 @@
   when:
     - _start_web_cid.stdout | trim != ''
     - _start_web_has_health.stdout | default('') | trim != ''
-    - (_start_web_health.stdout | default('') | trim) != 'healthy'
+    - not (_start_web_health.ready | default(false))
   block:
     - name: Capture web's logs for the health-gate failure
       ansible.builtin.command:
@@ -561,8 +572,9 @@
                                  _start_composer_failed.stdout | default('')) }}
         _start_web_timeout: >-
           The 'web' container for instance '{{ instance_id }}' did not
-          report healthy within 10 minutes; its last status was
-          '{{ _start_web_health.stdout | default('') | trim | default('(none)', true) }}'.
+          report healthy within 10 minutes, not counting the time its
+          startup maintenance scripts ran; its last status was
+          '{{ _start_web_health.status | default('') | trim | default('(none)', true) }}'.
         _start_web_log_lines: "{{ (_start_web_logs.stdout | default('')).splitlines() }}"
 
     - name: Report the startup error web logged
@@ -614,24 +626,24 @@
 # /server-status must not turn a missing signal into a failed
 # create — the gate did not run on Podman at all before this, so
 # warning and continuing is never worse than the old behavior,
-# while a wait that cannot pass would be far worse. 30 × 10s
-# matches the image healthcheck's 5 min --start-period.
+# while a wait that cannot pass would be far worse. 5 min matches
+# the image healthcheck's --start-period; as above, the time web's
+# startup maintenance scripts run does not count.
 - name: Wait for web to answer on Podman
-  ansible.builtin.command:
-    argv:
-      - "{{ _inspect_cmd }}"
-      - exec
-      - "{{ _start_web_cid.stdout | trim }}"
-      - wget
-      - "-q"
-      - "--method=HEAD"
-      - "127.0.0.1/server-status"
+  canasta_web_boot:
+    inspect_command: "{{ _inspect_cmd }}"
+    container: "{{ _start_web_cid.stdout | trim }}"
+    check: answer
+    started_after: "{{ _start_clock.stdout | trim }}"
+    limit: 300
   register: _start_web_podman_ready
   changed_when: false
   failed_when: false
-  retries: 30
+  retries: 4320
   delay: 10
-  until: _start_web_podman_ready.rc == 0
+  until: >-
+    'ready' not in _start_web_podman_ready
+    or _start_web_podman_ready.ready or _start_web_podman_ready.timed_out
   when:
     - _start_web_cid.stdout | trim != ''
     - (_start_web_has_health.stdout | default('') | trim) == ''
@@ -640,13 +652,16 @@
 - name: Report that web never answered on Podman
   ansible.builtin.debug:
     msg: >-
-      web did not answer /server-status within 5 minutes, so the
+      web did not answer /server-status within 5 minutes, not counting
+      the time its startup maintenance scripts ran, so the
       readiness gate is being skipped. A custom image that does not
       serve /server-status is expected here. On the stock image this
       means web is still starting, and the MediaWiki installer may
       race composer — check the container logs if create then fails
       on a missing vendor/ file.
-  when: (_start_web_podman_ready.rc | default(0)) != 0
+  when:
+    - _start_web_podman_ready is not skipped
+    - not (_start_web_podman_ready.ready | default(false))
 
 # The account lives in the database server, so a restored or rebuilt db
 # volume can lack it while .env still names it. Put it back on every

@@ -58,7 +58,26 @@ class CallbackModule(CallbackBase):
         "Please note that mailing",
     )
 
+    # Modules polled with `until` whose `output` is shown on every poll, so
+    # a long wait shows its progress as it goes.
+    _RELAYING_MODULES = ("canasta_web_boot",)
+
+    def _relay_output(self, result):
+        task = getattr(result, "_task", None)
+        action = str(getattr(task, "action", "") or "")
+        if action.rsplit(".", 1)[-1] not in self._RELAYING_MODULES:
+            return False
+        output = result._result.get("output")
+        if output:
+            self._display.display(str(output))
+        return True
+
+    def v2_runner_retry(self, result):
+        self._relay_output(result)
+
     def v2_runner_on_ok(self, result, *args, **kwargs):
+        if self._relay_output(result):
+            return
         # Only show output from debug tasks (filter Ansible internal messages)
         # result may be a CallbackTaskResult or a Task for implicit tasks
         if hasattr(result, '_task'):

@@ -146,4 +146,4 @@ class TestBothWaysAStartFailsReachIt:
     def test_the_health_gate_conditions_are_unchanged(self):
         conds = [str(c) for c in _named(START, "Fail when web never reported healthy")["when"]]
         assert any("_start_web_cid.stdout" in c for c in conds)
-        assert any("!= 'healthy'" in c for c in conds)
+        assert any("_start_web_health.ready" in c for c in conds)

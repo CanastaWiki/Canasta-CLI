@@ -321,3 +321,32 @@ class TestRunnerItemOnOk:
             self._item(msg="All items completed", results=[{"msg": "a"}])
         )
         assert cb._captured == []
+
+
+class TestRelayingModules:
+    """canasta_web_boot is polled with `until`; its output is shown on
+    every poll, so a long start shows its update.php output as it goes."""
+
+    def _poll(self, action, **fields):
+        return SimpleNamespace(_result=dict(fields),
+                               _task=SimpleNamespace(action=action))
+
+    def test_each_retry_shows_its_output(self):
+        cb = _make_callback()
+        cb.v2_runner_retry(self._poll("canasta_web_boot", output="line one"))
+        cb.v2_runner_retry(self._poll("canasta_web_boot", output=""))
+        cb.v2_runner_retry(self._poll("canasta_web_boot", output="line two"))
+        assert [m for m, _, _ in cb._captured] == ["line one", "line two"]
+
+    def test_the_last_poll_shows_its_output(self):
+        cb = _make_callback()
+        cb.v2_runner_on_ok(self._poll("canasta_web_boot",
+                                      output="Auto-update completed"))
+        assert [m for m, _, _ in cb._captured] == ["Auto-update completed"]
+
+    def test_other_modules_retries_stay_quiet(self):
+        cb = _make_callback()
+        cb.v2_runner_retry(self._poll("ansible.builtin.command",
+                                      output="x", stdout="starting"))
+        cb.v2_runner_on_ok(self._poll("ansible.builtin.command", stdout="x"))
+        assert cb._captured == []
