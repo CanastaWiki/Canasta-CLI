@@ -776,11 +776,9 @@ commands:
       publicly trusted), the HAProxy edge (whether it,
       acme.sh and the instance's CrowdSec bouncer are running, whether the
       instance is among its members, each hostname's certificate, and
-      whether it can see visitors' addresses), whether the web container's startup `composer update` failed,
+      whether it can see visitors' addresses), whether the web container's startup `composer update` failed, and
       whether the web container is crash-looping or failing its health
-      check, with the startup error from its log and how to fix it, and
-      each wiki that loads an extension that needs the legacy parser while
-      it parses pages with Parsoid (`$wgUseParsoidParser`).
+      check, with the startup error from its log and how to fix it.
     examples:
       - "canasta doctor"
       - "canasta doctor --host prod1.example.com"
@@ -1006,11 +1004,8 @@ commands:
       `php8.2` packages or
       `/etc/php/8.2` in `docker-compose.override.yml`, `config/sidecars.yaml`,
       a `Dockerfile` in the instance directory or an image build argument.
-      Settings that MediaWiki 1.44 removed, `CANASTA_ELASTICSEARCH_IMAGE`, an
-      image built from source, and an extension that needs the legacy parser
-      enabled without `$wgUseParsoidParser = false` are named for a look
-      before the move. 1.47 parses pages with Parsoid by default, which
-      Semantic MediaWiki does not fully work with.
+      Settings that MediaWiki 1.44 removed, `CANASTA_ELASTICSEARCH_IMAGE` and
+      an image built from source are named for a look before the move.
       `--dry-run --allow-major` runs the checks of the installed version and
       changes nothing.
 
@@ -1501,11 +1496,6 @@ commands:
       load. If applying the change or `update.php`
       fails, what the command enabled is disabled again so the wikis keep
       loading.
-
-      Enabling an extension that needs the legacy parser warns for each wiki
-      that parses pages with Parsoid, which MediaWiki 1.47 does by default.
-      Semantic MediaWiki, for example, stores no semantic data there. Set
-      `$wgUseParsoidParser = false` for that wiki to keep the legacy parser.
     examples:
       - "canasta extension enable VisualEditor,Cite"
     playbook: extension_enable.yml
