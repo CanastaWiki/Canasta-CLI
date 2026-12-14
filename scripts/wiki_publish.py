@@ -19,6 +19,10 @@ Usage:
         --user User@BotName \
         --pass botpassword \
         --prune
+
+    # Publish an older release line's reference beside the current one
+    python scripts/wiki_publish.py --prefix CLI:4.x/ \
+        --banner '{{4.x only}}' --api ... --user ... --pass ... --prune
 """
 
 import argparse
@@ -38,7 +42,12 @@ import wiki_http  # noqa: E402
 REPO_ROOT = os.path.dirname(SCRIPT_DIR)
 DEFINITIONS_PATH = os.path.join(REPO_ROOT, "meta", "command_definitions.yml")
 
-PAGE_PREFIX = "CLI:"
+DEFAULT_PAGE_PREFIX = "CLI:"
+# Set from --prefix. Another prefix is a subpage of the CLI namespace,
+# such as 'CLI:4.x/', so one release line's reference can sit beside
+# the current line's top-level pages.
+PAGE_PREFIX = DEFAULT_PAGE_PREFIX
+MENU_PAGE = "MediaWiki:Menu-cli-reference"
 EDIT_DELAY = 2  # seconds between edits
 
 # The API caps content fetches per request; 20 keeps every batch a single
@@ -807,10 +816,7 @@ def generate_all_pages(data):
                                 "***** %s | canasta %s %s %s"
                                 % (leaf_link, name, sub, leaf)
                             )
-    pages.append((
-        "MediaWiki:Menu-cli-reference",
-        "\n".join(menu_lines),
-    ))
+    pages.append((MENU_PAGE, "\n".join(menu_lines)))
 
     return pages
 
@@ -971,6 +977,7 @@ class MediaWikiClient:
 
 
 def main():
+    global PAGE_PREFIX
     parser = argparse.ArgumentParser(
         description="Generate and publish Canasta CLI wiki reference"
     )
@@ -987,7 +994,27 @@ def main():
         help="Delete CLI: pages that are no longer generated "
              "(orphans from renamed/removed commands)",
     )
+    parser.add_argument(
+        "--prefix", default=DEFAULT_PAGE_PREFIX,
+        help="Title prefix for the pages: 'CLI:' (default) or a subpage "
+             "prefix such as 'CLI:4.x/'. A subpage prefix publishes no "
+             "sidebar menu, and --prune then deletes only pages under it",
+    )
+    parser.add_argument(
+        "--banner",
+        help="Wikitext to put at the top of every page, such as a "
+             "template naming the release line",
+    )
     args = parser.parse_args()
+
+    if not _valid_prefix(args.prefix):
+        print(
+            "Error: --prefix must be '%s' or '%s<name>/'"
+            % (DEFAULT_PAGE_PREFIX, DEFAULT_PAGE_PREFIX),
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    PAGE_PREFIX = args.prefix
 
     if not args.dry_run and not (args.api and args.user and args.password):
         print(
@@ -998,6 +1025,15 @@ def main():
 
     data = load_definitions()
     pages = generate_all_pages(data)
+    if PAGE_PREFIX != DEFAULT_PAGE_PREFIX:
+        # The wiki's sidebar shows the one menu page, which belongs to
+        # the top-level reference; the prefixed root page is the index.
+        pages = [(t, c) for t, c in pages if t != MENU_PAGE]
+    if args.banner:
+        pages = [
+            (t, c if t == MENU_PAGE else args.banner + "\n" + c)
+            for t, c in pages
+        ]
 
     if args.out:
         os.makedirs(args.out, exist_ok=True)
@@ -1089,10 +1125,31 @@ def _normalize_title(title):
     return prefix + name
 
 
+def _valid_prefix(prefix):
+    """'CLI:' itself, or a subpage prefix under it ending in '/'."""
+    if prefix == DEFAULT_PAGE_PREFIX:
+        return True
+    rest = prefix[len(DEFAULT_PAGE_PREFIX):]
+    return (prefix.startswith(DEFAULT_PAGE_PREFIX) and rest.endswith("/")
+            and rest.strip("/") != "")
+
+
+def _in_prune_scope(title):
+    """Whether this run owns `title`. A subpage-prefixed run owns the
+    pages under its prefix. The top-level run owns every other page in
+    the namespace except subpages, which another release line's run
+    publishes; a command title never contains '/'."""
+    if PAGE_PREFIX != DEFAULT_PAGE_PREFIX:
+        return _normalize_title(title).startswith(
+            _normalize_title(PAGE_PREFIX))
+    return "/" not in title.partition(":")[2]
+
+
 def prune_orphans(client, pages):
     """Delete CLI: pages on the wiki that the current run no longer
-    generates. Returns the number of deletion errors."""
-    ns_name = PAGE_PREFIX.rstrip(":")
+    generates, among the pages this run owns (see _in_prune_scope).
+    Returns the number of deletion errors."""
+    ns_name = DEFAULT_PAGE_PREFIX.rstrip(":")
     ns_id = client.resolve_namespace_id(ns_name)
     if ns_id is None:
         print(
@@ -1103,7 +1160,8 @@ def prune_orphans(client, pages):
         return 0
 
     generated = {_normalize_title(title) for title, _ in pages}
-    existing = client.list_pages_in_namespace(ns_id)
+    existing = [t for t in client.list_pages_in_namespace(ns_id)
+                if _in_prune_scope(t)]
     orphans = [t for t in existing if _normalize_title(t) not in generated]
 
     if not orphans:
