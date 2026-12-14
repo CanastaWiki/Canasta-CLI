@@ -1235,11 +1235,8 @@ commands:
       `php8.2` packages or
       `/etc/php/8.2` in `docker-compose.override.yml`, `config/sidecars.yaml`,
       a `Dockerfile` in the instance directory or an image build argument.
-      Settings that MediaWiki 1.44 removed, `CANASTA_ELASTICSEARCH_IMAGE`, an
-      image built from source, and an extension that needs the legacy parser
-      enabled without `$wgUseParsoidParser = false` are named for a look
-      before the move. 1.47 parses pages with Parsoid by default, which
-      Semantic MediaWiki does not fully work with.
+      Settings that MediaWiki 1.44 removed, `CANASTA_ELASTICSEARCH_IMAGE` and
+      an image built from source are named for a look before the move.
       `--dry-run --allow-major` runs the checks of the installed version and
       changes nothing.
 

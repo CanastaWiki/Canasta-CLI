@@ -143,51 +143,14 @@ def test_an_elasticsearch_image_warns(inst):
     assert found["warnings"][0].startswith("CANASTA_ELASTICSEARCH_IMAGE is set")
 
 
-def _parser_warnings(found):
-    return [w for w in found["warnings"] if "$wgUseParsoidParser" in w]
-
-
 def _cache_prefix_warnings(found):
     return [w for w in found["warnings"] if "$wgCachePrefix" in w]
 
 
-def test_semantic_mediawiki_with_parsoid_warns(inst):
-    _settings(inst, ["Cite", "SemanticMediaWiki"])
-    _write(inst, "config/settings/wikis/docs/Semantic.php",
-           "<?php\nwfLoadExtension( 'SemanticMediaWiki' );\n")
-    found = probe.check(str(inst))
-    assert found["blockers"] == []
-    warnings = _parser_warnings(found)
-    assert len(warnings) == 1
-    assert warnings[0].startswith(
-        "SemanticMediaWiki is enabled for all wikis, wiki 'docs'.")
-
-
-def test_each_extension_that_needs_the_legacy_parser_warns(inst):
-    _settings(inst, ["Cite", "HeaderTabs", "NumerAlpha", "SemanticDrilldown",
-                     "SemanticMediaWiki", "TitleIcon", "Widgets"])
-    warnings = probe.check(str(inst))["warnings"]
-    assert [w.split(" ")[0] for w in warnings] == ["SemanticMediaWiki"]
-    assert "stores no data" in warnings[0]
-
-
-@pytest.mark.parametrize("opt_out, warns", [
-    ("config/settings/global/Parser.php", False),
-    ("config/settings/wikis/docs/Parser.php", False),
-    ("config/settings/wikis/other/Parser.php", True),
-])
-def test_the_legacy_parser_opt_out_silences_the_warning(inst, opt_out, warns):
-    _settings(inst, ["Cite"])
-    _settings(inst, ["SemanticMediaWiki"], wiki="docs")
-    _write(inst, opt_out, "<?php\n$wgUseParsoidParser = false;\n")
-    assert bool(_parser_warnings(probe.check(str(inst)))) is warns
-
-
-def test_a_commented_out_opt_out_does_not_count(inst):
-    _settings(inst, ["SemanticMediaWiki"])
-    _write(inst, "config/settings/global/Parser.php",
-           "<?php\n// $wgUseParsoidParser = false;\n")
-    assert len(_parser_warnings(probe.check(str(inst)))) == 1
+def test_no_extension_is_warned_about_the_parser(inst):
+    _settings(inst, ["ApprovedRevs", "BootstrapComponents", "PageImages",
+                     "SemanticDrilldown", "SemanticMediaWiki"])
+    assert probe.check(str(inst))["warnings"] == []
 
 
 def test_semantic_mediawiki_needs_no_cache_prefix(inst):
