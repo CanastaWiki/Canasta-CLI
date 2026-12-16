@@ -2,10 +2,10 @@
 name: Integration Tests
 
 # Integration tests create real Canasta instances and take minutes each, so
-# they run on push to main and on demand, not on pull requests.
+# they run on push to main and 4.x and on demand, not on pull requests.
 on:
   push:
-    branches: [main]
+    branches: [main, 4.x]
   # Manual trigger for re-running the full suite. Kubernetes support is
   # deprecated, so its jobs run only on the weekly schedule and when a
   # manual run asks for them.

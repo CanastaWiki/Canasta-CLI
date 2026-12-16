@@ -8,6 +8,8 @@
 #   - push to main: builds image, tags it 'main' + 'latest'. If the
 #     pushed commit changed VERSION, additionally tags 'X.Y.Z' / 'X.Y'
 #     and pushes a 'vX.Y.Z' git tag (so 'git checkout vX.Y.Z' works).
+#   - push to 4.x, the 4.x maintenance line: the same, except that it
+#     tags '4.x' in place of 'main' and never tags 'latest'.
 #   - push of a v* git tag: builds image, tags it 'X.Y.Z' / 'X.Y' via
 #     the metadata-action's semver patterns. Useful as a manual escape
 #     hatch; the auto-tag flow above is the normal path.
@@ -22,7 +24,7 @@ name: Docker Image
 
 on:
   push:
-    branches: [main]
+    branches: [main, 4.x]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -58,7 +60,8 @@ jobs:
         id: check
         run: |
           if [[ "${{ github.event_name }}" == "push" \
-             && "${{ github.ref }}" == "refs/heads/main" ]] \
+             && ( "${{ github.ref }}" == "refs/heads/main" \
+                  || "${{ github.ref }}" == "refs/heads/4.x" ) ]] \
              && git diff HEAD~1 --name-only 2>/dev/null \
                 | grep -q '^VERSION$'; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
