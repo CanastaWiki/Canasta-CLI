@@ -1205,7 +1205,9 @@ def _import(tmp_path, files, env=None, hosts=("example.com",)):
         run, "docker", str(edge), "one", path, "docker compose")
 
 
-def test_caddy_certificates_become_edge_pems_and_acme_records(tmp_path):
+def test_caddy_certificates_become_edge_pems_and_acme_records(tmp_path, monkeypatch):
+    # A clock at notBefore, so the renewal date is still ahead.
+    monkeypatch.setattr(mod.time, "time", lambda: 1792207654)
     _, edge, imported = _import(tmp_path, {
         "%s/example.com/example.com.crt" % LE: CHAIN,
         "%s/example.com/example.com.key" % LE: EC_KEY,
