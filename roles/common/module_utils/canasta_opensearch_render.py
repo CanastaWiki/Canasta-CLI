@@ -34,13 +34,15 @@ _HEAP = re.compile(r"^([1-9][0-9]*)([mMgG])$")
 
 # The cluster actions CirrusSearch needs beyond its own indexes, as tested
 # against REL1_47: health and plugin checks, bulk writes, reindexing, and
-# multi-get, multi-search and scrolling.
+# multi-get, multi-search, multi-term-vectors (a "morelike:" search fetches
+# the named page's terms with one) and scrolling.
 INSTANCE_CLUSTER_PERMISSIONS = [
     "cluster_monitor",
     "indices:data/write/bulk",
     "indices:data/write/reindex",
     "indices:data/read/mget",
     "indices:data/read/msearch",
+    "indices:data/read/mtv",
     "indices:data/read/scroll",
     "indices:data/read/scroll/clear",
 ]

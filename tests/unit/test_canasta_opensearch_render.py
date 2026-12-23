@@ -103,3 +103,7 @@ def test_an_instance_role_reaches_only_its_own_indexes():
     assert role["index_permissions"] == [
         {"index_patterns": ["tok1_*"], "allowed_actions": ["indices_all"]}]
     assert "cluster_all" not in role["cluster_permissions"]
+
+
+def test_an_instance_role_can_fetch_term_vectors_for_morelike():
+    assert "indices:data/read/mtv" in render.instance_role("tok1")["cluster_permissions"]
