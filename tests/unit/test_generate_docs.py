@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 
+import pytest
 import yaml
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts"))
@@ -122,6 +123,25 @@ class TestCommandToText:
         text = generate_docs.command_to_text(SAMPLE_DEFINITIONS["commands"][0])
         assert "--id" in text
         assert "(required)" in text
+
+
+class TestHyphenatedCommandNames:
+    @pytest.mark.parametrize("name, typed", [
+        ("wiki_check", "canasta wiki-check"),
+        ("gitops_fix_submodules", "canasta gitops fix-submodules"),
+        ("backup_schedule_set", "canasta backup schedule set"),
+    ])
+    def test_named_as_typed(self, name, typed):
+        cmd = {"name": name, "description": "Does it"}
+        assert generate_docs.command_to_markdown(cmd).startswith("# %s\n" % typed)
+        assert generate_docs.command_to_text(cmd).startswith("%s - " % typed)
+        assert "[%s](%s.md)" % (typed, name) in generate_docs.generate_index([cmd])
+
+    def test_required_unless_names_the_flag_as_typed(self):
+        cmd = {"name": "x", "parameters": [
+            {"name": "key", "required_unless": "gpg_user"}]}
+        assert "| Unless --gpg-user |" in generate_docs.command_to_markdown(cmd)
+        assert "(required unless --gpg-user)" in generate_docs.command_to_text(cmd)
 
 
 class TestGenerateIndex:

@@ -18,6 +18,9 @@ import sys
 
 import yaml
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from wiki_publish import cmd_display_name
+
 
 def load_definitions(path):
     """Load command definitions from YAML file."""
@@ -58,7 +61,7 @@ def required_first(params):
 
 def command_to_markdown(cmd, global_flags=None):
     """Generate Markdown documentation for a single command."""
-    name = cmd["name"].replace("_", " ")
+    name = cmd_display_name(cmd["name"])
     lines = []
     lines.append("# canasta %s" % name)
     lines.append("")
@@ -93,7 +96,7 @@ def command_to_markdown(cmd, global_flags=None):
             ptype = format_type_default(p)
             required = "Yes" if p.get("required") else ""
             if p.get("required_unless"):
-                required = "Unless --%s" % p["required_unless"]
+                required = "Unless --%s" % p["required_unless"].replace("_", "-")
             desc = p.get("description", "")
             if p.get("sensitive"):
                 desc += " (auto-generated if not provided)"
@@ -113,7 +116,7 @@ def command_to_markdown(cmd, global_flags=None):
 
 def command_to_text(cmd, global_flags=None):
     """Generate plain text help for a single command (used by wrapper --help)."""
-    name = cmd["name"].replace("_", " ")
+    name = cmd_display_name(cmd["name"])
     lines = []
     lines.append("canasta %s - %s" % (name, cmd.get("description", "")))
     lines.append("")
@@ -137,7 +140,7 @@ def command_to_text(cmd, global_flags=None):
             flag = format_flag_name(p)
             required = " (required)" if p.get("required") else ""
             if p.get("required_unless"):
-                required = " (required unless --%s)" % p["required_unless"]
+                required = " (required unless --%s)" % p["required_unless"].replace("_", "-")
             desc = p.get("description", "")
             lines.append("  %-30s %s%s" % (flag, desc, required))
         lines.append("")
@@ -160,7 +163,7 @@ def generate_index(commands):
     lines.append("| Command | Description |")
     lines.append("|---------|-------------|")
     for cmd in commands:
-        name = cmd["name"].replace("_", " ")
+        name = cmd_display_name(cmd["name"])
         link = cmd["name"]
         desc = cmd.get("description", "")
         lines.append("| [canasta %s](%s.md) | %s |" % (name, link, desc))

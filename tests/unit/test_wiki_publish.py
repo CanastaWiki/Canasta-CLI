@@ -177,7 +177,7 @@ class TestRootPageCoverage:
         for _heading, names in wp.CMD_GROUPS:
             for name in names:
                 if name in wp.SUBCOMMAND_GROUPS or _has_command(name):
-                    if "|canasta %s]]" % name not in root:
+                    if "|canasta %s]]" % wp.cmd_display_name(name) not in root:
                         missing.append(name)
         assert not missing, (
             "root page missing entries:\n  " + "\n  ".join(missing)
@@ -840,6 +840,10 @@ class TestEveryCommandLinkedFromIndex:
             assert ("canasta " + cmd) in root, "root page missing leaf %s" % cmd
         for name in sorted(self._must_be_linked()):
             assert ("canasta " + name) in menu, "menu missing %s" % name
+
+    def test_root_page_names_hyphenated_commands_as_typed(self):
+        root = dict(wp.generate_all_pages(wp.load_definitions()))["CLI:canasta"]
+        assert "[[CLI:canasta wiki-check|canasta wiki-check]]" in root
 
     def test_previously_orphaned_commands_now_linked(self):
         # Regression: these were omitted from CMD_GROUPS, leaving

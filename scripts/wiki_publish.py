@@ -702,7 +702,8 @@ def generate_all_pages(data):
                 continue
             sep = " — " + _backticks_to_code(desc) if desc else ""
             root_lines.append(
-                "* [[%s|canasta %s]]%s" % (link, name, sep)
+                "* [[%s|canasta %s]]%s"
+                % (link, cmd_display_name(name), sep)
             )
         root_lines.append("")
     root_lines.append("{{Reference Manual}}")
