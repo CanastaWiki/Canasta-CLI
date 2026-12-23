@@ -55,6 +55,14 @@ def test_text_is_rewritten_in_place():
         "A=1\nTLS_MODE=off\nTRUSTED_PROXIES=10.0.0.0/8\n# CADDY_TLS_MODE=custom\n")
 
 
+@pytest.mark.parametrize("raw", ['"off"', "'off'", ' "off" ', '"off"\r'])
+def test_a_quoted_plain_http_setting_becomes_tls_mode_off(raw):
+    # Compose reads CADDY_AUTO_HTTPS="off" as off, and so do the .env
+    # readers; the rewrite must not drop it without writing TLS_MODE=off.
+    text = "A=1\nCADDY_TLS_MODE=internal\nCADDY_AUTO_HTTPS=%s\n" % raw
+    assert canasta_env_keys.modernize_text(text) == "A=1\nTLS_MODE=off\n"
+
+
 def test_edge_reads_an_unmigrated_env(tmp_path):
     # The upgrade plans the edge move before its migrations run: an
     # instance on internal certificates must not be read as acme.
