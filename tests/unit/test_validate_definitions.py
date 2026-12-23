@@ -219,7 +219,7 @@ class TestDispatchChecks:
         assert validate_definitions.check_dispatch({}, param, path) == []
 
     def test_an_unrelated_membership_test_is_not_a_dispatch(self, tmp_dir):
-        # _purge_host.yml has `'Deleted' in _purge_crictl.stdout`, which
+        # A check like `'Deleted' in _crictl.stdout`, which
         # is a string test on command output, not a package branch.
         path = self._write(tmp_dir, self.IDIOM + """
 - name: Unrelated

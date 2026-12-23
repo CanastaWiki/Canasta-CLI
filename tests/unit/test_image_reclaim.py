@@ -3,8 +3,8 @@
 The removal loop relied on Docker refusing to delete an in-use image. That
 guard only covers images a container object references, and `canasta stop`
 runs `docker compose down`, which removes the containers. A stopped instance
-therefore had nothing holding its image, and `canasta upgrade --purge`
-deleted the image the upgrade had just refreshed it to.
+therefore had nothing holding its image, and the prune after
+`canasta upgrade` deleted the image the upgrade had just refreshed it to.
 
 The pins recorded in each instance's .env are the durable record, so they
 decide what stays.

@@ -119,7 +119,7 @@ class TestThePlaybookFails:
         names = _names(UPGRADE_PLAY)
         assert names.index("Upgrade instances") < names.index(
             "Fail if any instance failed to upgrade")
-        assert names.index("Purge superseded images") < names.index(
+        assert names.index("Prune superseded images") < names.index(
             "Fail if any instance failed to upgrade")
 
     def test_the_failure_lists_each_instance(self):
@@ -143,3 +143,21 @@ class TestTheBuildErrorIsShown:
         assert "'web'" in msg and "'site'" in msg
         assert "line 39" in msg
         assert "line 19\n" not in msg
+
+
+class TestThePruneRunsByDefault:
+    """Superseded images are pruned unless --keep-images is passed, both in
+    the upgrade itself and in the dry run's report of it."""
+
+    @staticmethod
+    def _runs(task, variables):
+        return _template("{{ " + task["when"] + " }}", variables) is True
+
+    def test_the_prune_runs_without_the_flag(self):
+        for name in ("Prune superseded images", "Report prune that would run"):
+            assert self._runs(_task(UPGRADE_PLAY, name), {}), name
+
+    def test_keep_images_skips_the_prune(self):
+        for name in ("Prune superseded images", "Report prune that would run"):
+            assert not self._runs(
+                _task(UPGRADE_PLAY, name), {"keep_images": True}), name

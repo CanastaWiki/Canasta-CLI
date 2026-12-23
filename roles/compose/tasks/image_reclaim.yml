@@ -14,7 +14,7 @@
 # compose down`, removing the containers. The recorded pins are the durable
 # record, so they decide what stays.
 #
-# Shared by `canasta image prune` and `canasta upgrade --purge`.
+# Shared by `canasta image prune` and `canasta upgrade`.
 
 # Deliberately unfiltered. The registry stores a canonical 'user@fqdn' host,
 # while --host is whatever the operator typed — often an SSH alias that

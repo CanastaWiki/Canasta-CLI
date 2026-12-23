@@ -1,15 +1,15 @@
 ---
 # Reclaim images on a single host after every instance on it has upgraded.
-# Called once per distinct host from upgrade.yml when --purge is passed.
-# Input: _purge_host_name (registry host string: 'localhost' or 'user@host')
+# Called once per distinct host from upgrade.yml unless --keep-images is passed.
+# Input: _prune_host_name (registry host string: 'localhost' or 'user@host')
 
-- name: "Purging superseded images on host '{{ _purge_host_name }}'"
+- name: "Pruning superseded images on host '{{ _prune_host_name }}'"
   ansible.builtin.debug:
-    msg: "Reclaiming images superseded by the upgrade on {{ _purge_host_name }}..."
+    msg: "Reclaiming images superseded by the upgrade on {{ _prune_host_name }}..."
 
 - name: Point the connection at the host
   ansible.builtin.set_fact:
-    _instance_host: "{{ _purge_host_name }}"
+    _instance_host: "{{ _prune_host_name }}"
 
 - name: Switch connection to the host
   ansible.builtin.include_tasks: "{{ canasta_root }}/roles/common/tasks/switch_connection.yml"
@@ -18,4 +18,4 @@
   ansible.builtin.include_tasks: >-
     {{ canasta_root }}/roles/compose/tasks/image_reclaim.yml
   vars:
-    _reclaim_host_name: "{{ _purge_host_name }}"
+    _reclaim_host_name: "{{ _prune_host_name }}"

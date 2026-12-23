@@ -83,14 +83,14 @@
         loop_var: _inst
         label: "{{ _inst.key }}"
 
-    - name: Report purge that would run
+    - name: Report prune that would run
       ansible.builtin.debug:
         msg: >-
-          Dry run - would then purge images superseded by the upgrade on:
+          Dry run - would then prune images superseded by the upgrade on:
           {{ _upgrade_instances.instances.values()
              | map(attribute='host') | map('default', 'localhost')
              | unique | list | join(', ') }}
-      when: purge | default(false) | bool
+      when: not (keep_images | default(false) | bool)
 
 - name: Upgrade each instance
   when: not (dry_run | default(false) | bool)
@@ -134,18 +134,18 @@
           again after 'canasta start' to complete it.
       when: (_upgrade_db_move_pending | default([]) | length) > 0
 
-    # --- Purge superseded images (--purge) ---
+    # --- Prune superseded images (skipped with --keep-images) ---
     # Runs once per distinct host after all its instances have upgraded, so
     # the per-host prune / registry restart happens once, not per instance.
-    - name: Purge superseded images
-      ansible.builtin.include_tasks: _purge_host.yml
+    - name: Prune superseded images
+      ansible.builtin.include_tasks: _prune_host.yml
       loop: >-
         {{ _upgrade_instances.instances.values()
            | map(attribute='host') | map('default', 'localhost')
            | unique | list }}
       loop_control:
-        loop_var: _purge_host_name
-      when: purge | default(false) | bool
+        loop_var: _prune_host_name
+      when: not (keep_images | default(false) | bool)
 
     - name: Fail if any instance failed to upgrade
       ansible.builtin.fail:

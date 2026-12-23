@@ -1024,17 +1024,20 @@ commands:
       instance for the move. Otherwise it names each such instance, upgrades
       none, and says how to go back and move through the checks.
 
-      Pass --purge to reclaim disk after the upgrade: each upgraded host has
-      the Canasta images the upgrade superseded removed (never one an instance
-      on that host is pinned to, running or stopped), dangling sidecar-rebuild
-      layers pruned. Volumes are never touched. `canasta image prune`
-      runs the same reclaim on one host without upgrading anything.
+      After the upgrade, each upgraded host has the Canasta images the
+      upgrade superseded removed (never one an instance on that host is
+      pinned to, running or stopped) and its dangling images pruned,
+      including dangling images that are not Canasta's. Volumes are never
+      touched. Pass --keep-images to leave every image in place, for example
+      to keep the earlier image on hand for a restore after a major move.
+      `canasta image prune` runs the same reclaim on one host without
+      upgrading anything.
     examples:
       - "canasta upgrade"
       - "canasta upgrade --allow-major"
       - "canasta upgrade --dev"
       - "canasta upgrade --dry-run"
-      - "canasta upgrade --purge"
+      - "canasta upgrade --keep-images"
     playbook: upgrade.yml
     parameters:
       - name: dry_run
@@ -1049,10 +1052,10 @@ commands:
         type: bool
         default: false
         description: "Allow upgrading across a major version boundary to the latest release overall (may include breaking changes)"
-      - name: purge
+      - name: keep_images
         type: bool
         default: false
-        description: "After upgrading, reclaim disk by removing images the upgrade superseded (never removes in-use images or volumes)"
+        description: "Do not prune the images the upgrade superseded"
       - name: skip_backup
         type: bool
         default: false
