@@ -81,12 +81,12 @@ class TestExternalDb:
         facts = _run(tmp_path, ["USE_EXTERNAL_DB=true",
                                 "MYSQL_HOST=db.example.com"])
         assert facts == {"root": CLI_PW, "wiki": "wiki-pw",
-                         "user": "mediawiki_my_site"}
+                         "user": "mediawiki_my_site_ea5b0928"}
 
     def test_mediawiki_gets_its_own_account(self, tmp_path):
         facts = _run(tmp_path, EXTERNAL)
         assert facts == {"root": FILE_PW, "wiki": "wiki-pw",
-                         "user": "mediawiki_my_site"}
+                         "user": "mediawiki_my_site_ea5b0928"}
 
     def test_wikidbuser_names_the_account(self, tmp_path):
         facts = _run(tmp_path, EXTERNAL, wikidbuser="wikiacct")

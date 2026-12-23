@@ -7,6 +7,7 @@ the script makes, plus structural checks on how the account is wired in.
 """
 
 import os
+import re
 import subprocess
 import sys
 
@@ -18,6 +19,8 @@ from ansible.template import Templar, trust_as_template
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
 sys.path.insert(0, REPO_ROOT)
+
+from filter_plugins.canasta_databases import canasta_wiki_db_user
 
 
 SCRIPT = os.path.join(REPO_ROOT, "roles", "compose", "files", "scripts",
@@ -72,6 +75,25 @@ def db(tmp_path):
                                     capture_output=True, text=True, env=env)
         return result, (tmp_path / "sql").read_text()
     return run
+
+
+class TestAccountName:
+    def test_bundled_database_uses_the_default_account(self):
+        assert canasta_wiki_db_user("my-site", False) == "mediawiki"
+
+    def test_external_database_names_the_account_for_the_instance(self):
+        assert canasta_wiki_db_user("site_1", True) == "mediawiki_site_1"
+
+    @pytest.mark.parametrize("ids", [
+        ("history-department-wiki-prod", "history-department-wiki-test"),
+        ("history_department_wiki_prod", "history_department_wiki_test"),
+        ("my-site", "my_site"),
+    ])
+    def test_instances_never_share_an_account(self, ids):
+        names = [canasta_wiki_db_user(i, True) for i in ids]
+        assert len(set(names)) == len(ids)
+        for name in names:
+            assert re.fullmatch(r"mediawiki_[A-Za-z0-9_]{1,22}", name)
 
 
 class TestTheScript:

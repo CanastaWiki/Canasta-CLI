@@ -362,7 +362,8 @@ commands:
         description: >-
           Database account MediaWiki connects with (default: mediawiki, or
           mediawiki_<id> on an external database, since
-          the server can serve other instances). The CLI creates it with
+          the server can serve other instances; a hash is added if the
+          ID has hyphens or is long). The CLI creates it with
           access to the instance's wiki databases only, logging in to an
           external database as the env file's MYSQL_USER. Pass root to
           start MediaWiki on the database administrator account; the next

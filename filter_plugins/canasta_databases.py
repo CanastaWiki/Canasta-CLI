@@ -3,6 +3,7 @@
 # Loaded via the `filter_plugins` path in ansible.cfg (role-local plugin
 # auto-discovery does not fire under include_role / include_tasks).
 
+import hashlib
 import importlib.util
 import os
 import re
@@ -83,12 +84,19 @@ def canasta_wiki_db_user(instance_id, external):
     `mediawiki`. An external server can serve several instances, each of
     which sets its account's password and grants, so there it is
     `mediawiki_<instance id>`, with characters an account name may not have
-    replaced by `_`.
+    replaced by `_`. An ID that this changes or that is too long gets a
+    hash of the ID at the end, so that two instances never share an account:
+    each start resets the account's password and revokes its other grants.
     """
     if not external:
         return "mediawiki"
-    name = "mediawiki_" + re.sub(r"[^A-Za-z0-9_]", "_", str(instance_id))
-    return name[:_ACCOUNT_NAME_MAX]
+    instance_id = str(instance_id)
+    plain = "mediawiki_" + instance_id
+    name = re.sub(r"[^A-Za-z0-9_]", "_", plain)
+    if name == plain and len(name) <= _ACCOUNT_NAME_MAX:
+        return name
+    suffix = "_" + hashlib.sha256(instance_id.encode("utf-8")).hexdigest()[:8]
+    return name[:_ACCOUNT_NAME_MAX - len(suffix)] + suffix
 
 
 class FilterModule:
