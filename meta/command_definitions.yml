@@ -3163,6 +3163,15 @@ commands:
       file. Use `canasta gitops init` to bootstrap a new gitops
       repository instead.
 
+      The instance's `.env` is rendered again from the repository's
+      `env.template` and host vars, so a value the template sets
+      differently, or a key it does not set, gives way to the
+      repository's. Join names each value it replaced or removed, with
+      the old value unless it is a secret. This matters for an instance
+      restored from another host's backup, whose `.env` can hold edits
+      the repository never recorded; set any value to keep again with
+      `canasta config set` after the join.
+
       Each wiki's URL on this host is taken from the
       instance, so when the repository holds a wiki farm, the instance
       must already have every wiki in it. Add any it lacks with

@@ -488,6 +488,47 @@ def canasta_env_sync_plan(live, template, env_vars, base_template=None,
     return plan
 
 
+def canasta_env_join_changes(before, after, secret_keys=(),
+                             secret_regex=None,
+                             ignore=CLI_DERIVED_ENV_KEYS):
+    """The .env keys a join's render changed or dropped.
+
+    ``before`` is the instance's .env text before the join, and ``after``
+    the .env text rendered from the repository. Returns a list of ``{key, secret, before, after,
+    dropped}``, sorted by key; ``dropped`` marks a key the render left
+    out. A secret, named in ``secret_keys`` or matching ``secret_regex``,
+    carries no values. A
+    CANASTA_IMAGE that is a CLI's own pin compares equal to any other, as
+    each host renders its own CLI's image. Keys in ``ignore`` are derived
+    by the CLI and never compared.
+    """
+    old = _cli_image_as_default(
+        _env_values(canasta_env_modernize(str(before or ""))))
+    new = _cli_image_as_default(_env_values(after))
+    pattern = re.compile(secret_regex) if secret_regex else None
+    secrets = set(secret_keys or ())
+    changes = []
+    for key in sorted(set(old) - set(ignore or ())):
+        if old[key] == new.get(key):
+            continue
+        secret = key in secrets or bool(pattern and pattern.search(key))
+        changes.append({
+            "key": key,
+            "secret": secret,
+            "before": None if secret else _shown_env_value(old[key]),
+            "after": (None if secret or key not in new
+                      else _shown_env_value(new[key])),
+            "dropped": key not in new,
+        })
+    return changes
+
+
+def _shown_env_value(value):
+    if value is _CLI_DEFAULT_IMAGE or value is _CLI_BASE_IMAGE:
+        return "the CLI's default image"
+    return str(value)
+
+
 def _cli_version_key(text):
     # A release or pre-release orders as semver; anything else by its
     # leading numbers, as a release of them.
@@ -742,6 +783,7 @@ class FilterModule(object):
             "canasta_env_legacy_settings": canasta_env_legacy_settings,
             "canasta_env_legacy_keys": canasta_env_legacy_keys,
             "canasta_env_sync_plan": canasta_env_sync_plan,
+            "canasta_env_join_changes": canasta_env_join_changes,
             "canasta_cli_image_pin": is_cli_image_pin,
             "canasta_cli_version_check": canasta_cli_version_check,
             "canasta_cli_version_list": canasta_cli_version_list,
