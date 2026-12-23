@@ -2,7 +2,7 @@
 # canasta image prune - Reclaim container image storage on the target host.
 #
 # The reclaim itself lives in the shared image_reclaim.yml task so
-# `canasta upgrade --purge` runs the same code. canasta.yml binds the play to
+# `canasta upgrade` runs the same code. canasta.yml binds the play to
 # target_host, so the connection already points at the right host and no
 # switch is needed here.
 

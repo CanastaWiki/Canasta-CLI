@@ -1,6 +1,6 @@
 """The image reclaim on a host whose instances run under Podman.
 
-`image prune` and `upgrade --purge` must find Podman as the runtime, or
+`image prune` and `upgrade` must find Podman as the runtime, or
 superseded images pile up until a pull runs out of disk.
 
 Runs the real image_reclaim.yml against a stubbed `podman`, an absent

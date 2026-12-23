@@ -2,7 +2,7 @@
 
 `image prune` is destructive: it removes images and garbage-collects the
 in-cluster image registry. Both halves live in the shared
-image_reclaim.yml, which `canasta upgrade --purge` also calls, so a
+image_reclaim.yml, which `canasta upgrade` also calls, so a
 regression there hits two commands.
 
 These pin the guards that make the command safe to run: it reclaims
@@ -17,7 +17,7 @@ import yaml
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 IMAGE_PRUNE = os.path.join(REPO_ROOT, "playbooks", "image_prune.yml")
-PURGE_HOST = os.path.join(REPO_ROOT, "playbooks", "_purge_host.yml")
+PRUNE_HOST = os.path.join(REPO_ROOT, "playbooks", "_prune_host.yml")
 IMAGE_RECLAIM = os.path.join(
     REPO_ROOT, "roles", "compose", "tasks", "image_reclaim.yml",
 )
@@ -56,8 +56,8 @@ class TestImagePruneReclaimsOnEitherOrchestrator:
     the host has instead of demanding a cluster."""
 
     def test_delegates_to_the_shared_reclaim(self):
-        """The reclaim must not be reimplemented here — upgrade --purge
-        calls the same file, and two copies would drift."""
+        """The reclaim must not be reimplemented here — upgrade calls
+        the same file, and two copies would drift."""
         assert any(
             "image_reclaim.yml" in str(
                 t.get("ansible.builtin.include_tasks", ""))
@@ -96,7 +96,7 @@ class TestReclaimSkipsInsteadOfFailing:
         assert not any(
             "ansible.builtin.fail" in t for t in _load(IMAGE_RECLAIM)
         ), (
-            "upgrade --purge calls this on every host; a host missing one "
+            "upgrade calls this on every host; a host missing one "
             "runtime must skip that path, not abort the upgrade"
         )
 
@@ -108,9 +108,9 @@ class TestReclaimSkipsInsteadOfFailing:
         assert probe.get("failed_when") is False
         assert probe.get("changed_when") is False
 
-    def test_purge_host_delegates_to_the_same_reclaim(self):
+    def test_prune_host_delegates_to_the_same_reclaim(self):
         assert any(
             "image_reclaim.yml" in str(
                 t.get("ansible.builtin.include_tasks", ""))
-            for t in _load(PURGE_HOST)
-        ), "_purge_host.yml must call the shared reclaim, not its own copy"
+            for t in _load(PRUNE_HOST)
+        ), "_prune_host.yml must call the shared reclaim, not its own copy"
