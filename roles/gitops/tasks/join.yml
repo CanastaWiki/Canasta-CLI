@@ -400,6 +400,12 @@
 # Join builds host vars from the fresh create's .env, but doesn't
 # re-render .env from the template. Without this, shared vars from
 # hosts/_shared/vars.yaml (backup creds, etc.) never flow into .env.
+- name: Read the instance's .env before the render
+  ansible.builtin.slurp:
+    src: "{{ instance_path }}/.env"
+  register: _join_env_before_render
+  no_log: true  # .env holds passwords
+
 - name: Render .env and wikis.yaml from templates
   ansible.builtin.include_role:
     name: gitops
@@ -411,6 +417,45 @@
 - name: Reconcile COMPOSE_PROFILES after render
   ansible.builtin.include_tasks: >-
     {{ canasta_root }}/roles/compose/tasks/sync_compose_profiles.yml
+
+# The render takes the repository's values, which is what a freshly created
+# instance needs. An instance restored from another host's backup can carry
+# values edited straight into that host's .env, which the repository never
+# recorded, so name every value the render changed or dropped.
+- name: Read the rendered .env
+  ansible.builtin.slurp:
+    src: "{{ instance_path }}/.env"
+  register: _join_rendered_env
+  no_log: true  # .env holds passwords
+
+- name: Compare the rendered .env with the instance's own
+  ansible.builtin.set_fact:
+    _join_env_changes: >-
+      {{ _join_env_before_render.content | b64decode
+         | canasta_env_join_changes(
+             _join_rendered_env.content | b64decode,
+             (_join_opaque_names_raw.content | default('') | b64decode).split(),
+             _join_secret_regex) }}
+  no_log: true  # the comparison reads every value
+
+- name: Report the .env values the repository replaced
+  ansible.builtin.debug:
+    msg: >-
+      Replaced with the repository's env.template values:
+      {% for c in _join_env_changes | rejectattr('dropped') %}{{ c.key
+      }}{% if not c.secret %} ({{ c.before }}, now {{ c.after }}){% endif
+      %}{{ '; ' if not loop.last }}{% endfor %}
+  when: _join_env_changes | rejectattr('dropped') | list | length > 0
+
+- name: Report the .env keys the repository does not set
+  ansible.builtin.debug:
+    msg: >-
+      Removed from .env, as the repository's env.template does not set
+      them:
+      {% for c in _join_env_changes | selectattr('dropped') %}{{ c.key
+      }}{% if not c.secret %} ({{ c.before }}){% endif
+      %}{{ '; ' if not loop.last }}{% endfor %}
+  when: _join_env_changes | selectattr('dropped') | list | length > 0
 
 - name: Regenerate orchestrator config (Caddyfile)
   ansible.builtin.include_role:
