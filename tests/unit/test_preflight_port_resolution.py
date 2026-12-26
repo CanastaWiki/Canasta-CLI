@@ -52,6 +52,7 @@ def _render(envfile_text):
     """
     ansible_template = pytest.importorskip("ansible.template")
     dataloader = pytest.importorskip("ansible.parsing.dataloader")
+    loader = pytest.importorskip("ansible.plugins.loader")
 
     task = _resolve_task()
     facts = task["ansible.builtin.set_fact"]
@@ -67,6 +68,7 @@ def _render(envfile_text):
         variables={"_preflight_envfile": slurped},
     )
     trust = ansible_template.trust_as_template
+    loader.filter_loader.add_directory(os.path.join(REPO_ROOT, "filter_plugins"))
     port_lines = templar.template(trust(port_lines_expr))
 
     templar = ansible_template.Templar(
@@ -104,3 +106,7 @@ class TestPortResolution:
     def test_a_non_numeric_port_is_ignored_rather_than_probed(self):
         # A bad value must not become the probed port; fall back instead.
         assert _render("HTTP_PORT=notaport\n") == ("80", "443")
+
+    def test_quoted_ports_are_read_as_compose_reads_them(self):
+        assert _render("HTTP_PORT=\"8080\"\nHTTPS_PORT='8443'\n") == (
+            "8080", "8443")

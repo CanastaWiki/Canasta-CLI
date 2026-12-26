@@ -14,7 +14,10 @@ destination cannot allocate makes mariadbd exit 1 — observed as a 17-restart
 crash loop with nothing in any log naming it.
 """
 import os
+import subprocess
+import sys
 
+import pytest
 import yaml
 
 
@@ -84,6 +87,38 @@ class TestDetection:
         expr = str(_named(RESTORE_INSTANCE, "Note whether this restore crossed hosts")
                    ["ansible.builtin.set_fact"]["_restore_crossed_hosts"])
         assert "default('', true)" in expr
+
+    @pytest.mark.parametrize("snapshot,crossed", [
+        ("wiki.example.com", False),
+        ('"wiki.example.com"', False),
+        ("'wiki.example.com'\r", False),
+        ('"other.example.com"', True),
+        ("", False),
+    ])
+    def test_a_quoted_snapshot_identity_is_compared_unquoted(
+            self, tmp_path, snapshot, crossed):
+        play = tmp_path / "play.yml"
+        play.write_text(yaml.safe_dump([{
+            "hosts": "localhost", "connection": "local", "gather_facts": False,
+            "vars": {"_restore_prior_fqdn": {"value": "wiki.example.com"},
+                     "_restore_snapshot_fqdn": {"stdout": snapshot}},
+            "tasks": [
+                _named(RESTORE_INSTANCE, "Note whether this restore crossed hosts"),
+                {"ansible.builtin.debug": {
+                    "msg": "crossed={{ _restore_crossed_hosts }} "
+                           "source=[{{ _restore_source_fqdn }}]"}},
+            ],
+        }]))
+        proc = subprocess.run(
+            [os.path.join(os.path.dirname(sys.executable), "ansible-playbook"),
+             "-i", "localhost,", str(play)],
+            capture_output=True, text=True, cwd=tmp_path,
+            env=dict(os.environ, ANSIBLE_NOCOLOR="1",
+                     ANSIBLE_HOME=str(tmp_path / "ansible-home"),
+                     ANSIBLE_FILTER_PLUGINS=os.path.join(REPO_ROOT, "filter_plugins")))
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert "crossed=%s source=[%s]" % (
+            crossed, snapshot.strip().strip("'\"")) in proc.stdout
 
 
 class TestHostTuningStaysWithTheHost:
