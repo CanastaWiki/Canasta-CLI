@@ -10,6 +10,11 @@ from __future__ import absolute_import, division, print_function
 
 __metaclass__ = type
 
+try:
+    from ansible.module_utils.canasta_env_quote import unquote_value
+except ImportError:  # direct_commands and unit tests import module_utils directly
+    from canasta_env_quote import unquote_value
+
 RENAMED_ENV_KEYS = {
     "CADDY_TLS_MODE": "TLS_MODE",
     "CADDY_TRUSTED_PROXIES": "TRUSTED_PROXIES",
@@ -60,7 +65,9 @@ def modernize_text(text):
     for line in lines:
         key = _line_key(line)
         if key:
-            present[key] = line.split("=", 1)[1]
+            # Unquoted as Compose reads it, so CADDY_AUTO_HTTPS="off" is
+            # off here too, as it is for modernize_values.
+            present[key] = unquote_value(line.split("=", 1)[1])
     plain = _plain(present)
     out = []
     for line in lines:
