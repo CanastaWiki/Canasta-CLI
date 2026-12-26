@@ -26,7 +26,7 @@ options:
   state:
     description: Action to perform.
     type: str
-    choices: [read, read_all, set, unset, lint, requote]
+    choices: [read, read_all, set, unset, lint, requote, quote_whole]
     default: read_all
   key:
     description: Environment variable name.
@@ -35,7 +35,9 @@ options:
     description: Value to set (required when state=set).
     type: str
   keys:
-    description: List of keys to unset (for state=unset).
+    description: >-
+      List of keys to unset (for state=unset), or whose value is quoted
+      together with the comment after it (for state=quote_whole).
     type: list
     elements: str
 """
@@ -48,7 +50,7 @@ from ansible.module_utils.canasta_env_keys import modernize_values, old_names
 from ansible.module_utils.canasta_env_lines import (
     _key_of, entries_to_dict, lines_to_content, lint_env_file, parse_env_file, parse_env_lines,
     raw_value_of, set_line, unset_lines)
-from ansible.module_utils.canasta_env_quote import quote_value, requote_raw
+from ansible.module_utils.canasta_env_quote import quote_value, requote_raw, split_comment
 
 
 def requote_lines(lines):
@@ -75,6 +77,26 @@ def requote_lines(lines):
     return out, requoted, conflicts
 
 
+def quote_whole_lines(lines, keys):
+    """Quote the text of each of `keys` that a comment follows, comment
+    included, so readers get all of it.
+
+    Returns (lines, quoted_keys, conflict_keys), a conflict being text that
+    cannot be quoted.
+    """
+    out, quoted, conflicts = [], [], []
+    for line in lines:
+        key = _key_of(line)
+        if key in keys and split_comment(raw_value_of(line))[1].strip():
+            try:
+                line = "%s=%s" % (key, quote_value(raw_value_of(line)))
+                quoted.append(key)
+            except ValueError:
+                conflicts.append(key)
+        out.append(line)
+    return out, quoted, conflicts
+
+
 def _write(module, path, content):
     try:
         replace_file(path, content)
@@ -86,7 +108,8 @@ def run_module():
     module_args = dict(
         path=dict(type="str", required=True),
         state=dict(type="str", default="read_all",
-                   choices=["read", "read_all", "set", "unset", "lint", "requote"]),
+                   choices=["read", "read_all", "set", "unset", "lint", "requote",
+                            "quote_whole"]),
         key=dict(type="str", required=False),
         value=dict(type="str", required=False, no_log=True),
         keys=dict(type="list", elements="str", required=False),
@@ -124,8 +147,12 @@ def run_module():
     elif state == "lint":
         result["has_crlf"] = lint_env_file(content)
 
-    elif state == "requote":
-        lines, requoted, conflicts = requote_lines(parse_env_lines(content))
+    elif state in ("requote", "quote_whole"):
+        lines = parse_env_lines(content)
+        if state == "requote":
+            lines, requoted, conflicts = requote_lines(lines)
+        else:
+            lines, requoted, conflicts = quote_whole_lines(lines, keys)
         result["requoted_keys"] = requoted
         result["conflict_keys"] = conflicts
         if requoted:

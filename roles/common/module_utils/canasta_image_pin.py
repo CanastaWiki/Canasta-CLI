@@ -22,6 +22,8 @@ import re
 
 __metaclass__ = type
 
+from canasta_env_quote import unquote_value
+
 CLI_IMAGE_KEY = "CANASTA_IMAGE"
 VERSION_PATTERN = r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?"
 CLI_IMAGE_PIN_PATTERN = r"^ghcr\.io/canastawiki/canasta:" + VERSION_PATTERN + "$"
@@ -35,10 +37,7 @@ _RELEASE = re.compile(
 
 
 def _unquote(value):
-    text = str(value or "").strip()
-    if len(text) >= 2 and text[0] == text[-1] and text[0] in "'\"":
-        text = text[1:-1]
-    return text
+    return unquote_value(str(value or ""))
 
 
 def version_key(version):
@@ -99,6 +98,12 @@ def predates_release_major(value, target_image):
     pin = release_image(value)
     target = release_image(target_image)
     return bool(pin and target and pin[1][0] < target[1][0])
+
+
+def is_release_up_to(value, version):
+    """Whether value is a release pin of version or an earlier release."""
+    pin = release_image(value)
+    return bool(pin and pin[1] <= version_key(version))
 
 
 def base_image_for(canasta_image):

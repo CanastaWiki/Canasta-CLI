@@ -1,0 +1,44 @@
+---
+# Migration: quote a RESTIC_PASSWORD or RESTIC_REPOSITORY that holds ` #`.
+#
+# Releases up to 5.0.4 gave restic the whole text, so that is what opens the
+# repository; later ones read ` #` as the start of a comment, as Compose
+# does. CANASTA_IMAGE names the release the .env was last used with. An
+# image that names no release leaves the values alone, with a warning.
+
+- name: Keep the restic values a comment sign would cut short
+  when: _mig.files.restic_value_has_comment | default(false)
+  vars:
+    _restic_image: "{{ _mig.env.CANASTA_IMAGE | default('') }}"
+    _restic_whole: "{{ _restic_image == '' or _restic_image | canasta_release_up_to('5.0.4') }}"
+    _restic_unquoted: >-
+      {{ (_mig_restic.conflict_keys | default([]))
+         + ([] if _restic_whole | bool else _mig_restic.requoted_keys | default([])) }}
+  block:
+    - name: Quote the restic values that hold a comment sign
+      canasta_env:
+        path: "{{ instance_path }}/.env"
+        state: quote_whole
+        keys: [RESTIC_PASSWORD, RESTIC_REPOSITORY]
+      register: _mig_restic
+      check_mode: "{{ not (_restic_whole | bool) }}"
+
+    - name: Report the quoted restic values
+      ansible.builtin.debug:
+        msg: >-
+          Quoted {{ _mig_restic.requoted_keys | join(', ') }} in .env so
+          restic still receives {{ 'its' if _mig_restic.requoted_keys | length == 1
+          else 'their' }} whole text.
+      when:
+        - _restic_whole | bool
+        - _mig_restic.requoted_keys | length > 0
+
+    - name: Warn about restic values left unquoted
+      ansible.builtin.debug:
+        msg: >-
+          Warning: restic does not receive the text from the # on in
+          {{ _restic_unquoted | join(', ') }} in .env. If it is part of the
+          value, set the whole value with 'canasta config set'.
+      when:
+        - _restic_unquoted | length > 0
+        - _restic_whole | bool or not (_restic_image | canasta_is_release)

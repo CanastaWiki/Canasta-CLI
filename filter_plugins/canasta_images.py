@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.join(
 from canasta_image_pin import (
     CANASTA_REPOSITORY,
     base_image_for,
+    is_release_up_to,
     predates_release_major,
     release_image,
     retarget_release_image,
@@ -141,6 +142,8 @@ class FilterModule:
             "canasta_retarget_release_image": retarget_release_image,
             "canasta_base_image_for": base_image_for,
             "canasta_predates_release_major": predates_release_major,
+            "canasta_release_up_to": is_release_up_to,
+            "canasta_is_release": lambda image: release_image(image) is not None,
             "canasta_set_build_args": canasta_set_build_args,
             "canasta_unset_build_args": canasta_unset_build_args,
             "canasta_build_arg_keys": canasta_build_arg_keys,

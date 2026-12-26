@@ -20,8 +20,8 @@
 - name: Note the image the snapshot ran
   ansible.builtin.set_fact:
     _restore_snapshot_image: >-
-      {{ _restore_snapshot_image_read.stdout | default('', true) | trim
-         | replace('"', '') | replace("'", '') }}
+      {{ _restore_snapshot_image_read.stdout | default('', true)
+         | canasta_env_unquote }}
 
 - name: Note whether an older major release took the snapshot
   ansible.builtin.set_fact:
