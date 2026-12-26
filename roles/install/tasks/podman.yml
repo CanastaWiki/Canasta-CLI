@@ -73,12 +73,16 @@
           - distribution
           - hardware
 
+    # Podman's packages only recommend what rootless networking needs
+    # (passt, nftables, aardvark-dns), and some server images configure
+    # apt to skip recommended packages.
     - name: Install Podman (Debian/Ubuntu)
       when: ansible_os_family == 'Debian'
       ansible.builtin.apt:
         name:
           - podman
           - podman-compose
+        install_recommends: true
         state: present
         update_cache: true
 

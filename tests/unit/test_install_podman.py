@@ -89,6 +89,17 @@ class TestTheCommandIsReachable:
         )
 
 
+class TestThePackages:
+    def test_apt_installs_the_recommended_packages(self):
+        # Rootless networking needs passt, nftables and aardvark-dns, which
+        # Podman's packages only recommend.
+        task = _named(PODMAN, "Install Podman (Debian/Ubuntu)")
+        assert task["ansible.builtin.apt"].get("install_recommends") is True, (
+            "where apt is configured to skip recommended packages, Podman is "
+            "installed without its networking and `canasta create` fails"
+        )
+
+
 class TestRootlessDetection:
     def _probe(self):
         return _named(PODMAN, "Check whether Podman is running rootless")
