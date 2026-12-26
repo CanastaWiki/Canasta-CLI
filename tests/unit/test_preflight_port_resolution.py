@@ -104,3 +104,11 @@ class TestPortResolution:
     def test_a_non_numeric_port_is_ignored_rather_than_probed(self):
         # A bad value must not become the probed port; fall back instead.
         assert _render("HTTP_PORT=notaport\n") == ("80", "443")
+        assert _render('HTTP_PORT="notaport"\n') == ("80", "443")
+
+    def test_quoted_ports_are_read_as_compose_reads_them(self):
+        # Compose reads HTTP_PORT="8080" as 8080, so the instance binds it.
+        http, https = _render("HTTP_PORT=\"8080\"\nHTTPS_PORT='8443'\n")
+        assert (http, https) == ("8080", "8443"), (
+            "preflight would probe %s/%s instead of the quoted ports"
+            % (http, https))

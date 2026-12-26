@@ -285,14 +285,20 @@
 
 # Appending the default keeps [0] defined when the envfile is absent
 # or sets neither key, so no branch is needed for the common case.
+# Values are unquoted as Compose reads them (HTTP_PORT="8080" is 8080)
+# before the numeric check.
 - name: Resolve the ports this instance will bind
   ansible.builtin.set_fact:
     _preflight_http_port: >-
       {{ ((_preflight_port_lines | select('match', '^HTTP_PORT=') | list)
-          + ['HTTP_PORT=80'])[0].split('=', 1)[1] }}
+          + ['HTTP_PORT=80'])
+         | map('regex_replace', '^[^=]*=', '') | map('canasta_env_unquote')
+         | select('match', '^[0-9]+$') | first }}
     _preflight_https_port: >-
       {{ ((_preflight_port_lines | select('match', '^HTTPS_PORT=') | list)
-          + ['HTTPS_PORT=443'])[0].split('=', 1)[1] }}
+          + ['HTTPS_PORT=443'])
+         | map('regex_replace', '^[^=]*=', '') | map('canasta_env_unquote')
+         | select('match', '^[0-9]+$') | first }}
     create_on_rootless_docker: >-
       {{ 'name=rootless' in (_preflight_docker_info.stdout | default('')) }}
   vars:
@@ -304,7 +310,7 @@
     # instance would silently fall back to 80/443.
     _preflight_port_lines: >-
       {{ (_preflight_envfile.content | default('') | b64decode).splitlines()
-         | map('trim') | select('match', '^HTTPS?_PORT=[0-9]+$') | list }}
+         | map('trim') | select('match', '^HTTPS?_PORT=') | list }}
 
 # Rootful and rootless Docker can be installed side by side, but a host's
 # instances share one edge on one daemon. Daemon IDs, not socket paths,

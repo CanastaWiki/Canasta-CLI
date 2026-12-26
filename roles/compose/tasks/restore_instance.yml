@@ -202,12 +202,17 @@
 
 - name: Note whether this restore crossed hosts
   ansible.builtin.set_fact:
-    _restore_source_fqdn: "{{ _restore_snapshot_fqdn.stdout | default('', true) | trim }}"
+    _restore_source_fqdn: "{{ _snapshot_fqdn }}"
     _restore_crossed_hosts: >-
       {{ (_restore_prior_fqdn.value | default('', true)) != ''
-         and (_restore_snapshot_fqdn.stdout | default('', true) | trim) != ''
-         and (_restore_prior_fqdn.value | default('', true))
-             != (_restore_snapshot_fqdn.stdout | default('', true) | trim) }}
+         and _snapshot_fqdn != ''
+         and (_restore_prior_fqdn.value | default('', true)) != _snapshot_fqdn }}
+  vars:
+    # sed returns the raw text; unquote it as canasta_env (and Compose)
+    # does, or MW_SITE_FQDN="wiki.example.com" would differ from itself.
+    _snapshot_fqdn: >-
+      {{ _restore_snapshot_fqdn.stdout | default('', true) | trim
+         | canasta_env_unquote }}
   when: wiki is not defined
 
 - name: Check a snapshot an older major release took
