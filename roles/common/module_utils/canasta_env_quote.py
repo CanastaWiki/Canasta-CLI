@@ -17,18 +17,39 @@ import shlex
 
 _REFERENCE = re.compile(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)")
 
-# sed expressions that rewrite each single- or double-quoted KEY=VALUE line
-# of a .env to the bare KEY=value a reader gets, for consumers that take the
-# file as is (`docker run --env-file`, shell reads). Portable to GNU and BSD
-# sed.
+# A quoted value and the comment Compose allows after it. A backslash keeps
+# the quote after it from closing the value.
+_QUOTED = re.compile(
+    r"""^(?:'([^'\\]*(?:\\.[^'\\]*)*)'|"([^"\\]*(?:\\.[^"\\]*)*)")\s*(?:#.*)?$""")
+# The comment after a bare value.
+_COMMENT = re.compile(r"\s* #.*$")
+
+# sed expressions that rewrite each KEY=VALUE line of a .env to the
+# KEY=value a reader gets (unquote_value), for consumers that take the file
+# as is (`docker run --env-file`, shell reads). Portable to GNU and BSD sed.
 DECODE_SED = (
-    r"""/^[A-Za-z_][A-Za-z0-9_]*='.*'[[:space:]]*$/{""",
+    r"""/^[A-Za-z_][A-Za-z0-9_]*=/{""",
+    r"""s/^\([^=]*=\)[[:space:]]*/\1/""",
+    r"""/^[^=]*='[^'\]*\(\\.[^'\]*\)*'[[:space:]]*\(#.*\)\{0,1\}$/{""",
+    r"""s/^\([^=]*\)='\([^'\]*\(\\.[^'\]*\)*\)'[[:space:]]*\(#.*\)\{0,1\}$/\1=\2/""",
+    r"""s/\\'/'/g""",
+    "b",
+    "}",
+    r"""/^[^=]*="[^"\]*\(\\.[^"\]*\)*"[[:space:]]*\(#.*\)\{0,1\}$/{""",
+    r"""s/^\([^=]*\)="\([^"\]*\(\\.[^"\]*\)*\)"[[:space:]]*\(#.*\)\{0,1\}$/\1=\2/""",
+    "b",
+    "}",
+    r"""/^[^=]*='.*'[[:space:]]*$/{""",
     r"""s/^\([^=]*\)='\(.*\)'[[:space:]]*$/\1=\2/""",
     r"""s/\\'/'/g""",
     "b",
     "}",
-    r"""/^[A-Za-z_][A-Za-z0-9_]*=".*"[[:space:]]*$/"""
+    r"""/^[^=]*=".*"[[:space:]]*$/{""",
     r"""s/^\([^=]*\)="\(.*\)"[[:space:]]*$/\1=\2/""",
+    "b",
+    "}",
+    r"""s/[[:space:]]* #.*$//""",
+    "}",
 )
 
 
@@ -65,10 +86,27 @@ def quote_value(value):
     return "'%s'" % value.replace("'", "\\'")
 
 
-def unquote_value(raw):
-    """The value a raw .env value text stands for: single quotes as Compose
-    reads them, double quotes stripped, anything else as is."""
+def split_comment(raw):
+    """(value text, comment) of a raw .env value text, the comment with the
+    space before it and "" when there is none."""
     raw = raw.strip()
+    match = _QUOTED.match(raw)
+    if match:
+        end = max(match.end(1), match.end(2)) + 1
+        return raw[:end], raw[end:]
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "'\"":
+        return raw, ""
+    comment = _COMMENT.search(raw)
+    if comment:
+        return raw[:comment.start()], comment.group()
+    return raw, ""
+
+
+def unquote_value(raw):
+    """The value a raw .env value text stands for: a comment after it
+    dropped and single quotes read as Compose reads them, double quotes
+    stripped, anything else as is."""
+    raw, _ = split_comment(raw)
     if len(raw) >= 2 and raw[0] == raw[-1] == "'":
         return raw[1:-1].replace("\\'", "'")
     if len(raw) >= 2 and raw[0] == raw[-1] == '"':
@@ -88,7 +126,7 @@ def requote_raw(raw, defined):
     defined keys with other `$` text, or cannot be quoted, and is left for
     the operator.
     """
-    raw = raw.strip()
+    raw, comment = split_comment(raw)
     if "$" not in raw or raw[:1] in ("'", '"'):
         return None, False
     text = raw.replace("$$", "")
@@ -100,6 +138,6 @@ def requote_raw(raw, defined):
         bare = text.count("$")
         return None, len(known) != bare
     try:
-        return quote_value(raw.replace("$$", "$")), False
+        return quote_value(raw.replace("$$", "$")) + comment, False
     except ValueError:
         return None, True

@@ -44,6 +44,24 @@ ENV_KEYS_OF_INTEREST = (
 )
 
 
+# Read as canasta_env_quote.unquote_value does: this script runs on the
+# host without the module_utils.
+QUOTED = re.compile(
+    r"""^(?:'([^'\\]*(?:\\.[^'\\]*)*)'|"([^"\\]*(?:\\.[^"\\]*)*)")\s*(?:#.*)?$""")
+
+
+def unquote(raw):
+    raw = raw.strip()
+    match = QUOTED.match(raw)
+    if match and match.group(1) is not None:
+        return match.group(1).replace("\\'", "'")
+    if match:
+        return match.group(2)
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "'\"":
+        return raw[1:-1]
+    return re.sub(r"\s* #.*$", "", raw)
+
+
 def parse_env(path):
     """Return (values, present) for ENV_KEYS_OF_INTEREST.
 
@@ -64,10 +82,7 @@ def parse_env(path):
                 k = k.strip()
                 if k not in ENV_KEYS_OF_INTEREST:
                     continue
-                v = v.strip()
-                if len(v) >= 2 and v[0] == v[-1] and v[0] in ('"', "'"):
-                    v = v[1:-1]
-                values[k] = v
+                values[k] = unquote(v)
                 present[k] = True
     except OSError:
         pass
@@ -346,6 +361,18 @@ def env_has_bare_dollar(path):
     return False
 
 
+def restic_value_has_comment(path):
+    """True if RESTIC_PASSWORD or RESTIC_REPOSITORY holds ` #`, or a `#`
+    after a quoted value. False positives are fine (the migration
+    re-checks)."""
+    try:
+        with open(path) as f:
+            return any(re.match(r"\s*RESTIC_(PASSWORD|REPOSITORY)\s*=.*[\s'\"]#", line)
+                       for line in f)
+    except OSError:
+        return False
+
+
 def env_readable_beyond_owner(path):
     """True if .env carries any group or other permission bit.
 
@@ -400,6 +427,7 @@ def main():
             "hosts_yaml": os.path.isfile(hosts_yaml),
             "env_readable_beyond_owner": env_readable_beyond_owner(env_path),
             "env_has_bare_dollar": env_has_bare_dollar(env_path),
+            "restic_value_has_comment": restic_value_has_comment(env_path),
             "backup_schedule_has_purge_older_than": file_contains(
                 backup_schedule, "purge_older_than"),
         },
