@@ -85,6 +85,30 @@ class TestDetection:
                    ["ansible.builtin.set_fact"]["_restore_crossed_hosts"])
         assert "default('', true)" in expr
 
+    def test_a_quoted_snapshot_identity_is_read_as_compose_reads_it(self):
+        # sed gives the raw text, quotes included; canasta_env gives the
+        # prior value unquoted. The same host must still compare equal.
+        from ansible.parsing.dataloader import DataLoader
+        from ansible.template import Templar, trust_as_template
+        task = _named(RESTORE_INSTANCE, "Note whether this restore crossed hosts")
+        facts = task["ansible.builtin.set_fact"]
+        for raw, crossed in (('"wiki.example.com"', False),
+                             ("'wiki.example.com'", False),
+                             ("wiki.example.com", False),
+                             ('"other.example.com"', True)):
+            variables = {"_restore_prior_fqdn": {"value": "wiki.example.com"},
+                         "_restore_snapshot_fqdn": {"stdout": raw + "\n"}}
+            for name, expr in (task.get("vars") or {}).items():
+                variables[name] = Templar(
+                    loader=DataLoader(), variables=variables,
+                ).template(trust_as_template(expr))
+            templar = Templar(loader=DataLoader(), variables=variables)
+            assert templar.template(trust_as_template(
+                facts["_restore_crossed_hosts"])) is crossed, raw
+            source = str(templar.template(trust_as_template(
+                facts["_restore_source_fqdn"]))).strip()
+            assert source == raw.strip("'\""), raw
+
 
 class TestHostTuningStaysWithTheHost:
     def _copy_script(self):
