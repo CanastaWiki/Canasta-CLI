@@ -162,6 +162,20 @@ def test_quote_whole_reports_text_it_cannot_quote(tmp_path):
     assert result["conflict_keys"] == ["RESTIC_PASSWORD"]
 
 
+def _play(tmp_path, tasks, play_vars):
+    play = tmp_path / "play.yml"
+    play.write_text(yaml.safe_dump([{
+        "hosts": "localhost", "connection": "local", "gather_facts": False,
+        "vars": play_vars, "tasks": tasks}]))
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ANSIBLE_")}
+    env.update(ANSIBLE_NOCOLOR="1", ANSIBLE_HOME=str(tmp_path / "ansible-home"),
+               ANSIBLE_CONFIG=os.path.join(ROOT, "ansible.cfg"))
+    return subprocess.run(
+        [os.path.join(os.path.dirname(sys.executable), "ansible-playbook"),
+         "-i", "localhost,", str(play)],
+        capture_output=True, text=True, env=env, cwd=tmp_path)
+
+
 @pytest.mark.parametrize("image,quoted,warned", [
     ("ghcr.io/canastawiki/canasta:5.0.4", True, False),
     ("ghcr.io/canastawiki/canasta:3.6.10", True, False),
@@ -176,22 +190,11 @@ def test_upgrade_keeps_the_password_restic_was_given(tmp_path, image, quoted, wa
     env_file.write_text("RESTIC_PASSWORD=ab #cd\n"
                         + ("CANASTA_IMAGE=%s\n" % image if image else ""))
     migrations = os.path.join(ROOT, "roles", "upgrade", "tasks")
-    play = tmp_path / "play.yml"
-    play.write_text(yaml.safe_dump([{
-        "hosts": "localhost", "connection": "local", "gather_facts": False,
-        "vars": {"instance_path": str(inst), "canasta_root": ROOT,
-                 "ansible_python_interpreter": sys.executable},
-        "tasks": [{"ansible.builtin.include_tasks": os.path.join(migrations, name)}
-                  for name in ("pre_migration_probe.yml",
-                               "migrations/quote_restic_values.yml")],
-    }]))
-    env = {k: v for k, v in os.environ.items() if not k.startswith("ANSIBLE_")}
-    env.update(ANSIBLE_NOCOLOR="1", ANSIBLE_HOME=str(tmp_path / "ansible-home"),
-               ANSIBLE_CONFIG=os.path.join(ROOT, "ansible.cfg"))
-    proc = subprocess.run(
-        [os.path.join(os.path.dirname(sys.executable), "ansible-playbook"),
-         "-i", "localhost,", str(play)],
-        capture_output=True, text=True, env=env, cwd=tmp_path)
+    proc = _play(tmp_path, [
+        {"ansible.builtin.include_tasks": os.path.join(migrations, name)}
+        for name in ("pre_migration_probe.yml", "migrations/quote_restic_values.yml")
+    ], {"instance_path": str(inst), "canasta_root": ROOT,
+        "ansible_python_interpreter": sys.executable})
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert read_env_file(str(env_file))["RESTIC_PASSWORD"] == (
         "ab #cd" if quoted else "ab")
@@ -203,3 +206,31 @@ def test_the_restic_values_are_quoted_before_the_dollar_values():
     with open(os.path.join(ROOT, "roles", "upgrade", "tasks", "run_migrations.yml")) as f:
         text = f.read()
     assert text.index("- quote_restic_values.yml") < text.index("- quote_env_dollar_values.yml")
+
+
+@pytest.mark.parametrize("older_major,wiki,quoted", [
+    (False, None, True),
+    (False, "main", False),
+    (True, None, False),
+])
+def test_a_full_restore_keeps_the_password_restic_was_given(
+        tmp_path, older_major, wiki, quoted):
+    with open(os.path.join(ROOT, "roles", "compose", "tasks", "restore_instance.yml")) as f:
+        tasks = yaml.safe_load(f)
+    names = [t.get("name") for t in tasks]
+    at = names.index("Keep the restored restic values whole")
+    assert names.index("Copy files from volume to host") < at
+    inst = tmp_path / "inst"
+    inst.mkdir()
+    env_file = inst / ".env"
+    env_file.write_text("RESTIC_PASSWORD=ab #cd\n"
+                        "CANASTA_IMAGE=ghcr.io/canastawiki/canasta:5.0.3\n")
+    play_vars = {"instance_path": str(inst), "canasta_root": ROOT,
+                 "_restore_older_release": older_major,
+                 "ansible_python_interpreter": sys.executable}
+    if wiki:
+        play_vars["wiki"] = wiki
+    proc = _play(tmp_path, [tasks[at]], play_vars)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert read_env_file(str(env_file))["RESTIC_PASSWORD"] == (
+        "ab #cd" if quoted else "ab")
