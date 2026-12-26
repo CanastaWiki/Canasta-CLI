@@ -96,7 +96,7 @@ jobs:
             "backup")
               tests="backup gitops-fix-submodules config-set-gitops" ;;
             "backup-advanced")
-              tests="backup-advanced gitops-pull-diff upgrade-backfill-hosts-yaml devmode" ;;
+              tests="backup-advanced upgrade-backfill-hosts-yaml devmode" ;;
             "multi-instance")
               tests="multi-instance gitops-pull-reapplies maintenance" ;;
             "add-extra-database")
@@ -104,7 +104,7 @@ jobs:
             "backup-restore-safety")
               tests="backup-restore-safety sitemap schedule" ;;
             "backup-extra-database")
-              tests="backup-extra-database upgrade-refreshes-gitignore gitops-push-reporting" ;;
+              tests="backup-extra-database upgrade-refreshes-gitignore gitops-push-reporting gitops-pull-diff" ;;
             "backup-custom-dockerfile")
               tests="backup-custom-dockerfile rebuild gitops-status-fetch" ;;
             "crowdsec")
