@@ -26,7 +26,6 @@ class TestTheCheck:
         assert "python3.12 -m venv --clear %s" % os.path.join(
             canasta_cli.SCRIPT_DIR, ".venv") in err
         assert "requirements.txt" in err
-        assert "requirements.yml" in err
 
     @pytest.mark.parametrize("version", [(3, 12, 0), (3, 13, 1), (4, 0, 0)])
     def test_the_minimum_and_newer_go_ahead(self, version):

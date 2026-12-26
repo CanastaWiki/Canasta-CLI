@@ -152,7 +152,6 @@ class TestCoreDependencyGate:
             monkeypatch.setattr(_helpers, "_read_registry", lambda path: {})
             monkeypatch.setattr(
                 _helpers, "_resolve_instance_by_cwd", lambda args: (None, None))
-            monkeypatch.setattr(doctor, "_collection_integrity_lines", lambda: [])
             monkeypatch.setattr(
                 doctor.subprocess, "run",
                 lambda *a, **k: type("R", (), {"stdout": out, "stderr": "",

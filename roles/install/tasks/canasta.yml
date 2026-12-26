@@ -99,16 +99,6 @@
         cmd: "/opt/canasta-ansible/.venv/bin/pip install -r /opt/canasta-ansible/requirements.txt"
       changed_when: true
 
-    # Install to a system-wide path so the collections are visible to
-    # all users, not just root (default is root's ~/.ansible/collections).
-    - name: Install Ansible collections
-      ansible.builtin.command:
-        cmd: >-
-          /opt/canasta-ansible/.venv/bin/ansible-galaxy collection install
-          -r /opt/canasta-ansible/requirements.yml
-          -p /usr/share/ansible/collections
-      changed_when: true
-
     - name: Generate build info
       ansible.builtin.shell:
         cmd: "git rev-parse --short HEAD > BUILD_COMMIT && git log -1 --format=%cd --date=format:'%Y-%m-%d %H:%M:%S' > BUILD_DATE"

@@ -1810,9 +1810,7 @@ def check_python_version(version_info=None):
         "running on Python {found} ({exe}).\nRecreate its virtual environment "
         "with a newer Python:\n"
         "  python{needed} -m venv --clear {venv}\n"
-        "  {venv}/bin/pip install -r {repo}/requirements.txt\n"
-        "  {venv}/bin/ansible-galaxy collection install -r "
-        "{repo}/requirements.yml".format(
+        "  {venv}/bin/pip install -r {repo}/requirements.txt".format(
             needed=needed,
             found=".".join(str(n) for n in version_info[:3]),
             exe=sys.executable, venv=venv, repo=SCRIPT_DIR),

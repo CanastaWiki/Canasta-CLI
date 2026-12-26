@@ -311,7 +311,6 @@ class TestDoctorWiring:
         monkeypatch.setattr(_helpers, "_get_config_dir", lambda: "/nonexistent")
         monkeypatch.setattr(_helpers, "_read_registry",
                             lambda path: {"mysite": inst})
-        monkeypatch.setattr(doctor, "_collection_integrity_lines", lambda: [])
         monkeypatch.setattr(doctor, "_instance_consistency_lines",
                             lambda i: [])
         monkeypatch.setattr(doctor, "_db_tuning_lines", lambda i: [])
