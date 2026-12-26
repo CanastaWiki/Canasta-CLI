@@ -401,6 +401,18 @@
     - wiki is not defined
     - _restore_older_release | bool
 
+# The migrations above include this one.
+- name: Keep the restored restic values whole
+  when:
+    - wiki is not defined
+    - not (_restore_older_release | bool)
+  block:
+    - name: Probe the restored files
+      ansible.builtin.include_tasks: "{{ canasta_root }}/roles/upgrade/tasks/pre_migration_probe.yml"
+
+    - name: Quote restic values a comment sign would cut short
+      ansible.builtin.include_tasks: "{{ canasta_root }}/roles/upgrade/tasks/migrations/quote_restic_values.yml"
+
 - name: Read wiki IDs for DB restore
   when: wiki is not defined
   canasta_wikis_yaml:
