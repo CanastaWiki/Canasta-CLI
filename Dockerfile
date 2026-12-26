@@ -33,21 +33,11 @@ RUN mkdir -p /usr/local/lib/docker/cli-plugins \
 
 # Copy application
 WORKDIR /opt/canasta-ansible
-COPY requirements.txt requirements.yml ./
+COPY requirements.txt ./
 # --only-binary: never build from source — this image has no compiler,
 # and cryptography/cffi/rpds-py et al. would need one. Requires a glibc
 # base and a Python version all pinned wheels publish for.
 RUN pip install --only-binary :all: --no-cache-dir -r requirements.txt --root-user-action=ignore
-# Download collections directly via curl (avoids ansible-galaxy network hangs
-# under podman/buildah; consistent with the curl pattern used for Docker
-# above). Pinned versions must match requirements.yml.
-RUN ANSIBLE_POSIX_VERSION="2.2.2" && \
-    curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors --retry-connrefused --connect-timeout 30 --max-time 120 \
-         "https://galaxy.ansible.com/download/ansible-posix-${ANSIBLE_POSIX_VERSION}.tar.gz" \
-         -o /tmp/ansible-posix.tar.gz && \
-    ansible-galaxy collection install /tmp/ansible-posix.tar.gz \
-         -p /usr/share/ansible/collections --no-deps && \
-    rm -f /tmp/ansible-posix.tar.gz
 
 COPY . .
 

@@ -10,7 +10,6 @@ cd Canasta-CLI
 
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/ansible-galaxy collection install -r requirements.yml
 ```
 
 Run `make help` to see the available targets.

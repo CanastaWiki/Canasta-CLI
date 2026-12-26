@@ -1,7 +1,5 @@
 ---
-collections:
-  # Pinned to exact version (not range) for build reliability:
-  # avoids ansible-galaxy Galaxy API version-resolution queries
-  # which can hang indefinitely under podman/buildah.
-  - name: ansible.posix
-    version: "2.2.2"
+# The CLI uses only the modules ansible-core ships. This file stays because
+# `canasta upgrade` in released CLIs installs from it and stops when it is
+# missing.
+collections: []

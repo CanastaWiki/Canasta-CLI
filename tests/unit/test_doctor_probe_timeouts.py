@@ -82,7 +82,8 @@ def _run_doctor(monkeypatch, capsys, run):
     monkeypatch.setattr(_helpers, "_read_registry", lambda path: {})
     monkeypatch.setattr(
         _helpers, "_resolve_instance_by_cwd", lambda args: (None, None))
-    monkeypatch.setattr(doctor, "_collection_integrity_lines", lambda: ["  collections: OK"])
+    monkeypatch.setattr(
+        doctor, "_instance_consistency_lines", lambda inst: ["  instance: OK"])
     monkeypatch.setattr(subprocess, "run", run)
     args = type("Args", (), {"host": None, "id": None})()
     rc = doctor.cmd_doctor(args)
@@ -101,7 +102,7 @@ def test_a_probe_that_outruns_its_limit_is_a_failed_check(monkeypatch, capsys):
     assert "Docker:          OK (Docker version 27.0.0)" in out
     assert "Host checks: FAIL — they did not finish within 120 seconds" in out
     # The checks after the probe still run.
-    assert "collections: OK" in out
+    assert "instance: OK" in out
 
 
 def test_a_remote_probe_gets_the_same_limit(monkeypatch, capsys):
