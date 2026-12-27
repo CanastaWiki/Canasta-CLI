@@ -40,6 +40,13 @@
     force: false
     mode: "0644"
 
+- name: Create maintenance favicon from template (no-clobber)
+  ansible.builtin.copy:
+    src: "{{ canasta_root }}/instance_template/config/maintenance/favicon.ico"
+    dest: "{{ instance_path }}/config/maintenance/favicon.ico"
+    force: false
+    mode: "0644"
+
 - name: Generate observability credentials if enabled
   ansible.builtin.include_tasks: ensure_observability_credentials.yml
 

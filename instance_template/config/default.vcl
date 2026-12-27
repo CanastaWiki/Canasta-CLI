@@ -153,6 +153,18 @@ sub vcl_backend_response {
 # Use the operator-editable maintenance page for Varnish-generated 503s.
 # If the file is missing, fall through to Varnish's built-in error page.
 sub vcl_backend_error {
+    # Browsers request /favicon.ico on the error page too; serve the
+    # maintenance favicon instead of the HTML error page.
+    if (bereq.url == "/favicon.ico" && std.file_exists("/etc/varnish/maintenance/favicon.ico")) {
+        set beresp.status = 200;
+        set beresp.reason = "OK";
+        set beresp.http.Content-Type = "image/vnd.microsoft.icon";
+        set beresp.http.Cache-Control = "no-store";
+        set beresp.ttl = 0s;
+        set beresp.body = std.fileread("/etc/varnish/maintenance/favicon.ico");
+        return (deliver);
+    }
+
     if (std.file_exists("/etc/varnish/maintenance/50x.html")) {
         set beresp.status = 503;
         set beresp.reason = "Service Unavailable";
@@ -166,6 +178,15 @@ sub vcl_backend_error {
 }
 
 sub vcl_synth {
+    if (resp.status == 503 && req.url == "/favicon.ico" && std.file_exists("/etc/varnish/maintenance/favicon.ico")) {
+        set resp.status = 200;
+        set resp.reason = "OK";
+        set resp.http.Content-Type = "image/vnd.microsoft.icon";
+        set resp.http.Cache-Control = "no-store";
+        set resp.body = std.fileread("/etc/varnish/maintenance/favicon.ico");
+        return (deliver);
+    }
+
     if (resp.status == 503 && std.file_exists("/etc/varnish/maintenance/50x.html")) {
         set resp.http.Content-Type = "text/html; charset=utf-8";
         set resp.http.Retry-After = "120";
