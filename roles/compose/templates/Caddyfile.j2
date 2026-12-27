@@ -35,12 +35,6 @@
         respond 405
     }
 
-{# Keep the maintenance favicon reachable while the wiki backend is down;
-   Caddy answers this before Varnish/web can return a 503 page. #}
-    handle /favicon.ico {
-        root * /etc/caddy/maintenance
-        file_server
-    }
 {% for _sm in _sitemap_rewrites | default([]) %}
 
     @sitemap{{ loop.index }} {

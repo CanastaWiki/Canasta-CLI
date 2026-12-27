@@ -223,7 +223,37 @@ def test_the_instance_maintenance_page_is_copied_to_the_edge(tmp_path):
     cfg = (edge / "conf" / "haproxy.cfg").read_text()
     assert ("file /usr/local/etc/haproxy/maintenance-one.html "
             'hdr "Retry-After" "120" hdr "Cache-Control" "no-store" '
+            'hdr "X-Canasta-Error" "This site is not running" '
             "if { nbsrv eq 0 }") in cfg
+
+
+def test_an_oversized_maintenance_page_falls_back_to_plain_text(tmp_path):
+    path = _instance(tmp_path, "one")
+    page = tmp_path / "one" / "config" / "maintenance" / "50x.html"
+    page.parent.mkdir(parents=True)
+    page.write_bytes(b"<html>" + b"x" * (16 * 1024) + b"</html>")
+    edge = tmp_path / "edge"
+    result = _sync(FakeRunner(), edge, "one", path)
+    assert not (edge / "conf" / "maintenance-one.html").exists()
+    cfg = (edge / "conf" / "haproxy.cfg").read_text()
+    assert "maintenance-one.html" not in cfg
+    assert 'string "This site is not running.\\n"' in cfg
+    assert any("50x.html is" in w and "16384" in w
+               for w in result["warnings"])
+
+
+def test_a_non_utf8_maintenance_page_falls_back_to_plain_text(tmp_path):
+    path = _instance(tmp_path, "one")
+    page = tmp_path / "one" / "config" / "maintenance" / "50x.html"
+    page.parent.mkdir(parents=True)
+    page.write_bytes(b"<html>\xff</html>")
+    edge = tmp_path / "edge"
+    result = _sync(FakeRunner(), edge, "one", path)
+    assert not (edge / "conf" / "maintenance-one.html").exists()
+    cfg = (edge / "conf" / "haproxy.cfg").read_text()
+    assert "maintenance-one.html" not in cfg
+    assert 'string "This site is not running.\\n"' in cfg
+    assert any("not valid UTF-8" in w for w in result["warnings"])
 
 
 def test_changed_maintenance_pages_reload_and_departed_ones_are_removed(tmp_path):
@@ -2124,10 +2154,14 @@ def _wiki_server(answers, tls_dir=None, seen=None):
         def do_GET(self):
             if seen is not None:
                 seen.append((self.headers.get("Host"), self.path))
-            status, ctype, body = answers.pop(0) if len(answers) > 1 else answers[0]
+            entry = answers.pop(0) if len(answers) > 1 else answers[0]
+            status, ctype, body = entry[:3]
+            headers = entry[3] if len(entry) > 3 else {}
             body = body.encode()
             self.send_response(status)
             self.send_header("Content-Type", ctype)
+            for name, value in headers.items():
+                self.send_header(name, value)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -2183,6 +2217,9 @@ def test_the_edges_own_refusals_and_server_errors_are_reasons():
         ((503, "text/plain", "This site is not running.\n"),
          "HTTP 503: This site is not running"),
         ((503, "text/html", "<html>\n<h1>Backend fetch failed</h1>\n</html>"), "HTTP 503"),
+        ((503, "text/html", "<html>Service unavailable</html>",
+          {"X-Canasta-Error": "This site is not running"}),
+         "HTTP 503: This site is not running"),
         ((404, "text/plain", mod.NO_SITE + "\n"), "the edge serves no site at this address"),
     )
     for answer, reason in cases:
@@ -2192,6 +2229,16 @@ def test_the_edges_own_refusals_and_server_errors_are_reasons():
                                    mod.SITEINFO) == reason
         finally:
             _stop(server)
+
+
+def test_a_hold_page_is_an_intentional_answer():
+    server = _wiki_server([(503, "text/html", "<html>maintenance</html>",
+                            {"X-Canasta-Maintenance": "hold"})])
+    try:
+        assert mod.wiki_answer(server.server_port, False, "example.com",
+                               mod.SITEINFO) is None
+    finally:
+        _stop(server)
 
 
 def test_a_port_nothing_listens_on_is_a_reason():
@@ -2242,6 +2289,17 @@ def test_wikis_are_asked_again_until_they_answer(tmp_path, monkeypatch):
         _stop(server)
     # Each wiki until it answers, and not again after.
     assert [p for _, p in seen] == [mod.SITEINFO, "/docs" + mod.SITEINFO] * 2 + [mod.SITEINFO]
+
+
+def test_a_hold_page_leaves_nothing_unanswered(tmp_path):
+    server = _wiki_server([(503, "text/html", "<html>hold</html>",
+                            {"X-Canasta-Maintenance": "hold"})])
+    try:
+        path = _instance(tmp_path, "one", hosts=("example.com",),
+                         env={"TLS_MODE": "off", "HTTP_PORT": str(server.server_port)})
+        assert mod.unanswered_wikis("one", path) == []
+    finally:
+        _stop(server)
 
 
 def test_the_wikis_still_not_answering_are_reported(tmp_path, monkeypatch):
@@ -2309,6 +2367,17 @@ def test_natively_the_cli_asks_its_own_loopback(tmp_path, monkeypatch):
     (0, mod.NO_SITE + "\n404 text/plain", "", "the edge serves no site at this address"),
     (0, "Bad gateway.\n502 text/plain", "", "HTTP 502: Bad gateway"),
     (0, "<html>\n</html>\n503 text/html", "", "HTTP 503"),
+    (0, "HTTP/1.1 503 Service Unavailable\r\n"
+        "Content-Type: text/html\r\n"
+        "X-Canasta-Error: This site is not running\r\n"
+        "Content-Length: 18\r\n\r\n"
+        "<html>down</html>\n503 text/html", "",
+     "HTTP 503: This site is not running"),
+    (0, "HTTP/1.1 503 Service Unavailable\r\n"
+        "Content-Type: text/html\r\n"
+        "X-Canasta-Maintenance: hold\r\n"
+        "Content-Length: 18\r\n\r\n"
+        "<html>hold</html>\n503 text/html", "", None),
     (28, "", "curl: (28) timed out", mod.NO_ANSWER),
     (7, "\n000 ", "curl: (7) Failed to connect", "port 8443: curl: (7) Failed to connect"),
 ])

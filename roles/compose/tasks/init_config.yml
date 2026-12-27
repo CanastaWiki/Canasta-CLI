@@ -40,10 +40,11 @@
     force: false
     mode: "0644"
 
-- name: Create maintenance favicon from template (no-clobber)
+# Example only: an operator copies it to hold.html to put the wiki on hold.
+- name: Create maintenance hold page example from template (no-clobber)
   ansible.builtin.copy:
-    src: "{{ canasta_root }}/instance_template/config/maintenance/favicon.ico"
-    dest: "{{ instance_path }}/config/maintenance/favicon.ico"
+    src: "{{ canasta_root }}/instance_template/config/maintenance/hold.html.example"
+    dest: "{{ instance_path }}/config/maintenance/hold.html.example"
     force: false
     mode: "0644"
 

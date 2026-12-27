@@ -236,6 +236,7 @@ def test_a_stopped_instance_serves_its_maintenance_page():
             '"text/html; charset=utf-8" file '
             '/usr/local/etc/haproxy/maintenance-wiki1.html '
             'hdr "Retry-After" "120" hdr "Cache-Control" "no-store" '
+            'hdr "X-Canasta-Error" "This site is not running" '
             'if { nbsrv eq 0 }')
     for kind in ("dynamic", "default", "media"):
         section = cfg.split("backend be_wiki1_%s\n" % kind, 1)[1].split("\n\n", 1)[0]

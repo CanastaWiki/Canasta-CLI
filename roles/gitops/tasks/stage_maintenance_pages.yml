@@ -1,0 +1,52 @@
+---
+# Stage config/maintenance/50x.html and hold.html.example in a gitops repo
+# that does not track them. 'gitops init' tracks config/ as it exists then;
+# in a repo created before the maintenance pages, the upgrade writes them
+# afterwards, and untracked they never reach the repo or the host's other
+# copies. Staged like config/haproxy-backend.cfg, so the next
+# 'canasta gitops push' commits them.
+#
+# Gitops-only; no-ops when a file is tracked, ignored or missing.
+#
+# Input: instance_path.
+
+- name: Stat the gitops marker
+  ansible.builtin.stat:
+    path: "{{ instance_path }}/.gitops-host"
+  register: _smp_marker
+
+- name: Stage maintenance pages in the gitops repo
+  when: _smp_marker.stat.exists
+  block:
+    - name: Check whether maintenance pages are tracked or ignored
+      ansible.builtin.shell:
+        cmd: >-
+          if [ ! -e "{{ item }}" ]; then echo missing;
+          elif git ls-files --error-unmatch -- "{{ item }}" >/dev/null 2>&1
+          || git check-ignore -q -- "{{ item }}"; then echo present;
+          else echo untracked; fi
+        chdir: "{{ instance_path }}"
+      loop:
+        - config/maintenance/50x.html
+        - config/maintenance/hold.html.example
+      register: _smp_tracked
+      changed_when: false
+      failed_when: false
+
+    - name: Stage untracked maintenance pages for the next gitops push
+      ansible.builtin.command:
+        cmd: "git add -- {{ item.item | quote }}"
+        chdir: "{{ instance_path }}"
+      loop: "{{ _smp_tracked.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: (item.stdout | default('') | trim) == 'untracked'
+      changed_when: true
+      register: _smp_staged
+
+    - name: Report maintenance pages staged
+      ansible.builtin.debug:
+        msg: >-
+          config/maintenance/50x.html or hold.html.example is staged in the
+          gitops repo; publish it with 'canasta gitops push'.
+      when: _smp_staged.changed | default(false)

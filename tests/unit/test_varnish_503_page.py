@@ -11,8 +11,6 @@ PAGE = os.path.join(
     REPO_ROOT, "instance_template", "config", "maintenance", "50x.html")
 HOLD_PAGE = os.path.join(
     REPO_ROOT, "instance_template", "config", "maintenance", "hold.html.example")
-FAVICON = os.path.join(
-    REPO_ROOT, "instance_template", "config", "maintenance", "favicon.ico")
 COMPOSE = os.path.join(
     REPO_ROOT, "roles", "compose", "files", "compose", "docker-compose.yml")
 CADDYFILE_J2 = os.path.join(
@@ -38,16 +36,19 @@ def test_vcl_imports_std():
     assert "\nimport std;\n" in vcl
 
 
-def test_hold_page_serves_every_request_while_present():
+def test_hold_page_serves_every_request_after_purge():
     recv = _vcl_sub("vcl_recv")
     assert 'std.file_exists("/etc/varnish/maintenance/hold.html")' in recv
     assert 'return (synth(503, "Maintenance in progress"));' in recv
+    assert recv.index("req.method == \"PURGE\"") < recv.index(
+        "hold.html")
     synth = _vcl_sub("vcl_synth")
     hold = (
         'if (resp.status == 503 && '
         'std.file_exists("/etc/varnish/maintenance/hold.html")) {'
     )
     assert hold in synth
+    assert 'set resp.http.X-Canasta-Maintenance = "hold";' in synth
     assert 'std.fileread("/etc/varnish/maintenance/hold.html")' in synth
     assert synth.index(hold) < synth.index('std.file_exists("%s")' % PAGE_PATH)
 
@@ -58,6 +59,7 @@ def test_ships_a_generic_hold_page_example():
     assert "This wiki's maintenance is in progress" in page
     assert "staging" not in page.lower()
     assert 'http-equiv="refresh"' in page
+    assert 'data:image/x-icon;base64,' in page
 
 
 def test_backend_errors_serve_the_maintenance_page():
@@ -67,6 +69,7 @@ def test_backend_errors_serve_the_maintenance_page():
     assert 'set beresp.http.Content-Type = "text/html; charset=utf-8";' in sub
     assert 'set beresp.http.Retry-After = "120";' in sub
     assert 'set beresp.http.Cache-Control = "no-store";' in sub
+    assert 'set beresp.http.X-Canasta-Error = "This site is not running";' in sub
     assert "set beresp.ttl = 0s;" in sub
     assert "set beresp.body = %s;" % FREAD in sub
     assert "return (deliver);" in sub
@@ -78,11 +81,12 @@ def test_synthetic_503s_serve_the_maintenance_page():
     assert 'set resp.http.Content-Type = "text/html; charset=utf-8";' in sub
     assert 'set resp.http.Retry-After = "120";' in sub
     assert 'set resp.http.Cache-Control = "no-store";' in sub
+    assert 'set resp.http.X-Canasta-Error = "This site is not running";' in sub
     assert "set resp.body = %s;" % FREAD in sub
     assert "return (deliver);" in sub
 
 
-def test_caddy_serves_the_maintenance_favicon():
+def test_caddy_leaves_favicon_to_the_wiki():
     with open(CADDYFILE_J2) as f:
         source = f.read()
     env = jinja2.Environment(undefined=jinja2.ChainableUndefined)
@@ -92,16 +96,8 @@ def test_caddy_serves_the_maintenance_favicon():
         _observable=False,
         _media_hosts=[],
     )
-    favicon = (
-        "    handle /favicon.ico {\n"
-        "        root * /etc/caddy/maintenance\n"
-        "        file_server\n"
-        "    }\n"
-    )
-    assert favicon in rendered
-    assert rendered.index("handle /favicon.ico") < rendered.index(
-        "reverse_proxy varnish:80"
-    )
+    assert "handle /favicon.ico" not in rendered
+    assert "/etc/caddy/maintenance" not in rendered
 
 
 def test_varnish_mounts_the_maintenance_directory():
@@ -111,25 +107,31 @@ def test_varnish_mounts_the_maintenance_directory():
     assert "./config/maintenance:/etc/varnish/maintenance:ro" in volumes
 
 
-def test_caddy_mounts_the_maintenance_directory():
+def test_caddy_does_not_mount_the_maintenance_directory():
     with open(COMPOSE) as f:
         compose = yaml.safe_load(f)
     volumes = compose["services"]["caddy"]["volumes"]
-    assert "./config/maintenance:/etc/caddy/maintenance:ro" in volumes
+    assert "./config/maintenance:/etc/caddy/maintenance:ro" not in volumes
 
 
-def test_ships_a_default_maintenance_page():
+def test_comments_explain_that_pages_need_a_vcl_reload():
+    with open(VCL) as f:
+        vcl = f.read()
+    assert "std.fileread" in vcl and "reload Varnish" in vcl
+    assert "canasta config refresh-template" in vcl
+    for path in (PAGE, HOLD_PAGE):
+        with open(path) as f:
+            assert "Varnish caches this file until the VCL is reloaded" in f.read()
+
+
+def test_ships_a_default_maintenance_page_with_embedded_favicon():
     with open(PAGE) as f:
         page = f.read()
     assert "Service temporarily unavailable" in page
     assert "noindex" in page
-
-
-def test_ships_a_default_maintenance_favicon():
-    with open(FAVICON, "rb") as f:
-        favicon = f.read()
-    assert favicon[:4] == b"\x00\x00\x01\x00"
-    assert len(favicon) > 22
+    assert 'data:image/x-icon;base64,' in page
+    assert not os.path.exists(os.path.join(
+        REPO_ROOT, "instance_template", "config", "maintenance", "favicon.ico"))
 
 
 def test_existing_instances_get_the_default_files_without_clobbering():
@@ -140,7 +142,7 @@ def test_existing_instances_get_the_default_files_without_clobbering():
         for t in tasks
         if isinstance(t, dict) and "ansible.builtin.copy" in t
     ]
-    for name in ("50x.html", "favicon.ico"):
+    for name in ("50x.html", "hold.html.example"):
         copy = next(
             c for c in copies
             if c.get("dest")

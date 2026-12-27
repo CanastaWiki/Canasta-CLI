@@ -42,6 +42,8 @@ CONFIG_DIR = "/usr/local/etc/haproxy"
 CERT_DIR = CONFIG_DIR + "/certs"
 DEFAULT_CERT = CERT_DIR + "/default.pem"
 MAINTENANCE_PAGE = "maintenance-%s.html"
+# HAProxy rejects an http-request return file larger than its 16 KiB buffer.
+MAINTENANCE_PAGE_MAX = 16 * 1024
 STATS_SOCKET = "/var/run/haproxy/admin.sock"
 # What the edge answers for a hostname it serves no instance under.
 NO_SITE = "No site is served at this address."
@@ -1029,10 +1031,12 @@ def _maintenance_rule(inst):
     if inst.get("maintenance_page"):
         return ('    http-request return status 503 content-type '
                 '"text/html; charset=utf-8" file %s '
-                'hdr "Retry-After" "120" hdr "Cache-Control" "no-store" %s'
+                'hdr "Retry-After" "120" hdr "Cache-Control" "no-store" '
+                'hdr "X-Canasta-Error" "This site is not running" %s'
                 % (_list_path(MAINTENANCE_PAGE % inst["id"]), condition))
     return ('    http-request return status 503 content-type text/plain '
-            'string "This site is not running.\\n" %s' % condition)
+            'string "This site is not running.\\n" '
+            'hdr "X-Canasta-Error" "This site is not running" %s' % condition)
 
 
 def _render_cfg(instances, thumbprint, listeners, rootless=False):
