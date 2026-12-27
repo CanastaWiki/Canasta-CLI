@@ -169,9 +169,16 @@
           (composer exited {{ _composer_install_result.rc | default('?') }}){{ _composer_failed_reason }}. The
           {{ _item_type }} code was added, but its PHP dependencies are NOT
           installed and were left out of config/composer.local.json to keep the
-          instance's composer config valid. Resolve the conflict — usually a
-          version pin that is incompatible with the instance's existing
-          packages — then re-run the add or register the requirements manually.{{ _composer_rebuild_failure }}
+          instance's composer config valid.
+          {% if _composer_install_result.rc | default(1) | int == 100 -%}
+          Exit code 100 is a network error: composer could not download from
+          a package server. Check that the web container can reach the
+          internet, then re-run the add or register the requirements manually.
+          {%- else -%}
+          Resolve the conflict — usually a version pin that is incompatible
+          with the instance's existing packages — then re-run the add or
+          register the requirements manually.
+          {%- endif %}{{ _composer_rebuild_failure }}
 
 - name: "Fail: {{ _item_type }} autoload files that do not exist"
   when: (_autoload_broken | length > 0) or (_autoload_missing | length > 0)

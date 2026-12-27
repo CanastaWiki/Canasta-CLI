@@ -304,8 +304,15 @@
       {{ exec_result.rc | default('?') }}){{ _composer_failed_reason }}. The
       {{ _item_type }} code and its composer.local.json registration were removed, but vendor/ may still
       contain the now-unused packages until the next successful
-      'composer update'. Resolve any dependency conflict and re-run or run
-      composer update manually.
+      'composer update'.
+      {% if exec_result.rc | default(1) | int == 100 -%}
+      Exit code 100 is a network error: composer could not download from a
+      package server. Check that the web container can reach the internet,
+      then run composer update manually.
+      {%- else -%}
+      Resolve any dependency conflict and re-run or run composer update
+      manually.
+      {%- endif %}
 
 # One commit covers the submodule unregistrations, any tracked orphan
 # deletions, the settings files that changed, and composer.local.json. Stage

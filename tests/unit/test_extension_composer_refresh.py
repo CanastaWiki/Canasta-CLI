@@ -300,18 +300,41 @@ class TestAddWarningMessage:
             "second (exit 3).")
         assert ".)." not in msg
 
+    def test_conflict_advice(self):
+        msg = self._message({"rc": 2, "stderr": ""}, {"rc": 0, "stderr": ""})
+        assert "composer config valid. Resolve the conflict" in msg
+        assert "network error" not in msg
+
+    def test_exit_100_is_a_network_error(self):
+        msg = self._message({"rc": 100, "stderr": ""},
+                            {"rc": 100, "stderr": ""})
+        assert "composer config valid. Exit code 100 is a network error" in msg
+        assert "Resolve the conflict" not in msg
+        assert "version pin" not in msg
+        assert ("requirements manually. Rebuilding composer state from the "
+                "restored list also failed (exit 100).") in msg
+
 
 class TestRemoveWarningMessage:
-    def test_reads_cleanly(self):
+    def _message(self, result):
         warn = [t for t in _tasks(REMOVE)
                 if (t.get("vars") or {}).get("_composer_failed_reason")][0]
         env = _env()
-        context = {"_item_type": "extensions",
-                   "exec_result": {"rc": 2, "stderr":
-                                   "composer-update.failed: first (exit 2).\n"}}
+        context = {"_item_type": "extensions", "exec_result": result}
         context["_composer_failed_reason"] = env.from_string(
             warn["vars"]["_composer_failed_reason"]).render(**context)
-        msg = env.from_string(warn["ansible.builtin.debug"]["msg"]).render(
+        return env.from_string(warn["ansible.builtin.debug"]["msg"]).render(
             **context)
+
+    def test_reads_cleanly(self):
+        msg = self._message(
+            {"rc": 2, "stderr": "composer-update.failed: first (exit 2).\n"})
         assert ("(composer exited 2); config/persistent/composer-update"
                 ".failed: first (exit 2). The extensions code") in msg
+        assert "'composer update'. Resolve any dependency conflict" in msg
+        assert "network error" not in msg
+
+    def test_exit_100_is_a_network_error(self):
+        msg = self._message({"rc": 100, "stderr": ""})
+        assert "'composer update'. Exit code 100 is a network error" in msg
+        assert "dependency conflict" not in msg
