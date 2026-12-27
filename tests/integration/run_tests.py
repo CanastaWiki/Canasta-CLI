@@ -2837,18 +2837,24 @@ def test_maintenance_page(inst):
 
     runtime = container_runtime()
     project = os.path.basename(inst.instance_path()).lower()
-    found = subprocess.run(
-        [runtime, "ps", "-aq",
-         "--filter", "label=com.docker.compose.project=%s" % project,
-         "--filter", "label=com.docker.compose.service=web"],
-        capture_output=True, text=True,
-    )
-    web = [line.strip() for line in found.stdout.splitlines() if line.strip()]
-    assert len(web) == 1, "expected one web container, found %r\n%s" % (
-        web, found.stderr)
+
+    def service_container(service):
+        found = subprocess.run(
+            [runtime, "ps", "-aq",
+             "--filter", "label=com.docker.compose.project=%s" % project,
+             "--filter", "label=com.docker.compose.service=%s" % service],
+            capture_output=True, text=True,
+        )
+        ids = [line.strip() for line in found.stdout.splitlines() if line.strip()]
+        assert len(ids) == 1, "expected one %s container, found %r\n%s" % (
+            service, ids, found.stderr)
+        return ids[0]
+
+    web = service_container("web")
+    varnish = service_container("varnish")
 
     print("Stopping the web container...")
-    stopped = subprocess.run([runtime, "stop", web[0]],
+    stopped = subprocess.run([runtime, "stop", web],
                              capture_output=True, text=True)
     assert stopped.returncode == 0, (
         "could not stop web: %s" % (stopped.stderr or stopped.stdout))
@@ -2875,10 +2881,17 @@ def test_maintenance_page(inst):
             dict(headers))
     finally:
         print("Starting the web container again...")
-        started = subprocess.run([runtime, "start", web[0]],
+        started = subprocess.run([runtime, "start", web],
                                  capture_output=True, text=True)
         assert started.returncode == 0, (
             "could not start web: %s" % (started.stderr or started.stdout))
+        # Varnish resolves the web service name at startup; restart it so a
+        # restarted web container with a new address is picked up again.
+        restarted = subprocess.run([runtime, "restart", varnish],
+                                   capture_output=True, text=True)
+        assert restarted.returncode == 0, (
+            "could not restart varnish: %s"
+            % (restarted.stderr or restarted.stdout))
     wait_for_wiki(inst.http_port)
 
 
