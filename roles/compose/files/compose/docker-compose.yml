@@ -224,6 +224,7 @@ services:
       start_period: 10s
     volumes:
        - ./config/default.vcl:/etc/varnish/default.vcl:ro
+       - ./config/maintenance:/etc/varnish/maintenance:ro
     tmpfs:
       - /var/lib/varnish:exec
 

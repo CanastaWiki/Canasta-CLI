@@ -25,6 +25,21 @@
     force: false
     mode: "0644"
 
+# Ships a generic page; no-clobber so operator-customized maintenance pages
+# survive upgrades. Mounted into Varnish for backend-error 503s.
+- name: Ensure maintenance page directory exists
+  ansible.builtin.file:
+    path: "{{ instance_path }}/config/maintenance"
+    state: directory
+    mode: "0755"
+
+- name: Create maintenance page from template (no-clobber)
+  ansible.builtin.copy:
+    src: "{{ canasta_root }}/instance_template/config/maintenance/50x.html"
+    dest: "{{ instance_path }}/config/maintenance/50x.html"
+    force: false
+    mode: "0644"
+
 - name: Generate observability credentials if enabled
   ansible.builtin.include_tasks: ensure_observability_credentials.yml
 

@@ -1,7 +1,14 @@
 vcl 4.0;
 
+import std;
+
 # Borrowed from mediawiki.org/wiki/Manual:Varnish_caching
 # and modified for Canasta
+
+# Custom page served when Varnish cannot reach the web backend. The page
+# is mounted into the Varnish container from config/maintenance/50x.html
+# so it can be edited like any other operator-owned config file.
+# Keep this path in sync with the varnish volume in docker-compose.yml.
 
 backend default {
     .host = "web";
@@ -141,6 +148,31 @@ sub vcl_backend_response {
         }
 
         return (deliver);
+}
+
+# Use the operator-editable maintenance page for Varnish-generated 503s.
+# If the file is missing, fall through to Varnish's built-in error page.
+sub vcl_backend_error {
+    if (std.file_exists("/etc/varnish/maintenance/50x.html")) {
+        set beresp.status = 503;
+        set beresp.reason = "Service Unavailable";
+        set beresp.http.Content-Type = "text/html; charset=utf-8";
+        set beresp.http.Retry-After = "120";
+        set beresp.http.Cache-Control = "no-store";
+        set beresp.ttl = 0s;
+        set beresp.body = std.fileread("/etc/varnish/maintenance/50x.html");
+        return (deliver);
+    }
+}
+
+sub vcl_synth {
+    if (resp.status == 503 && std.file_exists("/etc/varnish/maintenance/50x.html")) {
+        set resp.http.Content-Type = "text/html; charset=utf-8";
+        set resp.http.Retry-After = "120";
+        set resp.http.Cache-Control = "no-store";
+        set resp.body = std.fileread("/etc/varnish/maintenance/50x.html");
+        return (deliver);
+    }
 }
 
 # Rewrite Cache-Control before sending to browser
