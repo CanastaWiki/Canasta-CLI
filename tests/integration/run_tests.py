@@ -203,6 +203,25 @@ class TestInstance:
         except (OSError, ValueError):
             return False
 
+    def print_composer_failure(self):
+        """Print the composer output the image saved, if an update failed.
+
+        Commands report only its first line, and cleanup deletes the file.
+        """
+        path = os.path.join(self.instance_path(), "config", "persistent",
+                            "composer-update.failed")
+        # The web container writes the file, so the test user may not be
+        # able to read it. -n: never stop at a password prompt.
+        for sudo in ([], ["sudo", "-n"]):
+            result = subprocess.run(
+                sudo + ["cat", path], capture_output=True, text=True,
+            )
+            if result.returncode == 0:
+                print("  composer-update.failed:")
+                for line in result.stdout.splitlines():
+                    print("    %s" % line)
+                return
+
     def cleanup(self):
         """Delete the instance and remove work directory.
 
@@ -4918,6 +4937,7 @@ def main():
 
     for name, test_fn in tests.items():
         inst = TestInstance("inttest-%s" % name)
+        failed_before = failed
         print("\n=== %s ===" % name)
         try:
             test_fn(inst)
@@ -4933,6 +4953,8 @@ def main():
             print("ERROR: %s: %s" % (name, e))
             failed += 1
         finally:
+            if failed > failed_before:
+                inst.print_composer_failure()
             if not inst.cleanup():
                 teardown_failed.append(name)
 
