@@ -9,6 +9,11 @@ import std;
 # is mounted into the Varnish container from config/maintenance/50x.html
 # so it can be edited like any other operator-owned config file.
 # Keep this path in sync with the varnish volume in docker-compose.yml.
+#
+# An operator can create config/maintenance/hold.html (there is a generic
+# example at config/maintenance/hold.html.example) to put the wiki into
+# maintenance mode: while that file exists, Varnish serves it for all
+# requests with status 503.
 
 backend default {
     .host = "web";
@@ -40,6 +45,12 @@ sub vcl_recv {
     set req.http.X-Forwarded-For = req.http.X-Forwarded-For + ", " + client.ip;
 
     set req.backend_hint= default;
+
+    # A hold page serves every request while the operator is updating or
+    # repairing the wiki, even if the backend would return an error page.
+    if (std.file_exists("/etc/varnish/maintenance/hold.html")) {
+        return (synth(503, "Maintenance in progress"));
+    }
 
     # This uses the ACL action called "purge". Basically if a request to
     # PURGE the cache comes from anywhere other than localhost, ignore it.
@@ -166,6 +177,14 @@ sub vcl_backend_error {
 }
 
 sub vcl_synth {
+    if (resp.status == 503 && std.file_exists("/etc/varnish/maintenance/hold.html")) {
+        set resp.http.Content-Type = "text/html; charset=utf-8";
+        set resp.http.Retry-After = "120";
+        set resp.http.Cache-Control = "no-store";
+        set resp.body = std.fileread("/etc/varnish/maintenance/hold.html");
+        return (deliver);
+    }
+
     if (resp.status == 503 && std.file_exists("/etc/varnish/maintenance/50x.html")) {
         set resp.http.Content-Type = "text/html; charset=utf-8";
         set resp.http.Retry-After = "120";

@@ -9,6 +9,8 @@ REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 VCL = os.path.join(REPO_ROOT, "instance_template", "config", "default.vcl")
 PAGE = os.path.join(
     REPO_ROOT, "instance_template", "config", "maintenance", "50x.html")
+HOLD_PAGE = os.path.join(
+    REPO_ROOT, "instance_template", "config", "maintenance", "hold.html.example")
 FAVICON = os.path.join(
     REPO_ROOT, "instance_template", "config", "maintenance", "favicon.ico")
 COMPOSE = os.path.join(
@@ -34,6 +36,28 @@ def test_vcl_imports_std():
     with open(VCL) as f:
         vcl = f.read()
     assert "\nimport std;\n" in vcl
+
+
+def test_hold_page_serves_every_request_while_present():
+    recv = _vcl_sub("vcl_recv")
+    assert 'std.file_exists("/etc/varnish/maintenance/hold.html")' in recv
+    assert 'return (synth(503, "Maintenance in progress"));' in recv
+    synth = _vcl_sub("vcl_synth")
+    hold = (
+        'if (resp.status == 503 && '
+        'std.file_exists("/etc/varnish/maintenance/hold.html")) {'
+    )
+    assert hold in synth
+    assert 'std.fileread("/etc/varnish/maintenance/hold.html")' in synth
+    assert synth.index(hold) < synth.index('std.file_exists("%s")' % PAGE_PATH)
+
+
+def test_ships_a_generic_hold_page_example():
+    with open(HOLD_PAGE) as f:
+        page = f.read()
+    assert "This wiki's maintenance is in progress" in page
+    assert "staging" not in page.lower()
+    assert 'http-equiv="refresh"' in page
 
 
 def test_backend_errors_serve_the_maintenance_page():
