@@ -2857,8 +2857,10 @@ def test_maintenance_page(inst):
         req = urllib.request.Request(
             "http://127.0.0.1:%s/wiki" % inst.http_port)
         req.add_header("Host", "localhost:%s" % inst.http_port)
+        # Varnish's backend connect_timeout is 30s, so a stopped backend
+        # that blackholes its old address can take that long to become 503.
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
+            with urllib.request.urlopen(req, timeout=60) as resp:
                 status, headers, body = resp.status, resp.headers, resp.read()
         except urllib.error.HTTPError as exc:
             status, headers, body = exc.code, exc.headers, exc.read()
