@@ -1,4 +1,4 @@
-"""Varnish-generated 5xx responses serve the operator-editable maintenance page."""
+"""Varnish-generated 503s serve the operator-editable maintenance page."""
 
 import os
 
@@ -36,30 +36,9 @@ def test_vcl_imports_std():
     assert "\nimport std;\n" in vcl
 
 
-def test_debug_requests_are_identified_and_preserved():
-    recv = _vcl_sub("vcl_recv")
-    assert 'req.url ~ "[?&]debug=1(&|$)"' in recv
-    assert 'req.http.X-Canasta-Debug == "1"' in recv
-    assert 'req.http.Cookie ~ "(^|;\\s*)canasta_debug=1(;|$)"' in recv
-    assert 'set req.http.X-Canasta-Debug = "1";' in recv
-
-
-def test_backend_5xx_serve_the_maintenance_page():
-    sub = _vcl_sub("vcl_backend_response")
-    assert "if (beresp.status >= 500 && beresp.status <= 599)" in sub
-    assert 'bereq.http.X-Canasta-Debug != "1"' in sub
-    assert 'beresp.http.X-MediaWiki-Debug != "1"' in sub
-    assert "std.file_exists(\"/etc/varnish/maintenance/50x.html\")" in sub
-    assert "return (error);" in sub
-    # In debug mode the backend response is passed through.
-    assert "set beresp.uncacheable = true;" in sub
-    assert "return (deliver);" in sub
-
-
 def test_backend_errors_serve_the_maintenance_page():
     sub = _vcl_sub("vcl_backend_error")
-    assert 'bereq.http.X-Canasta-Debug != "1"' in sub
-    assert EXISTS in sub
+    assert "if (%s)" % EXISTS in sub
     assert "set beresp.status = 503;" in sub
     assert 'set beresp.http.Content-Type = "text/html; charset=utf-8";' in sub
     assert 'set beresp.http.Retry-After = "120";' in sub
@@ -71,9 +50,7 @@ def test_backend_errors_serve_the_maintenance_page():
 
 def test_synthetic_503s_serve_the_maintenance_page():
     sub = _vcl_sub("vcl_synth")
-    assert "resp.status == 503" in sub
-    assert 'req.http.X-Canasta-Debug != "1"' in sub
-    assert EXISTS in sub
+    assert "if (resp.status == 503 && %s)" % EXISTS in sub
     assert 'set resp.http.Content-Type = "text/html; charset=utf-8";' in sub
     assert 'set resp.http.Retry-After = "120";' in sub
     assert 'set resp.http.Cache-Control = "no-store";' in sub
