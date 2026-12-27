@@ -231,15 +231,40 @@ def test_an_oversized_maintenance_page_falls_back_to_plain_text(tmp_path):
     path = _instance(tmp_path, "one")
     page = tmp_path / "one" / "config" / "maintenance" / "50x.html"
     page.parent.mkdir(parents=True)
-    page.write_bytes(b"<html>" + b"x" * (16 * 1024) + b"</html>")
+    page.write_bytes(b"x" * (15 * 1024 + 1))
     edge = tmp_path / "edge"
     result = _sync(FakeRunner(), edge, "one", path)
     assert not (edge / "conf" / "maintenance-one.html").exists()
     cfg = (edge / "conf" / "haproxy.cfg").read_text()
     assert "maintenance-one.html" not in cfg
     assert 'string "This site is not running.\\n"' in cfg
-    assert any("50x.html is" in w and "16384" in w
+    assert any("50x.html is" in w and "15360" in w
                for w in result["warnings"])
+
+
+def test_a_full_15_kib_maintenance_page_is_accepted(tmp_path):
+    path = _instance(tmp_path, "one")
+    page = tmp_path / "one" / "config" / "maintenance" / "50x.html"
+    page.parent.mkdir(parents=True)
+    page.write_bytes(b"x" * (15 * 1024))
+    edge = tmp_path / "edge"
+    result = _sync(FakeRunner(), edge, "one", path)
+    assert (edge / "conf" / "maintenance-one.html").read_text() == "x" * (15 * 1024)
+    assert "warnings" not in result
+
+
+def test_a_crlf_maintenance_page_is_normalized_and_does_not_reload(tmp_path):
+    path = _instance(tmp_path, "one")
+    page = tmp_path / "one" / "config" / "maintenance" / "50x.html"
+    page.parent.mkdir(parents=True)
+    page.write_bytes(b"<html>\r\nmaintenance\r\n</html>\r\n")
+    edge = tmp_path / "edge"
+    result = _sync(FakeRunner(running=True), edge, "one", path)
+    assert result["reload"]
+    assert (edge / "conf" / "maintenance-one.html").read_text() == (
+        "<html>\nmaintenance\n</html>\n")
+    again = _sync(FakeRunner(running=True), edge, "one", path)
+    assert not again["reload"] and not again["changed"]
 
 
 def test_a_non_utf8_maintenance_page_falls_back_to_plain_text(tmp_path):

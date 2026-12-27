@@ -42,8 +42,9 @@ CONFIG_DIR = "/usr/local/etc/haproxy"
 CERT_DIR = CONFIG_DIR + "/certs"
 DEFAULT_CERT = CERT_DIR + "/default.pem"
 MAINTENANCE_PAGE = "maintenance-%s.html"
-# HAProxy rejects an http-request return file larger than its 16 KiB buffer.
-MAINTENANCE_PAGE_MAX = 16 * 1024
+# HAProxy needs room in its 16 KiB response buffer for headers as well as
+# the http-request return file; 15 KiB leaves that room.
+MAINTENANCE_PAGE_MAX = 15 * 1024
 STATS_SOCKET = "/var/run/haproxy/admin.sock"
 # What the edge answers for a hostname it serves no instance under.
 NO_SITE = "No site is served at this address."

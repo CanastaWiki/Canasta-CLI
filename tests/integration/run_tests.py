@@ -2877,8 +2877,8 @@ def test_maintenance_page(inst):
             "maintenance page not served:\n%s" % body[:500])
         assert headers.get("Retry-After") == "120", dict(headers)
         assert headers.get("Cache-Control") == "no-store", dict(headers)
-        assert headers.get("X-Canasta-Error") == "This site is not running", (
-            dict(headers))
+        assert headers.get("X-Canasta-Error") == (
+            "The web container did not answer"), dict(headers)
     finally:
         print("Starting the web container again...")
         started = subprocess.run([runtime, "start", web],

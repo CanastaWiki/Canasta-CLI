@@ -545,7 +545,9 @@ def _load_maintenance_page(instance_id, path, warnings):
                 "maintenance response." % (instance_id, len(raw), MAINTENANCE_PAGE_MAX))
         return ""
     try:
-        return raw.decode("utf-8")
+        # Match universal-newline reads used by write_if_changed, so a
+        # CRLF page does not look changed on every sync.
+        return raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
     except UnicodeDecodeError:
         if warnings is not None:
             warnings.append(

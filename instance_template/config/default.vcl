@@ -179,7 +179,7 @@ sub vcl_backend_error {
         set beresp.http.Retry-After = "120";
         set beresp.http.Cache-Control = "no-store";
         set beresp.ttl = 0s;
-        set beresp.http.X-Canasta-Error = "This site is not running";
+        set beresp.http.X-Canasta-Error = "The web container did not answer";
         set beresp.body = std.fileread("/etc/varnish/maintenance/50x.html");
         return (deliver);
     }
@@ -199,7 +199,7 @@ sub vcl_synth {
         set resp.http.Content-Type = "text/html; charset=utf-8";
         set resp.http.Retry-After = "120";
         set resp.http.Cache-Control = "no-store";
-        set resp.http.X-Canasta-Error = "This site is not running";
+        set resp.http.X-Canasta-Error = "The web container did not answer";
         set resp.body = std.fileread("/etc/varnish/maintenance/50x.html");
         return (deliver);
     }

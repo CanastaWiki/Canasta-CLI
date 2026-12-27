@@ -69,7 +69,7 @@ def test_backend_errors_serve_the_maintenance_page():
     assert 'set beresp.http.Content-Type = "text/html; charset=utf-8";' in sub
     assert 'set beresp.http.Retry-After = "120";' in sub
     assert 'set beresp.http.Cache-Control = "no-store";' in sub
-    assert 'set beresp.http.X-Canasta-Error = "This site is not running";' in sub
+    assert 'set beresp.http.X-Canasta-Error = "The web container did not answer";' in sub
     assert "set beresp.ttl = 0s;" in sub
     assert "set beresp.body = %s;" % FREAD in sub
     assert "return (deliver);" in sub
@@ -81,7 +81,7 @@ def test_synthetic_503s_serve_the_maintenance_page():
     assert 'set resp.http.Content-Type = "text/html; charset=utf-8";' in sub
     assert 'set resp.http.Retry-After = "120";' in sub
     assert 'set resp.http.Cache-Control = "no-store";' in sub
-    assert 'set resp.http.X-Canasta-Error = "This site is not running";' in sub
+    assert 'set resp.http.X-Canasta-Error = "The web container did not answer";' in sub
     assert "set resp.body = %s;" % FREAD in sub
     assert "return (deliver);" in sub
 
