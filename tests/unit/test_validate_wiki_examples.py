@@ -373,7 +373,7 @@ class TestBatchedFetch:
             self._content(titles[v.TITLES_PER_REQUEST * 2:]),
         )
         monkeypatch.setattr(v.urllib.request, "urlopen", fake)
-        pages = list(v.fetch_pages("https://w/api.php", sleep=lambda _: None))
+        pages = list(v.fetch_pages("https://w/api.php", {}, sleep=lambda _: None))
         assert len(pages) == n
         # One listing plus ceil(n / batch) content requests — not one per page.
         assert len(fake.calls) == 4
@@ -389,5 +389,68 @@ class TestBatchedFetch:
             ]}},
         )
         monkeypatch.setattr(v.urllib.request, "urlopen", fake)
-        pages = list(v.fetch_pages("https://w/api.php", sleep=lambda _: None))
+        pages = list(v.fetch_pages("https://w/api.php", {}, sleep=lambda _: None))
         assert pages == [("Help:Page 1", "body")]
+
+    def test_an_unreadable_page_does_not_hide_the_rest_of_its_batch(
+            self, monkeypatch):
+        fake = _FakeUrlopen(
+            self._listing(3),
+            _api_error("whole batch"),
+            self._content(["Help:Page 0"]),
+            _api_error("bad content model"),
+            self._content(["Help:Page 2"]),
+        )
+        monkeypatch.setattr(v.urllib.request, "urlopen", fake)
+        unreadable = {}
+        pages = list(v.fetch_pages("https://w/api.php", unreadable,
+                                   sleep=lambda _: None))
+        assert [title for title, _ in pages] == ["Help:Page 0", "Help:Page 2"]
+        assert unreadable == {"Help:Page 1": "bad content model"}
+
+
+def _api_error(info):
+    return {"error": {"code": "internal_api_error", "info": info}}
+
+
+class TestExitCode:
+    """A run that could not read every page must not look clean."""
+
+    LISTING = {"query": {"allpages": [{"title": "Help:A"}, {"title": "Help:B"}]}}
+
+    @staticmethod
+    def _page(example):
+        return {"query": {"pages": [{"title": "Help:A", "revisions": [
+            {"slots": {"main": {"content":
+                '<syntaxhighlight lang="bash">\n%s\n</syntaxhighlight>'
+                % example}}},
+        ]}]}}
+
+    def _run(self, monkeypatch, *outcomes):
+        monkeypatch.setattr(v.urllib.request, "urlopen",
+                            _FakeUrlopen(*outcomes))
+        monkeypatch.setattr(sys, "argv", ["validate_wiki_examples.py"])
+        return v.main()
+
+    def test_all_pages_read(self, monkeypatch):
+        assert self._run(monkeypatch, self.LISTING,
+                         self._page("canasta version")) == 0
+
+    def test_unreadable_page(self, monkeypatch, capsys):
+        assert self._run(monkeypatch, self.LISTING, _api_error("batch"),
+                         self._page("canasta version"),
+                         _api_error("bad content model")) == 2
+        out, err = capsys.readouterr()
+        assert "Help:B: bad content model" in err
+        assert "All examples match" not in out
+
+    def test_stale_example_and_unreadable_page(self, monkeypatch, capsys):
+        assert self._run(monkeypatch, self.LISTING, _api_error("batch"),
+                         self._page("canasta version --bogus"),
+                         _api_error("bad content model")) == 1
+        err = capsys.readouterr().err
+        assert "--bogus" in err
+        assert "Help:B: bad content model" in err
+
+    def test_listing_error(self, monkeypatch):
+        assert self._run(monkeypatch, _api_error("no listing")) == 2
