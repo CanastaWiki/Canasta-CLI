@@ -2647,6 +2647,11 @@ commands:
       dump still running then is stopped and the backup fails. Set
       `CANASTA_BACKUP_TIMEOUT` in `.env` to allow a different number of
       minutes.
+
+      The backup is refused while another command that changes the
+      instance or its backups is running, and while a restore is
+      unfinished. `start`, `stop`, `restart`, `rebuild` and `delete` are
+      refused while it runs.
     examples:
       - "canasta backup create -t before-upgrade"
     playbook: backup_create.yml
@@ -2739,7 +2744,8 @@ commands:
     long_description: |
       Remove stale lock files from the backup repository. Use this
       if a previous backup operation was interrupted and left the
-      repository in a locked state.
+      repository in a locked state. `backup create`, `restore`, `purge`
+      and `delete` do this themselves when a stale lock stops them.
     examples:
       - "canasta backup unlock"
     playbook: backup_unlock.yml

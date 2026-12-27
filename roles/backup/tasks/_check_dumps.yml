@@ -1,0 +1,30 @@
+---
+# Record every database whose dump is no longer in the dump folder.
+#
+# Input: instance_path, _backup_wikis (db_groups), _backup_dump_failures
+# Output: _backup_dump_failures, appended to
+
+- name: Look for each wiki's database dump
+  ansible.builtin.stat:
+    path: "{{ instance_path }}/config/backup/db_{{ item.wiki }}.sql"
+    get_checksum: false
+  register: _dump_stats
+  loop: "{{ _backup_wikis.db_groups }}"
+  loop_control:
+    label: "{{ item.wiki }}"
+
+- name: Record the databases whose dump disappeared
+  ansible.builtin.set_fact:
+    _backup_dump_failures: >-
+      {{ _backup_dump_failures
+         + (item.item.databases
+            | reject('in', _backup_dump_failures
+                           | map('regex_replace', ':.*$', '')
+                           | map('split') | flatten)
+            | map('regex_replace', '$',
+                  ': its dump disappeared before the snapshot was taken')
+            | list) }}
+  loop: "{{ _dump_stats.results }}"
+  when: not item.stat.exists
+  loop_control:
+    label: "{{ item.item.wiki }}"

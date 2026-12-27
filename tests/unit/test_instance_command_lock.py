@@ -1,11 +1,11 @@
-"""restore, delete, start, stop, restart and rebuild hold a per-instance lock.
+"""Commands that change an instance or its backups hold a per-instance lock.
 
 Two of them used to run against one instance at once: a second restore read
 the first one's live marker as an interrupted restore and ran over it, and a
 delete went ahead mid-restore. canasta.py now takes an flock on
-<config dir>/locks/<id>.lock before running the command. The descriptor is
-inheritable, so the lock survives the exec into ansible-playbook and is
-released by the kernel when that process ends, however it ends.
+<config dir>/locks/<id>.lock before running the command. A guard process
+keeps it across the exec into ansible-playbook and lets go when that process
+ends, however it ends.
 
 These run the real function against a temporary registry, with a separate
 process holding the lock across an exec.
@@ -70,7 +70,8 @@ def _acquire(command):
 
 def test_a_second_locked_command_is_refused(holder, capsys):
     for command in ("backup_restore", "delete", "start", "stop", "restart",
-                    "rebuild"):
+                    "rebuild", "backup_create", "backup_purge",
+                    "backup_delete"):
         with pytest.raises(SystemExit) as exc:
             _acquire(command)
         assert exc.value.code == canasta.EXIT_INSTANCE_BUSY
@@ -88,8 +89,10 @@ def test_the_lock_is_released_when_the_holder_exits(holder):
 
 
 def test_unlocked_commands_do_not_take_the_lock(holder):
-    assert _acquire("backup_create") is None
-    assert _acquire("config_set") is None
+    for command in ("backup_list", "backup_files", "backup_diff",
+                    "backup_check", "backup_unlock", "backup_init",
+                    "backup_schedule_set", "config_set"):
+        assert _acquire(command) is None
 
 
 def test_the_lock_records_the_command_and_survives_exec(registry):

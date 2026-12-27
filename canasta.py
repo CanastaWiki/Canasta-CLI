@@ -8,7 +8,6 @@ original bash wrapper script.
 
 import argparse
 import datetime
-import fcntl
 import json
 import os
 import pwd
@@ -49,10 +48,13 @@ from direct_commands._helpers import (
     _compose_profile_args,
     _is_k8s,
     _is_local_target,
+    _is_localhost,
     _read_env,
     _read_env_file,
     _read_registry,
     _resolve_compose_cmd,
+    _resolve_ssh_target,
+    _ssh_args,
     resolve_instance,
 )
 from canasta_self_update import (
@@ -62,6 +64,7 @@ from canasta_self_update import (
     self_update_cli,
 )
 import canasta_image_pin
+import canasta_instance_lock
 from canasta_docker_mode import (
     check_docker_mode_can_reach_runtime,
     check_docker_mode_install_target,
@@ -632,10 +635,13 @@ def get_config_file_path():
     return canasta_config.config_path(get_config_dir())
 
 
-# Commands that change an instance wholesale or start and stop it. Each holds
-# an exclusive per-instance lock for its whole run, so two of them never
-# interleave on one instance.
+# Commands that change an instance wholesale, start and stop it, or change its
+# backups. Each holds an exclusive per-instance lock for its whole run, so two
+# of them never interleave on one instance.
 LOCKED_COMMANDS = {
+    "backup_create": "backup",
+    "backup_purge": "backup purge",
+    "backup_delete": "backup delete",
     "backup_restore": "restore",
     "delete": "delete",
     "start": "start",
@@ -723,26 +729,79 @@ def refuse_kubernetes(command_name, cmd_def, args):
         sys.exit(1)
 
 
-def acquire_instance_lock(command_name, args):
-    """Hold the instance's command lock for the rest of this run.
+def _lock_target(args):
+    """The registered instance a run acts on, or None.
 
-    The lock is an flock on <config dir>/locks/<id>.lock, a directory the
-    Dockerized CLI shares through its config mount. The descriptor stays
-    open and inheritable, so it passes through the exec into
-    ansible-playbook and the kernel releases it when the run ends, however
-    it ends. An unresolvable instance is left to the command to report.
+    Without --id, --host names the only instance on that host, as
+    resolve_instance.yml does; otherwise the working directory decides.
     """
-    action = LOCKED_COMMANDS.get(command_name)
-    if action is None:
-        return None
-    inst = resolve_instance(getattr(args, "id", None), required=False)
-    if not inst:
-        return None
+    instance_id = getattr(args, "id", None)
+    host = getattr(args, "host", None)
+    if instance_id or _is_local_target(host):
+        return resolve_instance(instance_id, required=False)
+    there = _instances_on(host)
+    return there[0] if len(there) == 1 else None
+
+
+def _instances_on(host=None):
+    """The registered instances, or only those on `host`, each with its id."""
+    if not os.path.isfile(get_config_file_path()):
+        return []
+    instances = canasta_config.read_config(get_config_dir()).get(
+        "Instances", {})
+    return [
+        dict(inst, id=instance_id) for instance_id, inst in instances.items()
+        if not host or host in (
+            inst.get("host") or "localhost",
+            (inst.get("host") or "localhost").split("@", 1)[-1])
+    ]
+
+
+def _process_label():
+    """How to find this run's process on its controller."""
+    if os.environ.get("CANASTA_RUN_MODE") == "docker":
+        return "container %s" % socket.gethostname()
+    return "process %d" % os.getpid()
+
+
+def _exit_busy(inst, holder):
+    process = holder.get("process")
+    print(
+        "Error: a %s of instance '%s' is in progress (started %s on %s%s). "
+        "Wait for it to finish, then try again."
+        % (holder.get("command", "command"), inst["id"],
+           holder.get("started", "at an unknown time"),
+           holder.get("host", "this controller"),
+           ", %s" % process if process else ""),
+        file=sys.stderr,
+    )
+    sys.exit(EXIT_INSTANCE_BUSY)
+
+
+def lock_instance(inst, action, need_host=True):
+    """Hold the instance's command lock until this run ends or the returned
+    descriptor is closed.
+
+    There are two locks. The one on the instance's host is what counts: see
+    canasta_instance_lock. The one on <config dir>/locks/<id>.lock, a
+    directory the Dockerized CLI shares through its config mount, refuses a
+    second run from this controller without a connection to the host.
+
+    need_host=False goes on without the host's lock when the host cannot be
+    reached.
+    """
+    record = {
+        "command": action,
+        "started": datetime.datetime.now(datetime.timezone.utc)
+        .strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "host": os.environ.get("CANASTA_HOST_NAME") or socket.gethostname(),
+        "process": _process_label(),
+    }
     lock_dir = os.path.join(get_config_dir(), "locks")
     lock_path = os.path.join(lock_dir, "%s.lock" % inst["id"])
     try:
         os.makedirs(lock_dir, exist_ok=True)
-        fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+        fd, holder = canasta_instance_lock.take(lock_path, record)
     except PermissionError:
         user = _user_name(os.getuid())
         print(
@@ -752,32 +811,51 @@ def acquire_instance_lock(command_name, args):
             file=sys.stderr,
         )
         sys.exit(1)
+    if fd is None:
+        _exit_busy(inst, holder)
+
+    host = inst.get("host") or "localhost"
+    ssh = None
+    if not _is_localhost(host):
+        # A connection of its own: a shared one would tie the lock to
+        # whichever command opened it.
+        ssh = (["ssh", "-o", "ControlMaster=no", "-o", "ControlPath=none",
+                "-o", "ConnectTimeout=10", "-o", "LogLevel=ERROR"]
+               + _ssh_args() + [_resolve_ssh_target(host)])
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        try:
-            holder = json.loads(os.read(fd, 4096) or b"{}")
-        except ValueError:
-            holder = {}
+        host_fd, holder = canasta_instance_lock.hold(
+            inst.get("path", ""), record, ssh)
+    except canasta_instance_lock.LockError as exc:
+        if ssh is not None and not need_host:
+            return canasta_instance_lock.guard([fd])
         os.close(fd)
-        print(
-            "Error: a %s of instance '%s' is in progress (started %s on %s). "
-            "Wait for it to finish, then try again."
-            % (holder.get("command", "command"), inst["id"],
-               holder.get("started", "at an unknown time"),
-               holder.get("host", "this controller")),
-            file=sys.stderr,
-        )
-        sys.exit(EXIT_INSTANCE_BUSY)
-    os.ftruncate(fd, 0)
-    os.write(fd, json.dumps({
-        "command": action,
-        "started": datetime.datetime.now(datetime.timezone.utc)
-        .strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "host": os.environ.get("CANASTA_HOST_NAME") or socket.gethostname(),
-    }).encode())
-    os.set_inheritable(fd, True)
-    return fd
+        print("Error: could not lock instance '%s' on %s: %s"
+              % (inst["id"], host, exc), file=sys.stderr)
+        sys.exit(1)
+    if holder is not None:
+        os.close(fd)
+        _exit_busy(inst, holder)
+    if host_fd is None:
+        return canasta_instance_lock.guard([fd])
+    return canasta_instance_lock.guard(
+        [fd, host_fd], feed=None if ssh is None else host_fd)
+
+
+def acquire_instance_lock(command_name, args):
+    """Hold the instance's command lock for the rest of this run.
+
+    The descriptor stays open and passes through the exec into
+    ansible-playbook. An unresolvable instance is left to the command to
+    report.
+    """
+    action = LOCKED_COMMANDS.get(command_name)
+    if action is None:
+        return None
+    inst = _lock_target(args)
+    if not inst:
+        return None
+    # delete deregisters an instance whose host is gone.
+    return lock_instance(inst, action, need_host=command_name != "delete")
 
 
 def check_create_precondition(args):
@@ -1605,9 +1683,19 @@ def before_major_upgrade(ansible_playbook, command_name, args, data, major):
     if not getattr(args, "skip_backup", False):
         print("Backing up the instances before moving to %d.x..." % major)
         sys.stdout.flush()
+        locks = []
+        try:
+            for inst in _instances_on(getattr(args, "host", None)):
+                locks.append(lock_instance(inst, "backup"))
+        except SystemExit:
+            print("The instances were not backed up, so the CLI did not move "
+                  "to %d.x." % major, file=sys.stderr)
+            raise
         rc = subprocess.call(build_ansible_args(
             ansible_playbook, command_name, args, data,
             extra={"upgrade_backup_major": major}))
+        for fd in locks:
+            os.close(fd)
         if rc != 0:
             print("A backup failed, so the CLI did not move to %d.x." % major,
                   file=sys.stderr)

@@ -16,6 +16,9 @@
     instance_id: "{{ instance_id }}"
     instance_path: "{{ instance_path }}"
 
+- name: Refuse while an earlier run's work is still going
+  ansible.builtin.include_tasks: _refuse_leftover_work.yml
+
 # A marker left behind means a previous restore never finished. Say what it
 # reached before starting another one over the top of it.
 - name: Check for an interrupted restore

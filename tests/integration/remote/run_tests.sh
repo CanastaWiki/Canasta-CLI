@@ -348,6 +348,65 @@ if [ "${PART}" != "single" ]; then
     fi
     echo ""
 
+    # --- Test 10b: the command lock holds across controllers ---
+    # Another controller is another registry that lists the same instance.
+    echo "Test 10b: a restore from one controller blocks a backup from another"
+    OTHER_CONTROLLER="${CANASTA_CONFIG_DIR}/other-controller"
+    MH_LOCK="${MH_PATH_1}/.canasta-lock"
+    mkdir -p "${OTHER_CONTROLLER}"
+    cp "${CANASTA_CONFIG_DIR}/conf.json" "${OTHER_CONTROLLER}/"
+    lock_is_free() {
+        on_host "${REMOTE_HOST}" "flock -n '${MH_LOCK}' true"
+    }
+    wait_for() {
+        for _ in $(seq 1 60); do
+            "$@" && return 0
+            sleep 0.5
+        done
+        return 1
+    }
+    lock_is_held() { ! lock_is_free; }
+
+    canasta backup restore -i "${MH_ID_1}" -s latest --skip-safety-backup &
+    RESTORE_PID=$!
+    if ! wait_for lock_is_held; then
+        fail "a remote restore does not lock the instance on its host"
+    else
+        pass "a remote restore locks the instance on its host"
+        OUT_RC=0
+        OUT=$(CANASTA_CONFIG_DIR="${OTHER_CONTROLLER}" canasta backup create \
+            -i "${MH_ID_1}" -t overlap 2>&1) || OUT_RC=$?
+        if [ "${OUT_RC}" -eq 4 ] \
+           && echo "${OUT}" | grep -q "a restore of instance '${MH_ID_1}' is in progress"; then
+            pass "a backup from another controller is refused"
+        else
+            fail "a backup from another controller exited ${OUT_RC}: ${OUT}"
+        fi
+    fi
+    if wait "${RESTORE_PID}"; then
+        pass "the restore completes"
+    else
+        fail "the restore failed"
+    fi
+    if wait_for lock_is_free; then
+        pass "the lock is released when the restore ends"
+    else
+        fail "the lock is still held after the restore"
+    fi
+
+    # Started through Python directly, so that the PID is the CLI's own.
+    "${PYTHON}" "${CANASTA_PY}" backup create -i "${MH_ID_1}" -t killed &
+    BACKUP_PID=$!
+    wait_for lock_is_held || fail "a remote backup does not lock the instance"
+    kill -KILL "${BACKUP_PID}"
+    wait "${BACKUP_PID}" 2>/dev/null || true
+    if wait_for lock_is_free; then
+        pass "the lock is released when the run is killed"
+    else
+        fail "the lock is still held after its run was killed"
+    fi
+    echo ""
+
     # --- Test 11: gitops across two hosts ---
     # The bare repository sits under the shared data path, so both hosts reach
     # it at the same local path. The git-crypt key lives on the controller.

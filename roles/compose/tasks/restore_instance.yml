@@ -471,6 +471,7 @@
   vars:
     rx_name: "import {{ item }}"
     rx_cmd: >-
+      {{ canasta_hold_work_lock }}
       {{ _db_admin_exec }} sh -c
       '{{ _db_admin_pwd }} exec mariadb {{ _db_admin_args }}'
       < {{ (instance_path ~ '/config/backup/db_' ~ item ~ '.sql') | quote }}
