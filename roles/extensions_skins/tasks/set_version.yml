@@ -130,9 +130,11 @@
       extension '{{ extension_name }}'. Nothing was changed.
   when: _ext_ref_check.rc != 0
 
+# Not --end-of-options: git 2.43 checkout takes it for a path. "Validate the
+# ref" refuses a leading '-'.
 - name: Check out the requested ref
   ansible.builtin.command:
-    cmd: "git -C {{ _ext_path | quote }} checkout --end-of-options {{ ref | quote }}"
+    cmd: "git -C {{ _ext_path | quote }} checkout {{ ref | quote }} --"
     chdir: "{{ instance_path }}"
   register: _ext_checkout
   changed_when: true

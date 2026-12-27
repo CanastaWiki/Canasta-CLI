@@ -169,12 +169,14 @@
         chdir: "{{ instance_path }}"
       register: _pre_switch_sha
       changed_when: false
+    # Not --end-of-options: git 2.43 checkout takes it for a path. A branch
+    # starting with '-' has already failed in the resolver and the fetch.
     - name: "Switch {{ _item_type }} '{{ item.name }}' to {{ item.branch }}"
       ansible.builtin.shell:
         cmd: >-
           umask 022 &&
           git -C {{ (instance_path ~ '/' ~ _item_dir ~ '/' ~ item.name) | quote }}
-          checkout --end-of-options {{ item.branch | quote }}
+          checkout {{ item.branch | quote }} --
         chdir: "{{ instance_path }}"
       changed_when: true
     - name: "Capture the post-switch commit of '{{ item.name }}'"

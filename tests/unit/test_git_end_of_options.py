@@ -3,8 +3,9 @@
 `extension add --branch` and `extension set-version --ref` are passed to
 `git fetch` / `git checkout`. Shell quoting stops metacharacters but not a
 value that starts with '-', which git parses as an option (for example
-`--upload-pack=<command>` on fetch). Each command puts --end-of-options
-before the value, and a leading '-' is refused up front.
+`--upload-pack=<command>` on fetch). A leading '-' is refused up front, and
+the fetch puts --end-of-options before the value. The checkouts cannot: git
+2.43 checkout takes --end-of-options for a path.
 """
 
 import os
@@ -33,20 +34,20 @@ def _commands(name):
                           or t.get("ansible.builtin.shell"), dict)]
 
 
-def test_add_fetches_and_checks_out_the_branch_after_end_of_options():
+def test_add_fetches_the_branch_after_end_of_options():
     uses = [c for c in _commands("_add_one.yml")
-            if "item.branch | quote" in c
-            and (" fetch " in c or " checkout " in c)]
-    assert len(uses) == 2
-    for cmd in uses:
-        assert "--end-of-options" in cmd
-        assert cmd.index("--end-of-options") < cmd.index("item.branch")
-
-
-def test_set_version_checks_out_the_ref_after_end_of_options():
-    uses = [c for c in _commands("set_version.yml") if "ref | quote" in c]
+            if "item.branch | quote" in c and " fetch " in c]
     assert len(uses) == 1
-    assert "checkout --end-of-options {{ ref | quote }}" in uses[0]
+    assert "fetch --end-of-options origin {{ item.branch | quote }}" in uses[0]
+
+
+def test_no_checkout_uses_end_of_options():
+    checkouts = [c for name in ("_add_one.yml", "set_version.yml")
+                 for c in _commands(name) if "checkout " in c]
+    assert len(checkouts) == 2
+    for cmd in checkouts:
+        assert "--end-of-options" not in cmd
+        assert cmd.endswith("| quote }} --")
 
 
 def test_set_version_refuses_a_ref_starting_with_a_dash():
