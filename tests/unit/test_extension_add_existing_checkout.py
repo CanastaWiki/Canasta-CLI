@@ -33,7 +33,7 @@ def _checkout(tmp_path):
     return upstream, inst, clone
 
 
-def _run(tmp_path, inst):
+def _run(tmp_path, inst, branch="REL1_47"):
     with open(ADD_ONE) as f:
         tasks = yaml.safe_load(f)
     names = [t.get("name") for t in tasks]
@@ -44,7 +44,7 @@ def _run(tmp_path, inst):
         "vars": {"ansible_python_interpreter": sys.executable,
                  "instance_path": str(inst), "_item_type": "extensions",
                  "_item_dir": "extensions", "is_gitops": False,
-                 "item": {"name": "Foo", "branch": "REL1_47"}},
+                 "item": {"name": "Foo", "branch": branch}},
         "tasks": tasks[:end + 1] + [{"ansible.builtin.debug": {"msg": "ADD CONTINUED"}}],
     }]))
     env = dict(os.environ, ANSIBLE_NOCOLOR="1", ANSIBLE_LOCALHOST_WARNING="0")
@@ -101,3 +101,18 @@ def test_a_detached_checkout_off_the_branch_is_switched_to_it(tmp_path):
     assert proc.returncode == 0, out
     assert _git(clone, "rev-parse", "--abbrev-ref", "HEAD") == "REL1_47"
     assert _git(clone, "rev-parse", "HEAD") == _git(upstream, "rev-parse", "HEAD")
+
+
+def test_a_branch_starting_with_a_dash_never_reaches_the_checkout(tmp_path):
+    _, inst, clone = _checkout(tmp_path)
+    _git(clone, "checkout", "-q", "--detach")
+    _git(clone, "commit", "-q", "--allow-empty", "-m", "off the branch")
+    head = _git(clone, "rev-parse", "HEAD")
+    marker = tmp_path / "ran"
+
+    proc, out = _run(tmp_path, inst, "--upload-pack=touch %s;" % marker)
+
+    assert proc.returncode != 0, out
+    assert "could not be fetched from its origin" in out
+    assert not marker.exists()
+    assert _git(clone, "rev-parse", "HEAD") == head

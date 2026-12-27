@@ -105,6 +105,21 @@ class TestSetVersionRef:
         assert proc.returncode == 0, proc.stdout + proc.stderr
         assert _git(inst / "extensions" / "Ext", "branch", "--show-current") == "REL1_43"
 
+    def test_ref_starting_with_a_dash_is_refused(self, tmp_path):
+        inst = self._setup(tmp_path)
+        ext = inst / "extensions" / "Ext"
+        (ext / "f").write_text("local edit\n")
+        with open(SET_VERSION) as f:
+            validate = next(t for t in yaml.safe_load(f)
+                            if t.get("name") == "Validate the ref")
+        proc = _run_play(tmp_path, [validate] + self._tasks(), {
+            "instance_path": str(inst), "_ext_path": "extensions/Ext",
+            "extension_name": "Ext", "ref": "--force"})
+        out = proc.stdout + proc.stderr
+        assert proc.returncode != 0, out
+        assert "Refusing ref starting with '-': --force" in out, out
+        assert (ext / "f").read_text() == "local edit\n"
+
     def test_failed_checkout_reports_git_error(self, tmp_path):
         inst = self._setup(tmp_path)
         ext = inst / "extensions" / "Ext"
