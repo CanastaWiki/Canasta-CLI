@@ -234,14 +234,14 @@ def test_update_umask_follows_the_install(
     try:
         self_update.self_update_cli()
     finally:
-        os.umask(old)
+        left = os.umask(old)
     assert "Updated Canasta CLI" in capsys.readouterr().out
     assert bool((repo / "newdir").stat().st_mode & 0o020) is group_writable
     assert bool((repo / "newdir" / "x.py").stat().st_mode & 0o020) \
         is group_writable
     assert _DEPS_UMASKS == [deps_umask]
     # The process itself keeps its umask for the command that follows.
-    assert os.umask(0o022) == 0o022
+    assert left == 0o022
 
 
 @pytest.mark.parametrize("euid, run_mode, self_updated, shared, warned", [
