@@ -18,8 +18,8 @@ Usage:
     # Against a directory of .txt files holding page wikitext
     python scripts/validate_wiki_examples.py --pages-dir /tmp/pages
 
-Exits non-zero if any example names a command or flag that does not
-exist.
+Exits 1 if any example names a command or flag that does not exist, and
+2 if the wiki or any of its pages could not be read.
 """
 
 import argparse
@@ -187,8 +187,14 @@ def validate_page(page, wikitext, table, definitions):
 # --- Page sources ------------------------------------------------------
 
 
+class ApiError(RuntimeError):
+    """The API answered, but with an error instead of a result."""
+
+
 def _get(api_url, params, sleep=None):
     """GET a MediaWiki API query, retrying when the API does not answer.
+
+    MediaWiki reports its own errors in the body of an HTTP 200.
 
     Shares wiki_http's opener so this and the publish script keep one
     backoff schedule between them.
@@ -196,13 +202,34 @@ def _get(api_url, params, sleep=None):
     url = api_url + "?" + urllib.parse.urlencode(dict(params, format="json",
                                                       formatversion=2))
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    return wiki_http.open_json(
+    result = wiki_http.open_json(
         urllib.request.urlopen, request, api_url=api_url, sleep=sleep,
     )
+    if "error" in result:
+        raise ApiError(result["error"].get("info", "unknown API error"))
+    return result
 
 
-def fetch_pages(api_url, namespace=HELP_NAMESPACE, sleep=None):
+def _fetch_content(api_url, titles, sleep=None):
+    """Return the (title, wikitext) pairs of the titles that have content."""
+    result = _get(api_url, {
+        "action": "query", "prop": "revisions",
+        "rvprop": "content", "rvslots": "main",
+        "titles": "|".join(titles),
+    }, sleep=sleep)
+    return [
+        (page["title"], page["revisions"][0]["slots"]["main"]["content"])
+        for page in result.get("query", {}).get("pages", [])
+        if page.get("revisions")  # absent on a missing or empty page
+    ]
+
+
+def fetch_pages(api_url, unreadable, namespace=HELP_NAMESPACE, sleep=None):
     """Yield (title, wikitext) for every page in the namespace.
+
+    A page the API returns an error for is added to `unreadable`, a dict
+    of title to error, instead of being yielded. One such page fails its
+    whole batch, so the batch is then fetched page by page.
 
     Content is fetched in batches rather than one parse call per page:
     38 pages is 3 requests instead of 39, which matters mostly because
@@ -216,16 +243,14 @@ def fetch_pages(api_url, namespace=HELP_NAMESPACE, sleep=None):
 
     for start in range(0, len(titles), TITLES_PER_REQUEST):
         batch = titles[start:start + TITLES_PER_REQUEST]
-        result = _get(api_url, {
-            "action": "query", "prop": "revisions",
-            "rvprop": "content", "rvslots": "main",
-            "titles": "|".join(batch),
-        }, sleep=sleep)
-        for page in result.get("query", {}).get("pages", []):
-            revisions = page.get("revisions")
-            if not revisions:
-                continue  # missing or empty page
-            yield page["title"], revisions[0]["slots"]["main"]["content"]
+        try:
+            yield from _fetch_content(api_url, batch, sleep=sleep)
+        except ApiError:
+            for title in batch:
+                try:
+                    yield from _fetch_content(api_url, [title], sleep=sleep)
+                except ApiError as exc:
+                    unreadable[title] = str(exc)
 
 
 def read_pages(directory):
@@ -254,8 +279,9 @@ def main():
     definitions = load_definitions()
     table = build_command_table(definitions)
 
+    unreadable = {}
     source = (read_pages(args.pages_dir) if args.pages_dir
-              else fetch_pages(args.api, args.namespace))
+              else fetch_pages(args.api, unreadable, args.namespace))
 
     findings, pages, examples = [], 0, 0
     try:
@@ -275,7 +301,14 @@ def main():
         return 2
 
     print("Checked %d examples across %d pages" % (examples, pages))
+    if unreadable:
+        print("\nNot checked, because the wiki returned an error:",
+              file=sys.stderr)
+        for title, error in unreadable.items():
+            print("  %s: %s" % (title, error), file=sys.stderr)
     if not findings:
+        if unreadable:
+            return 2
         print("All examples match the current command definitions.")
         return 0
 
