@@ -41,6 +41,14 @@ sub vcl_recv {
 
     set req.backend_hint= default;
 
+    # Requests that ask to see the raw backend error bypass the maintenance
+    # page. Accept ?debug=1, X-Canasta-Debug: 1, or canasta_debug=1 cookie.
+    if (req.url ~ "[?&]debug=1(&|$)" ||
+        req.http.X-Canasta-Debug == "1" ||
+        req.http.Cookie ~ "(^|;\s*)canasta_debug=1(;|$)") {
+        set req.http.X-Canasta-Debug = "1";
+    }
+
     # This uses the ACL action called "purge". Basically if a request to
     # PURGE the cache comes from anywhere other than localhost, ignore it.
     if (req.method == "PURGE") {
@@ -125,8 +133,16 @@ sub vcl_hit {
 
 # Called after a document has been successfully retrieved from the backend.
 sub vcl_backend_response {
-        # Don't cache 50x responses
-        if (beresp.status == 500 || beresp.status == 502 || beresp.status == 503 || beresp.status == 504) {
+        # Replace backend 5xx responses with the maintenance page, unless the
+        # request is in debugging mode or the backend (MediaWiki) explicitly
+        # says it is showing debug details. The maintenance page itself is
+        # served by vcl_backend_error via return(error).
+        if (beresp.status >= 500 && beresp.status <= 599) {
+            if (bereq.http.X-Canasta-Debug != "1" &&
+                beresp.http.X-MediaWiki-Debug != "1" &&
+                std.file_exists("/etc/varnish/maintenance/50x.html")) {
+                return (error);
+            }
             set beresp.uncacheable = true;
             return (deliver);
         }
@@ -150,10 +166,13 @@ sub vcl_backend_response {
         return (deliver);
 }
 
-# Use the operator-editable maintenance page for Varnish-generated 503s.
-# If the file is missing, fall through to Varnish's built-in error page.
+# Use the operator-editable maintenance page for Varnish-generated 5xxs
+# (including backend 5xx responses routed here via return(error)).
+# If the file is missing or debugging is requested, fall through to
+# Varnish's built-in error page.
 sub vcl_backend_error {
-    if (std.file_exists("/etc/varnish/maintenance/50x.html")) {
+    if (bereq.http.X-Canasta-Debug != "1" &&
+        std.file_exists("/etc/varnish/maintenance/50x.html")) {
         set beresp.status = 503;
         set beresp.reason = "Service Unavailable";
         set beresp.http.Content-Type = "text/html; charset=utf-8";
@@ -166,7 +185,9 @@ sub vcl_backend_error {
 }
 
 sub vcl_synth {
-    if (resp.status == 503 && std.file_exists("/etc/varnish/maintenance/50x.html")) {
+    if (resp.status == 503 &&
+        req.http.X-Canasta-Debug != "1" &&
+        std.file_exists("/etc/varnish/maintenance/50x.html")) {
         set resp.http.Content-Type = "text/html; charset=utf-8";
         set resp.http.Retry-After = "120";
         set resp.http.Cache-Control = "no-store";
