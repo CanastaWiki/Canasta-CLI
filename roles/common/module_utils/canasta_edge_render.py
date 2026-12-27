@@ -41,6 +41,7 @@ SPOA_IMAGE = "docker.io/crowdsecurity/spoa-bouncer:v0.3.1"
 CONFIG_DIR = "/usr/local/etc/haproxy"
 CERT_DIR = CONFIG_DIR + "/certs"
 DEFAULT_CERT = CERT_DIR + "/default.pem"
+MAINTENANCE_PAGE = "maintenance-%s.html"
 STATS_SOCKET = "/var/run/haproxy/admin.sock"
 # What the edge answers for a hostname it serves no instance under.
 NO_SITE = "No site is served at this address."
@@ -398,7 +399,7 @@ def acme_hostnames(inst):
 def instance_from_config(instance_id, env, wikis, media_hosts=(), snippet="",
                          deny_user_agents="", deny_cidrs="", extra_hostnames=(),
                          special_namespace_names=(), allow_user_agents="",
-                         allow_cidrs=""):
+                         allow_cidrs="", maintenance_page=""):
     """Build the edge's view of one instance.
 
     env is the instance's .env as a dict, wikis the parsed wikis.yaml list,
@@ -408,7 +409,8 @@ def instance_from_config(instance_id, env, wikis, media_hosts=(), snippet="",
     has none). extra_hostnames are names its own
     Caddy serves besides its wikis, from site blocks in Caddyfile.global.
     special_namespace_names are its wikis' localized names for the Special:
-    namespace.
+    namespace. maintenance_page is the operator-editable HTML page served
+    when none of its backends are running.
     """
     if not _INSTANCE_ID.match(instance_id or ""):
         raise EdgeError("'%s' is not a valid instance ID." % instance_id)
@@ -579,6 +581,7 @@ def instance_from_config(instance_id, env, wikis, media_hosts=(), snippet="",
         "allow_user_agents": _user_agents(allow_user_agents, instance_id, ALLOW_UA_FILE),
         "allow_cidrs": _networks(allow_cidrs, instance_id, ALLOW_CIDR_FILE),
         "dynamic_patterns": dynamic_patterns(special_namespace_names),
+        "maintenance_page": maintenance_page,
         "limits": {
             "dynamic_maxconn": _limit(env, LIMIT_KEYS["dynamic_maxconn"], instance_id, None, False),
             "default_maxconn": _limit(env, LIMIT_KEYS["default_maxconn"], instance_id, None, False),
@@ -1020,6 +1023,18 @@ def _trusted_list(inst):
     return None
 
 
+def _maintenance_rule(inst):
+    """The rule a backend uses when all its servers are down."""
+    condition = "if { nbsrv eq 0 }"
+    if inst.get("maintenance_page"):
+        return ('    http-request return status 503 content-type '
+                '"text/html; charset=utf-8" file %s '
+                'hdr "Retry-After" "120" hdr "Cache-Control" "no-store" %s'
+                % (_list_path(MAINTENANCE_PAGE % inst["id"]), condition))
+    return ('    http-request return status 503 content-type text/plain '
+            'string "This site is not running.\\n" %s' % condition)
+
+
 def _render_cfg(instances, thumbprint, listeners, rootless=False):
     """listeners maps each port to its bind addresses (listeners_for)."""
     limits = [backend_limits(i) for i in instances]
@@ -1076,8 +1091,7 @@ def _render_cfg(instances, thumbprint, listeners, rootless=False):
             out += [
                 # A stopped instance's Caddy stops resolving; answer at
                 # once rather than hold the request for timeout queue.
-                "    http-request return status 503 content-type text/plain "
-                "string \"This site is not running.\\n\" if { nbsrv eq 0 }",
+                _maintenance_rule(inst),
                 server % cap]
             out += ["    %s" % line for line in inst["snippet"]]
         if inst["crowdsec"]:
@@ -1167,4 +1181,6 @@ def render(instances, acme_thumbprint=None, cdn_ranges=None, ipv6=False, sockets
                 files[name % inst["id"]] = _lines(entries_)
         if inst["crowdsec"]:
             files["spoe-%s.cfg" % inst["id"]] = _render_spoe(inst)
+        if inst.get("maintenance_page"):
+            files[MAINTENANCE_PAGE % inst["id"]] = inst["maintenance_page"]
     return {"files": files, "certificates": entries, "ports": ports}

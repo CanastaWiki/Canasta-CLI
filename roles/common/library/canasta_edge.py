@@ -528,6 +528,8 @@ def load_instance(instance_id, path, special_namespace_names=()):
     # empty hostname.
     media = [m for m in media if (m.get("hostname") or "").strip()]
     snippet = _read(os.path.join(path, SNIPPET_FILE)) or ""
+    maintenance_page = _read(os.path.join(
+        path, "config", "maintenance", "50x.html")) or ""
     inst = instance_from_config(
         instance_id, env, wikis, media, snippet,
         deny_user_agents=_read(os.path.join(path, DENY_UA_FILE)) or "",
@@ -535,7 +537,8 @@ def load_instance(instance_id, path, special_namespace_names=()):
         allow_user_agents=_read(os.path.join(path, ALLOW_UA_FILE)) or "",
         allow_cidrs=_read(os.path.join(path, ALLOW_CIDR_FILE)) or "",
         extra_hostnames=global_sites(path)[0],
-        special_namespace_names=special_namespace_names)
+        special_namespace_names=special_namespace_names,
+        maintenance_page=maintenance_page)
     inst["path"] = path
     return inst
 
@@ -1071,11 +1074,13 @@ def _sync_edge(run, inspect, edge_dir, instance_id, instance_path, member, resul
         validate(run, inspect, edge_dir, rendered["files"])
         for name, content in pending.items():
             _write_if_changed(os.path.join(conf, name), content)
-    # Lists and CrowdSec configurations no instance uses any more. A CDN's
-    # list is kept: it is the fallback when the CDN's own cannot be fetched.
+    # Lists, maintenance pages and CrowdSec configurations no instance uses
+    # any more. A CDN's list is kept: it is the fallback when the CDN's own
+    # cannot be fetched.
     for name in os.listdir(conf):
         stale = (name.endswith(".lst") and not name.startswith("cdn-")) or \
-            (name.startswith("spoe-") and name.endswith(".cfg"))
+            (name.startswith("spoe-") and name.endswith(".cfg")) or \
+            (name.startswith("maintenance-") and name.endswith(".html"))
         if stale and name not in rendered["files"]:
             os.remove(os.path.join(conf, name))
     if pending or certs_changed:

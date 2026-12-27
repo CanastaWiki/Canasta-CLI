@@ -212,6 +212,42 @@ def test_a_second_sync_with_nothing_changed_needs_no_reload(tmp_path):
     assert run.runs("haproxy") == [] and run.runs("openssl") == []
 
 
+def test_the_instance_maintenance_page_is_copied_to_the_edge(tmp_path):
+    path = _instance(tmp_path, "one", media=("images.example.com",))
+    page = tmp_path / "one" / "config" / "maintenance" / "50x.html"
+    page.parent.mkdir(parents=True)
+    page.write_text("<!doctype html>\n<title>Maintenance</title>\n")
+    edge = tmp_path / "edge"
+    _sync(FakeRunner(), edge, "one", path)
+    assert (edge / "conf" / "maintenance-one.html").read_text() == page.read_text()
+    cfg = (edge / "conf" / "haproxy.cfg").read_text()
+    assert ("file /usr/local/etc/haproxy/maintenance-one.html "
+            'hdr "Retry-After" "120" hdr "Cache-Control" "no-store" '
+            "if { nbsrv eq 0 }") in cfg
+
+
+def test_changed_maintenance_pages_reload_and_departed_ones_are_removed(tmp_path):
+    one = _instance(tmp_path, "one")
+    page = tmp_path / "one" / "config" / "maintenance" / "50x.html"
+    page.parent.mkdir(parents=True)
+    page.write_text("<html>first</html>\n")
+    two = _instance(tmp_path, "two", hosts=("two.example.org",))
+    other_page = tmp_path / "two" / "config" / "maintenance" / "50x.html"
+    other_page.parent.mkdir(parents=True)
+    other_page.write_text("<html>two</html>\n")
+    edge = tmp_path / "edge"
+    _sync(FakeRunner(running=True), edge, "one", one)
+    _sync(FakeRunner(running=True), edge, "two", two)
+    page.write_text("<html>updated</html>\n")
+    result = _sync(FakeRunner(running=True), edge, "one", one)
+    assert result["reload"] and result["changed"]
+    assert (edge / "conf" / "maintenance-one.html").read_text() == page.read_text()
+    result = _sync(FakeRunner(running=True), edge, "one", one, member="absent")
+    assert result["reload"]
+    assert not (edge / "conf" / "maintenance-one.html").exists()
+    assert (edge / "conf" / "maintenance-two.html").exists()
+
+
 def test_members_found_running_are_kept(tmp_path):
     """A member another controller manages is found by its labels."""
     other = _instance(tmp_path, "other", hosts=("other.example.org",))
