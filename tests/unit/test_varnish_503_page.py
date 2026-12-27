@@ -2,6 +2,7 @@
 
 import os
 
+import jinja2
 import yaml
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
@@ -12,14 +13,13 @@ FAVICON = os.path.join(
     REPO_ROOT, "instance_template", "config", "maintenance", "favicon.ico")
 COMPOSE = os.path.join(
     REPO_ROOT, "roles", "compose", "files", "compose", "docker-compose.yml")
+CADDYFILE_J2 = os.path.join(
+    REPO_ROOT, "roles", "compose", "templates", "Caddyfile.j2")
 INIT_CONFIG = os.path.join(
     REPO_ROOT, "roles", "compose", "tasks", "init_config.yml")
 PAGE_PATH = "/etc/varnish/maintenance/50x.html"
-FAVICON_PATH = "/etc/varnish/maintenance/favicon.ico"
 FREAD = 'std.fileread("%s")' % PAGE_PATH
 EXISTS = 'std.file_exists("%s")' % PAGE_PATH
-FAVICON_FREAD = 'std.fileread("%s")' % FAVICON_PATH
-FAVICON_EXISTS = 'std.file_exists("%s")' % FAVICON_PATH
 
 
 def _vcl_sub(name):
@@ -58,28 +58,26 @@ def test_synthetic_503s_serve_the_maintenance_page():
     assert "return (deliver);" in sub
 
 
-def test_backend_errors_serve_the_maintenance_favicon():
-    sub = _vcl_sub("vcl_backend_error")
-    assert 'if (bereq.url == "/favicon.ico" && %s)' % FAVICON_EXISTS in sub
-    assert "set beresp.status = 200;" in sub
-    assert 'set beresp.reason = "OK";' in sub
-    assert 'set beresp.http.Content-Type = "image/vnd.microsoft.icon";' in sub
-    assert 'set beresp.http.Cache-Control = "no-store";' in sub
-    assert "set beresp.ttl = 0s;" in sub
-    assert "set beresp.body = %s;" % FAVICON_FREAD in sub
-
-
-def test_synthetic_503s_serve_the_maintenance_favicon():
-    sub = _vcl_sub("vcl_synth")
-    assert (
-        'if (resp.status == 503 && req.url == "/favicon.ico" && %s)'
-        % FAVICON_EXISTS
-    ) in sub
-    assert "set resp.status = 200;" in sub
-    assert 'set resp.reason = "OK";' in sub
-    assert 'set resp.http.Content-Type = "image/vnd.microsoft.icon";' in sub
-    assert 'set resp.http.Cache-Control = "no-store";' in sub
-    assert "set resp.body = %s;" % FAVICON_FREAD in sub
+def test_caddy_serves_the_maintenance_favicon():
+    with open(CADDYFILE_J2) as f:
+        source = f.read()
+    env = jinja2.Environment(undefined=jinja2.ChainableUndefined)
+    rendered = env.from_string(source).render(
+        _site_address="wiki.example.com",
+        _backend="varnish:80",
+        _observable=False,
+        _media_hosts=[],
+    )
+    favicon = (
+        "    handle /favicon.ico {\n"
+        "        root * /etc/caddy/maintenance\n"
+        "        file_server\n"
+        "    }\n"
+    )
+    assert favicon in rendered
+    assert rendered.index("handle /favicon.ico") < rendered.index(
+        "reverse_proxy varnish:80"
+    )
 
 
 def test_varnish_mounts_the_maintenance_directory():
@@ -87,6 +85,13 @@ def test_varnish_mounts_the_maintenance_directory():
         compose = yaml.safe_load(f)
     volumes = compose["services"]["varnish"]["volumes"]
     assert "./config/maintenance:/etc/varnish/maintenance:ro" in volumes
+
+
+def test_caddy_mounts_the_maintenance_directory():
+    with open(COMPOSE) as f:
+        compose = yaml.safe_load(f)
+    volumes = compose["services"]["caddy"]["volumes"]
+    assert "./config/maintenance:/etc/caddy/maintenance:ro" in volumes
 
 
 def test_ships_a_default_maintenance_page():
