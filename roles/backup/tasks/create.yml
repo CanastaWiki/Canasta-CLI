@@ -9,6 +9,12 @@
   ansible.builtin.include_tasks: >-
     {{ canasta_root }}/roles/common/tasks/resolve_instance.yml
 
+- name: Refuse while a restore is unfinished
+  ansible.builtin.include_tasks: _refuse_unfinished_restore.yml
+
+- name: Refuse while an earlier run's work is still going
+  ansible.builtin.include_tasks: _refuse_leftover_work.yml
+
 - name: Get wiki list for DB dumps
   canasta_wikis_yaml:
     instance_path: "{{ instance_path }}"
@@ -36,19 +42,6 @@
       ansible.builtin.set_fact:
         _backup_tag: >-
           {{ tag | backup_stored_tag(_backup_tag_host) }}
-
-    # A snapshot missing databases carries INCOMPLETE plus one missing-db:<name>
-    # tag per absent database, which `backup list` and `backup restore` read.
-    - name: Tag a snapshot that is missing databases
-      ansible.builtin.set_fact:
-        _backup_tag: >-
-          {{ ([_backup_tag, 'INCOMPLETE']
-              + (_backup_dump_failures
-                 | map('regex_replace', ':.*$', '')
-                 | map('split') | flatten
-                 | map('regex_replace', '^', 'missing-db:') | list))
-             | join(',') }}
-      when: _backup_dump_failures | length > 0
 
     - name: Build volume map for staging
       ansible.builtin.set_fact:
@@ -89,6 +82,22 @@
     - name: Add custom build inputs to staging
       ansible.builtin.set_fact:
         _backup_volumes: "{{ _backup_volumes | combine(_build_staging_map) }}"
+
+    - name: Check that every database dump is still there
+      ansible.builtin.include_tasks: _check_dumps.yml
+
+    # A snapshot missing databases carries INCOMPLETE plus one missing-db:<name>
+    # tag per absent database, which `backup list` and `backup restore` read.
+    - name: Tag a snapshot that is missing databases
+      ansible.builtin.set_fact:
+        _backup_tag: >-
+          {{ ([_backup_tag, 'INCOMPLETE']
+              + (_backup_dump_failures
+                 | map('regex_replace', ':.*$', '')
+                 | map('split') | flatten
+                 | map('regex_replace', '^', 'missing-db:') | list))
+             | join(',') }}
+      when: _backup_dump_failures | length > 0
 
     # --host pins restic's host to the instance id, so every snapshot of this
     # instance shares a stable host. Without it, restic records the host as the

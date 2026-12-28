@@ -102,7 +102,7 @@ jobs:
             "add-extra-database")
               tests="add-extra-database gitops upgrade gitops-resolve" ;;
             "backup-restore-safety")
-              tests="backup-restore-safety sitemap schedule" ;;
+              tests="backup-restore-safety backup-overlap sitemap schedule" ;;
             "backup-extra-database")
               tests="backup-extra-database upgrade-refreshes-gitignore gitops-push-reporting gitops-pull-diff" ;;
             "backup-custom-dockerfile")

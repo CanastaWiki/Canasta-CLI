@@ -38,6 +38,10 @@ config/backup-schedule.yml
 schedule-*.log
 .schedule-state/
 
+# Locks held while a command runs
+.canasta-lock
+.canasta-work-lock
+
 # Uploaded files (use canasta backup)
 /images/
 

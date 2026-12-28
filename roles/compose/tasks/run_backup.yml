@@ -186,11 +186,23 @@
 
     # pipefail, or the task's rc comes from tee and a failed restic
     # reads as a successful backup.
+    #
+    # Exit 11 is a repository another restic has locked. A killed restic
+    # leaves its lock behind, and nothing but `restic unlock` removes it, so
+    # every later purge would fail. That command removes only locks restic
+    # finds stale, so a live one still refuses the second attempt.
+    #
+    # The label is how _refuse_leftover_work.yml finds a run that outlived
+    # the command that started it.
     - name: Run restic container
       ansible.builtin.shell:
         cmd: |
           set -o pipefail
+          restic() {
           {{ inspect_command }} run --rm -i \
+          {% if backup_args | intersect(['backup', 'restore']) %}
+            --label {{ ('canasta.restic=' ~ instance_path) | quote }} \
+          {% endif %}
             --env-file {{ (instance_path ~ '/.env') | canasta_dotenv_decoded }} \
             -e RESTIC_PROGRESS_FPS={{ backup_progress_fps | default('0.05') }} \
           {% if _backup_sources %}
@@ -204,8 +216,19 @@
             -v {{ _backup_local_repo }}:{{ _backup_local_repo }} \
           {% endif %}
             {{ restic_image }} \
-            --cache-dir /tmp/restic-cache \
-            {{ backup_args | map('quote') | join(' ') }} {{ _backup_tee }}
+            --cache-dir /tmp/restic-cache "$@"
+          }
+          restic {{ backup_args | map('quote') | join(' ') }} {{ _backup_tee }}
+          rc=$?
+          [ "$rc" -eq 11 ] || exit "$rc"
+          unlocked=$(restic unlock 2>&1) || {
+            echo "Its lock is stale but could not be removed:" \
+              "$(printf '%s\n' "$unlocked" | head -n 1)" >&2
+            echo "The repository's credentials need permission to delete," \
+              "to remove locks and to purge." >&2
+            exit 11
+          }
+          restic {{ backup_args | map('quote') | join(' ') }} {{ _backup_tee }}
         chdir: "{{ instance_path }}"
       args:
         executable: /bin/bash

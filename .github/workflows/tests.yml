@@ -63,6 +63,7 @@ jobs:
             --cov=direct_commands \
             --cov=canasta \
             --cov=canasta_docker_mode \
+            --cov=canasta_instance_lock \
             --cov=canasta_self_update \
             --cov-report=
 

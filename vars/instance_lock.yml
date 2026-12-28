@@ -1,0 +1,17 @@
+---
+# The database dumps and imports of a backup or restore run detached from
+# the command that started them, so a killed command leaves them running.
+# Each holds this file, at the instance root, shared for as long as it runs;
+# roles/backup/tasks/_refuse_leftover_work.yml tests it.
+#
+# The command lock beside it, .canasta-lock, belongs to
+# canasta_instance_lock.py.
+canasta_work_lock: ".canasta-work-lock"
+
+# Prefix for the shell command of such a job. The descriptor passes to every
+# process the job starts. It is opened for reading because another account
+# may have created the file. Without flock (macOS) nothing is held.
+canasta_hold_work_lock: >-
+  f={{ (instance_path ~ '/' ~ canasta_work_lock) | quote }};
+  if command -v flock >/dev/null 2>&1; then
+  [ -e "$f" ] || : > "$f"; exec 8< "$f"; flock -s 8; fi;

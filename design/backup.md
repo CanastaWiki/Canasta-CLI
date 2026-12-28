@@ -1,0 +1,39 @@
+# Backup, restore and purge
+
+What Canasta guarantees, and why where that is not obvious. A change that breaks one of these is a bug, or needs this file changed with it.
+
+## One command at a time
+
+- `backup create`, `backup purge`, `backup delete`, `backup restore`, `delete`, `start`, `stop`, `restart`, `rebuild` and the commands that change image build arguments never overlap on one instance. The second one is refused with exit code 4 and names the command in progress. It is refused rather than queued because a backup waiting on a stuck command could hang without anyone noticing, while a refused scheduled run is logged and followed by the next.
+- This holds across controllers. The lock is on the instance's own host (`.canasta-lock` in the instance directory), because a scheduled backup runs there while a restore may be run from somewhere else.
+- A lock never outlives its command. It is an flock, which the kernel releases when its holder ends, and its holder ends with the command, however that ends. For a remote instance the holder is a process on the instance's host, which also lets go when it has not heard from the controller for two minutes.
+- `backup list`, `files`, `diff`, `check`, `unlock`, `init` and the schedule commands take no lock.
+- Other commands that restart an instance, such as `config set` and `upgrade`, take no lock either. Only the backup a major upgrade takes does: it locks every instance first, and the CLI does not move if one is busy.
+- `backup create` and `backup restore` also refuse while a database dump, a database import or a restic container of a killed run is still going. Dumps and imports run detached, so that they survive a dropped connection, and so they survive their command too. `start`, `stop` and `restart` are not refused then, so that a canceled backup does not keep an instance from being restarted. Detecting a dump or import needs `flock`, which macOS lacks.
+
+## Backup
+
+- One database that cannot be dumped does not cost the others. The snapshot is saved, tagged `INCOMPLETE` and `missing-db:<name>`, and the command exits non-zero.
+- A dump that is no longer there when restic is about to start counts as one that failed.
+- An instance whose restore did not finish is not backed up. Its snapshot would look complete, and `-s latest` would pick it.
+- Database dumps are removed from the instance directory after the snapshot, whether or not it succeeded. If they cannot be removed, the command says so, because they are full copies of the databases.
+
+## Restore
+
+- A restore that is refused, or that fails before it starts copying files, leaves the instance as it was.
+- An interrupted restore shows in `canasta list` and `canasta status`. Running the restore again completes it. Once the files and databases are in place, `canasta start` does.
+- The host keeps its own database passwords and accounts, because they belong to its database server, which a restore does not replace. It keeps its own backup schedule. It keeps its `my.cnf` when the snapshot comes from another host, because that file is sized for the host's memory.
+- `-w` changes only that wiki's databases, settings, images and public assets.
+- A full restore replaces the tables a snapshot has. Tables created since it was taken stay.
+- An `INCOMPLETE` snapshot is refused without `--allow-incomplete`, and `-s latest` passes over it.
+
+## Purge
+
+- The newest snapshot with all its databases is never purged, whatever the retention policy says. Without it, nothing in the repository could bring the databases back.
+- A scheduled purge runs only after a backup that exited with 0. A schedule without a retention policy never purges.
+- The safety snapshot a restore takes counts toward retention and expires like any other.
+
+## Repository locks
+
+- A stale lock that a killed restic left in the repository does not stop later runs. A command that finds the repository locked runs `restic unlock`, which removes only locks restic considers stale, and tries once more. A lock that is in use still refuses it.
+- When a stale lock cannot be removed, the error says that the repository's credentials need permission to delete. Backups can go on working without that permission while every purge fails.

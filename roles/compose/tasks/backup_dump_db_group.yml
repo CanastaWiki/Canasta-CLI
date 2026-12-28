@@ -12,7 +12,7 @@
   ansible.builtin.include_tasks: resilient_exec.yml
   vars:
     rx_name: "dump {{ item.wiki }}"
-    rx_cmd: "{{ dump_command }}"
+    rx_cmd: "{{ canasta_hold_work_lock }} {{ dump_command }}"
     rx_chdir: "{{ instance_path }}"
     rx_async: "{{ _backup_time_limit }}"
     rx_retries: "{{ ((_backup_time_limit | int) / 10) | int }}"

@@ -1,0 +1,35 @@
+---
+# Refuse to back up an instance whose restore did not finish: the snapshot
+# would hold a half-restored instance and pass for a complete one.
+#
+# Input: instance_id, instance_path
+
+- name: Look for an unfinished restore
+  ansible.builtin.slurp:
+    src: "{{ instance_path }}/{{ canasta_restore_marker }}"
+  register: _unfinished_restore
+  failed_when: false
+
+- name: Refuse to back up a half-restored instance
+  ansible.builtin.fail:
+    msg: >-
+      No backup was taken: a restore of instance '{{ instance_id }}' did not
+      finish.
+      {% if _unfinished_marker is search('(?m)^phase: (restart-failed|backup-schedule)$') %}
+      Its data is in place. Finish it with
+      'canasta start -i {{ instance_id }}', then try again.
+      {% else %}
+      The instance may be half restored. Run the restore again with
+      'canasta backup restore -i {{ instance_id }} -s {{ _unfinished_snapshot }}{{ _unfinished_wiki }}',
+      then try again.
+      {% endif %}
+  vars:
+    _unfinished_marker: "{{ _unfinished_restore.content | b64decode }}"
+    _unfinished_snapshot: >-
+      {{ _unfinished_marker | regex_findall('(?m)^snapshot: (.*)$')
+         | first | default('<snapshot>') }}
+    _unfinished_wiki: >-
+      {{ _unfinished_marker | regex_findall('(?m)^wiki: (.*)$')
+         | reject('equalto', '(all wikis)')
+         | map('regex_replace', '^', ' -w ') | first | default('') }}
+  when: _unfinished_restore.content is defined

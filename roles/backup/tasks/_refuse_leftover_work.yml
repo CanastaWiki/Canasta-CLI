@@ -1,0 +1,44 @@
+---
+# Refuse while a dump, an import or a restic run of an earlier, killed
+# backup or restore is still going. Its command lock went with it, but the
+# work goes on in the dump folder this run is about to replace.
+#
+# Input: instance_id, instance_path
+
+- name: Check for a database dump or import left running
+  ansible.builtin.shell:
+    cmd: >-
+      f={{ (instance_path ~ '/' ~ canasta_work_lock) | quote }};
+      [ ! -e "$f" ] || ! command -v flock >/dev/null 2>&1
+      || flock -n "$f" true
+  register: _leftover_databases
+  changed_when: false
+  failed_when: false
+
+- name: Refuse while a database dump or import is left running
+  ansible.builtin.fail:
+    msg: >-
+      A database dump or import that an interrupted backup or restore of
+      instance '{{ instance_id }}' started is still running. Wait for it to
+      finish, or end it with 'canasta restart -i {{ instance_id }}', then try
+      again.
+  when: _leftover_databases.rc != 0
+
+- name: Check for a restic container left running
+  ansible.builtin.command:
+    argv:
+      - "{{ inspect_command }}"
+      - ps
+      - -q
+      - --filter
+      - "label=canasta.restic={{ instance_path }}"
+  register: _leftover_restic
+  changed_when: false
+
+- name: Refuse while a restic container is left running
+  ansible.builtin.fail:
+    msg: >-
+      Container {{ _leftover_restic.stdout_lines | join(', ') }} of an
+      interrupted backup or restore of instance '{{ instance_id }}' is still
+      running. Wait for it to finish, then try again.
+  when: _leftover_restic.stdout | trim | length > 0

@@ -17,12 +17,16 @@ Requirements:
     - Run from repo root or set CANASTA_ROOT
 """
 
+import base64
+import copy
 import gzip
+import hashlib
 import json
 import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -1347,6 +1351,176 @@ def test_backup(inst):
     print("Verifying wiki accessible after restore...")
     wait_for_wiki(inst.http_port, timeout=300)
     shutil.rmtree(backup_dir, ignore_errors=True)
+
+
+def write_stale_restic_lock(repo, password, exclusive=False):
+    """Leave a lock two hours old in a local restic repository, as a restic
+    that was killed, or may not delete its own locks, does.
+
+    restic finds a lock stale by its age alone when it names another host,
+    so the test writes one rather than wait for a real one to age.
+    """
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    from cryptography.hazmat.primitives.poly1305 import Poly1305
+
+    def keystream(key, nonce, data):
+        return Cipher(algorithms.AES(key), modes.CTR(nonce)).encryptor().update(data)
+
+    def mac(k, r, nonce, data):
+        pad = keystream(k, nonce, bytes(16))
+        return Poly1305.generate_tag(r + pad, data)
+
+    keys = os.path.join(repo, "keys")
+    with open(os.path.join(keys, os.listdir(keys)[0])) as f:
+        key = json.load(f)
+    user = hashlib.scrypt(
+        password.encode(), salt=base64.b64decode(key["salt"]), n=key["N"],
+        r=key["r"], p=key["p"], dklen=64, maxmem=2 ** 28)
+    box = base64.b64decode(key["data"])
+    master = json.loads(keystream(user[:32], box[:16], box[16:-16]))
+    old = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 7200))
+    lock = json.dumps({"time": old, "exclusive": exclusive, "hostname": "gone",
+                       "username": "root", "pid": 1}).encode()
+    nonce = os.urandom(16)
+    sealed = keystream(base64.b64decode(master["encrypt"]), nonce, lock)
+    data = nonce + sealed + mac(
+        base64.b64decode(master["mac"]["k"]),
+        base64.b64decode(master["mac"]["r"]), nonce, sealed)
+    with open(os.path.join(repo, "locks", hashlib.sha256(data).hexdigest()),
+              "wb") as f:
+        f.write(data)
+
+
+def wait_until(condition, what, timeout=90):
+    deadline = time.time() + timeout
+    while not condition():
+        assert time.time() < deadline, "timed out waiting for %s" % what
+        time.sleep(0.2)
+
+
+def test_backup_overlap(inst):
+    """Backup, purge, delete, restore and restart never overlap."""
+    # Holds a table lock through `docker compose exec`, so that dumps and
+    # imports last long enough to overlap.
+    require_docker()
+    print("Creating instance...")
+    inst.run_ok(
+        "create", "-i", inst.id, "-w", "main",
+        "-n", "localhost", "-p", inst.work_dir,
+        "-e", inst.env_file,
+    )
+    path = inst.instance_path()
+    repo = os.path.join(inst.work_dir, "repo")
+    inst.run_ok("config", "set", "-i", inst.id,
+                "RESTIC_REPOSITORY=%s" % repo, "RESTIC_PASSWORD=testpass",
+                "--no-restart")
+    inst.run_ok("backup", "init", "-i", inst.id)
+    inst.run_ok("backup", "create", "-i", inst.id, "-t", "good")
+
+    # Another controller: the same instance in a registry of its own.
+    other = copy.copy(inst)
+    other.config_dir = os.path.join(inst.work_dir, "other-controller")
+    os.makedirs(other.config_dir)
+    shutil.copy(os.path.join(inst.config_dir, "conf.json"), other.config_dir)
+
+    def block_database(seconds):
+        return subprocess.Popen(
+            ["docker", "compose", "exec", "-T", "db", "sh", "-c",
+             'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mariadb -u root main -e '
+             '"LOCK TABLES page WRITE; SELECT SLEEP(%d)"' % seconds],
+            cwd=path, stdout=subprocess.DEVNULL)
+
+    def start(*args):
+        print("  $ canasta %s &" % " ".join(args), flush=True)
+        return subprocess.Popen(
+            [CANASTA_BIN] + list(args), cwd=inst.work_dir, env=inst.cli_env(),
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            start_new_session=True)
+
+    def finish(proc):
+        output = proc.communicate(timeout=600)[0]
+        print("    " + output.replace("\n", "\n    "))
+        assert proc.returncode == 0, "exit %d:\n%s" % (proc.returncode, output)
+
+    def exists(name):
+        return os.path.exists(os.path.join(path, name))
+
+    def refused(expected, code, *args):
+        output, rc = other.run(*args)
+        assert rc == code and expected in output, (
+            "expected exit %d and %r, got exit %d:\n%s"
+            % (code, expected, rc, output))
+
+    def snapshot(tag):
+        output = inst.run_quiet("backup", "list", "-i", inst.id)
+        rows = [line for line in output.splitlines() if tag in line]
+        assert len(rows) == 1, "expected one %s snapshot:\n%s" % (tag, output)
+        return re.search(r"\b[0-9a-f]{8}\b", rows[0]).group(0), rows[0]
+
+    good = snapshot("good")[0]
+    dump = "config/backup/db_main.sql"
+
+    print("Running other commands during a backup...")
+    blocker = block_database(25)
+    backup = start("backup", "create", "-i", inst.id, "-t", "first")
+    wait_until(lambda: exists(dump + ".tmp"), "the dump to start")
+    busy = "a backup of instance '%s' is in progress" % inst.id
+    for args in (
+            ("backup", "create", "-i", inst.id, "-t", "second"),
+            ("backup", "purge", "-i", inst.id, "--keep-last", "1"),
+            ("backup", "delete", "-i", inst.id, "-s", good),
+            ("backup", "restore", "-i", inst.id, "-s", good),
+            ("stop", "-i", inst.id), ("restart", "-i", inst.id)):
+        refused(busy, 4, *args)
+    other.run_quiet("backup", "list", "-i", inst.id)
+    finish(backup)
+    blocker.wait()
+    first, row = snapshot("first")
+    assert "INCOMPLETE" not in row, row
+    files = inst.run_quiet("backup", "files", "-i", inst.id, "-s", first)
+    assert "/%s" % dump in files, "the snapshot has no database dump"
+
+    print("Running a backup and a purge during a restore...")
+    blocker = block_database(20)
+    restore = start("backup", "restore", "-i", inst.id, "-s", good,
+                    "--skip-safety-backup")
+    wait_until(lambda: exists(".canasta-restore-in-progress"),
+               "the restore to start")
+    busy = "a restore of instance '%s' is in progress" % inst.id
+    refused(busy, 4, "backup", "create", "-i", inst.id, "-t", "second")
+    refused(busy, 4, "backup", "purge", "-i", inst.id, "--keep-last", "1")
+    finish(restore)
+    blocker.wait()
+
+    print("Backing up while a killed backup's dump still runs...")
+    blocker = block_database(25)
+    backup = start("backup", "create", "-i", inst.id, "-t", "killed")
+    wait_until(lambda: exists(dump + ".tmp"), "the dump to start")
+    os.killpg(backup.pid, signal.SIGKILL)
+    backup.communicate()
+    refused("is still running", 2,
+            "backup", "create", "-i", inst.id, "-t", "after-kill")
+    blocker.wait()
+    wait_until(lambda: exists(dump), "the leftover dump to end")
+    time.sleep(1)
+    inst.run_ok("backup", "create", "-i", inst.id, "-t", "after-kill")
+
+    print("Backing up a half-restored instance...")
+    marker = os.path.join(path, ".canasta-restore-in-progress")
+    with open(marker, "w") as f:
+        f.write("snapshot: %s\nphase: databases\n" % good)
+    refused("did not finish", 2,
+            "backup", "create", "-i", inst.id, "-t", "half")
+    os.remove(marker)
+
+    print("Purging and backing up past stale restic locks...")
+    locks = os.path.join(repo, "locks")
+    write_stale_restic_lock(repo, "testpass")
+    inst.run_ok("backup", "purge", "-i", inst.id, "--keep-last", "5")
+    assert os.listdir(locks) == [], os.listdir(locks)
+    write_stale_restic_lock(repo, "testpass", exclusive=True)
+    inst.run_ok("backup", "create", "-i", inst.id, "-t", "after-lock")
+    assert os.listdir(locks) == [], os.listdir(locks)
 
 
 def test_backup_extra_database(inst):
@@ -4939,6 +5113,7 @@ ALL_TESTS = {
     "upgrade-backfill-hosts-yaml": test_upgrade_backfill_hosts_yaml,
     "backup": test_backup,
     "backup-advanced": test_backup_advanced,
+    "backup-overlap": test_backup_overlap,
     "backup-extra-database": test_backup_extra_database,
     "add-extra-database": test_add_extra_database,
     "backup-custom-dockerfile": test_backup_custom_dockerfile,
