@@ -56,7 +56,7 @@ jobs:
       max-parallel: 15
       # Each leg is named for its longest test.
       matrix:
-        leg: ["config-side-effects", "sidecar-lifecycle",
+        leg: ["config-side-effects", "crowdsec",
               "upgrade-backfills-mycnf-template", "extension-lifecycle",
               "backup", "backup-advanced", "multi-instance",
               "add-extra-database", "backup-restore-safety",
@@ -87,14 +87,14 @@ jobs:
           case "$LEG" in
             "config-side-effects")
               tests="config-side-effects upgrade-rebuilds-buildable reconcile maintenance-page" ;;
-            "sidecar-lifecycle")
-              tests="sidecar-lifecycle config-set-gitops-port canasta-base" ;;
+            "crowdsec")
+              tests="crowdsec sidecar-lifecycle config-set-gitops-port" ;;
             "upgrade-backfills-mycnf-template")
               tests="upgrade-backfills-mycnf-template import sidecar-migrate config-refresh-template" ;;
             "extension-lifecycle")
               tests="extension-lifecycle gitops-push-shared gitops-fix-submodules-no-url gitops-add-wikis-yaml" ;;
             "backup")
-              tests="backup gitops-fix-submodules config-set-gitops" ;;
+              tests="backup gitops-fix-submodules" ;;
             "backup-advanced")
               tests="backup-advanced upgrade-backfill-hosts-yaml devmode" ;;
             "multi-instance")
@@ -106,11 +106,11 @@ jobs:
             "backup-extra-database")
               tests="backup-extra-database upgrade-refreshes-gitignore gitops-push-reporting gitops-pull-diff" ;;
             "backup-custom-dockerfile")
-              tests="backup-custom-dockerfile rebuild gitops-status-fetch skin-lifecycle host-management" ;;
+              tests="backup-custom-dockerfile rebuild gitops-status-fetch config-set-gitops host-management" ;;
             "backup-incomplete")
-              tests="backup-incomplete crowdsec" ;;
+              tests="backup-incomplete skin-lifecycle" ;;
             "wiki-farm")
-              tests="wiki-farm gitops-add-wiki-tracked upgrade-backfills-wikis-template doctor" ;;
+              tests="wiki-farm gitops-add-wiki-tracked upgrade-backfills-wikis-template canasta-base doctor" ;;
             "config-set-gitops-domain")
               tests="config-set-gitops-domain extension-skin build-from-overlay gitops-renders-mycnf" ;;
             "gitops-join")
