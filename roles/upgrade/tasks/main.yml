@@ -218,6 +218,12 @@
   ansible.builtin.include_tasks: >-
     {{ canasta_root }}/roles/gitops/tasks/stage_haproxy_backend_cfg.yml
 
+# init_config writes the maintenance pages; a gitops repo created before
+# them would otherwise leave the new files untracked.
+- name: Stage maintenance pages in a gitops repo that lacks them
+  ansible.builtin.include_tasks: >-
+    {{ canasta_root }}/roles/gitops/tasks/stage_maintenance_pages.yml
+
 # The crontab entry can be gone while config/backup-schedule.yml is kept: a
 # 4.x gitops pull of a repo a 5.x host already moved deletes the file and
 # removes the entry, and putting the file back doesn't restore the entry.

@@ -155,7 +155,8 @@ from ansible.module_utils.basic import AnsibleModule
 from ansible.module_utils.canasta_config import get_config_dir
 from ansible.module_utils.canasta_edge_render import (
     ACME_IMAGE, ALLOW_CIDR_FILE, ALLOW_UA_FILE, CERT_DIR, CONFIG_DIR, DENY_CIDR_FILE,
-    DENY_UA_FILE, EdgeError, HAPROXY_IMAGE, NO_SITE, SPOA_IMAGE, acme_hostnames,
+    DENY_UA_FILE, EdgeError, HAPROXY_IMAGE, MAINTENANCE_PAGE_MAX, NO_SITE,
+    SPOA_IMAGE, acme_hostnames,
     cdn_providers, certificates, check_together, crowdsec_enforced, frontends, host_tls_mode,
     dynamic_patterns, instance_from_config, predates_edge_problem, render,
     special_names,
@@ -516,7 +517,46 @@ def _config_list(instance_id, path, name, key):
     return doc.get(key) or []
 
 
-def load_instance(instance_id, path, special_namespace_names=()):
+def _load_maintenance_page(instance_id, path, warnings):
+    """The instance's maintenance page, or "" when it cannot be used.
+
+    The HAProxy edge keeps the page in its 16 KiB response buffer and reads
+    it as UTF-8; an oversized or non-UTF-8 page would make the shared edge
+    configuration invalid and block every instance on the host. Fall back to
+    the plain-text response and report why instead.
+    """
+    page_path = os.path.join(path, "config", "maintenance", "50x.html")
+    try:
+        with open(page_path, "rb") as handle:
+            raw = handle.read()
+    except FileNotFoundError:
+        return ""
+    except OSError as exc:
+        if warnings is not None:
+            warnings.append(
+                "Instance '%s': could not read config/maintenance/50x.html "
+                "(%s); using the plain-text maintenance response." % (instance_id, exc))
+        return ""
+    if len(raw) > MAINTENANCE_PAGE_MAX:
+        if warnings is not None:
+            warnings.append(
+                "Instance '%s': config/maintenance/50x.html is %d bytes; "
+                "HAProxy accepts at most %d bytes, so using the plain-text "
+                "maintenance response." % (instance_id, len(raw), MAINTENANCE_PAGE_MAX))
+        return ""
+    try:
+        # Match universal-newline reads used by write_if_changed, so a
+        # CRLF page does not look changed on every sync.
+        return raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+    except UnicodeDecodeError:
+        if warnings is not None:
+            warnings.append(
+                "Instance '%s': config/maintenance/50x.html is not valid UTF-8; "
+                "using the plain-text maintenance response." % instance_id)
+        return ""
+
+
+def load_instance(instance_id, path, special_namespace_names=(), warnings=None):
     """The renderer's view of an instance, or None when it is not (or no
     longer) behind the edge."""
     env = read_env(path)
@@ -528,6 +568,7 @@ def load_instance(instance_id, path, special_namespace_names=()):
     # empty hostname.
     media = [m for m in media if (m.get("hostname") or "").strip()]
     snippet = _read(os.path.join(path, SNIPPET_FILE)) or ""
+    maintenance_page = _load_maintenance_page(instance_id, path, warnings)
     inst = instance_from_config(
         instance_id, env, wikis, media, snippet,
         deny_user_agents=_read(os.path.join(path, DENY_UA_FILE)) or "",
@@ -535,7 +576,8 @@ def load_instance(instance_id, path, special_namespace_names=()):
         allow_user_agents=_read(os.path.join(path, ALLOW_UA_FILE)) or "",
         allow_cidrs=_read(os.path.join(path, ALLOW_CIDR_FILE)) or "",
         extra_hostnames=global_sites(path)[0],
-        special_namespace_names=special_namespace_names)
+        special_namespace_names=special_namespace_names,
+        maintenance_page=maintenance_page)
     inst["path"] = path
     return inst
 
@@ -753,11 +795,12 @@ def sync(run, inspect, edge_dir, instance_id, instance_path, member):
                    instance_path, member)
 
 
-def _load_members(edge_dir, members):
+def _load_members(edge_dir, members, warnings=None):
     instances = []
     for inst_id in sorted(members):
         inst = load_instance(inst_id, members[inst_id],
-                             _all_names(read_special_names(edge_dir, inst_id)))
+                             _all_names(read_special_names(edge_dir, inst_id)),
+                             warnings=warnings)
         if inst is not None:
             instances.append(inst)
     return instances
@@ -981,6 +1024,7 @@ def _sync(run, inspect, edge_dir, instance_id, instance_path, member):
 
 
 def _sync_edge(run, inspect, edge_dir, instance_id, instance_path, member, result):
+    warnings = []
     for sub in ("conf/certs", "ca", "acme"):
         os.makedirs(os.path.join(edge_dir, sub), mode=0o700, exist_ok=True)
     os.chmod(os.path.join(edge_dir, "conf"), 0o755)
@@ -991,7 +1035,9 @@ def _sync_edge(run, inspect, edge_dir, instance_id, instance_path, member, resul
     if member == "present":
         members[instance_id] = instance_path
 
-    instances = _load_members(edge_dir, members)
+    instances = _load_members(edge_dir, members, warnings)
+    if warnings:
+        result["warnings"] = warnings
     members = {i["id"]: i["path"] for i in instances}
     names_dir = os.path.join(edge_dir, NAMES_DIR)
     for name in os.listdir(names_dir) if os.path.isdir(names_dir) else []:
@@ -1071,11 +1117,13 @@ def _sync_edge(run, inspect, edge_dir, instance_id, instance_path, member, resul
         validate(run, inspect, edge_dir, rendered["files"])
         for name, content in pending.items():
             _write_if_changed(os.path.join(conf, name), content)
-    # Lists and CrowdSec configurations no instance uses any more. A CDN's
-    # list is kept: it is the fallback when the CDN's own cannot be fetched.
+    # Lists, maintenance pages and CrowdSec configurations no instance uses
+    # any more. A CDN's list is kept: it is the fallback when the CDN's own
+    # cannot be fetched.
     for name in os.listdir(conf):
         stale = (name.endswith(".lst") and not name.startswith("cdn-")) or \
-            (name.startswith("spoe-") and name.endswith(".cfg"))
+            (name.startswith("spoe-") and name.endswith(".cfg")) or \
+            (name.startswith("maintenance-") and name.endswith(".html"))
         if stale and name not in rendered["files"]:
             os.remove(os.path.join(conf, name))
     if pending or certs_changed:
@@ -1422,19 +1470,42 @@ def wiki_answer(port, tls, server, path, timeout=ANSWER_TIMEOUT):
         conn.request("GET", path, headers={"Host": server})
         response = conn.getresponse()
         body = response.read(4096).decode("utf-8", "replace").strip()
+        maintenance = response.getheader("X-Canasta-Maintenance")
+        error = response.getheader("X-Canasta-Error")
     except socket.timeout:
         return NO_ANSWER
     except (OSError, http.client.HTTPException) as exc:
         return "port %d: %s" % (port, exc)
     finally:
         conn.close()
-    return answer_problem(response.status, body, response.getheader("Content-Type"))
+    return answer_problem(response.status, body, response.getheader("Content-Type"),
+                          maintenance=maintenance, error=error)
 
 
 # Exit code curl gives when --max-time runs out.
 CURL_TIMEOUT = 28
 # The status line wiki_answer_from_host asks curl to print after the body.
 CURL_STATUS = "\n%{http_code} %{content_type}"
+
+
+def _curl_response(response):
+    """Split curl -i output into lower-cased headers and the remaining body."""
+    if not response.startswith("HTTP/"):
+        return {}, response
+    crlf = response.find("\r\n\r\n")
+    lf = response.find("\n\n")
+    if crlf != -1 and (lf == -1 or crlf < lf):
+        head, body = response[:crlf], response[crlf + 4:]
+    elif lf != -1:
+        head, body = response[:lf], response[lf + 2:]
+    else:
+        return {}, response
+    headers = {}
+    for line in head.splitlines()[1:]:
+        if ":" in line:
+            name, value = line.split(":", 1)
+            headers[name.strip().lower()] = value.strip()
+    return headers, body
 
 
 def wiki_answer_from_host(run, inspect, port, tls, server, path, timeout=ANSWER_TIMEOUT):
@@ -1445,26 +1516,34 @@ def wiki_answer_from_host(run, inspect, port, tls, server, path, timeout=ANSWER_
     so SNI and the Host header are what wiki_answer sends."""
     url = "%s://%s%s" % ("https" if tls else "http", server, path)
     rc, out, err = run([inspect, "run", "--rm", "--network", "host",
-                        "--entrypoint", "curl", ACME_IMAGE, "-sSk", "--max-time", str(timeout),
+                        "--entrypoint", "curl", ACME_IMAGE, "-sSk", "-i",
+                        "--max-time", str(timeout),
                         "--connect-to", "::127.0.0.1:%d" % port,
                         "-w", CURL_STATUS, url])
     if rc == CURL_TIMEOUT:
         return NO_ANSWER
-    body, _, status = (out or "").rpartition("\n")
+    headers, rest = _curl_response(response=out or "")
+    body, _, status = rest.rpartition("\n")
     code, _, content_type = status.partition(" ")
     if rc != 0 or not code.isdigit() or code == "000":
         return "port %d: %s" % (port, _tail(out, err) or "curl exited with %d" % rc)
-    return answer_problem(int(code), body.strip(), content_type)
+    return answer_problem(int(code), body.strip(), content_type,
+                          maintenance=headers.get("x-canasta-maintenance"),
+                          error=headers.get("x-canasta-error"))
 
 
-def answer_problem(status, body, content_type):
+def answer_problem(status, body, content_type, maintenance=None, error=None):
     """None when an answer with this status and body came from behind the
     edge, else why not."""
     if status == 404 and body == NO_SITE:
         return "the edge serves no site at this address"
     if status >= 500:
-        text = body if "\n" not in body and len(body) <= 100 and (
-            content_type or "").startswith("text/plain") else ""
+        if (maintenance or "").strip().lower() == "hold":
+            return None
+        text = (error or "").strip()
+        if not text:
+            text = body if "\n" not in body and len(body) <= 100 and (
+                content_type or "").startswith("text/plain") else ""
         return "HTTP %d%s" % (status, ": " + text.rstrip(".") if text else "")
     return None
 
@@ -1708,6 +1787,8 @@ def run_module():
     except EdgeError as exc:
         module.fail_json(msg=str(exc))
         return
+    for warning in result.pop("warnings", None) or []:
+        module.warn(warning)
     module.exit_json(**result)
 
 

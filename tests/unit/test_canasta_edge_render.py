@@ -12,11 +12,13 @@ FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures", "edge")
 VCL = os.path.join(REPO_ROOT, "instance_template", "config", "default.vcl")
 
 
-def _inst(instance_id="wiki1", urls=("example.com",), env=None, media=(), snippet=""):
+def _inst(instance_id="wiki1", urls=("example.com",), env=None, media=(), snippet="",
+          page=""):
     wikis = [{"id": "w%d" % n, "url": u} for n, u in enumerate(urls)]
     return edge.instance_from_config(
         instance_id, env or {}, wikis,
-        [{"hostname": h, "bucket": "b", "endpoint": "e"} for h in media], snippet)
+        [{"hostname": h, "bucket": "b", "endpoint": "e"} for h in media], snippet,
+        maintenance_page=page)
 
 
 def _two():
@@ -221,6 +223,38 @@ def test_a_backend_with_no_running_server_answers_503_at_once():
         server = next(i for i, l in enumerate(lines) if l.strip().startswith("server "))
         assert lines[nbsrv].startswith("    http-request return status 503"), kind
         assert nbsrv < server
+
+
+def test_a_stopped_instance_serves_its_maintenance_page():
+    page = "<!doctype html>\n<title>Maintenance</title>\n"
+    inst = _inst(media=("images.example.com",), page=page)
+    rendered = edge.render([inst])
+    files = rendered["files"]
+    assert files["maintenance-wiki1.html"] == page
+    cfg = files["haproxy.cfg"]
+    rule = ('    http-request return status 503 content-type '
+            '"text/html; charset=utf-8" file '
+            '/usr/local/etc/haproxy/maintenance-wiki1.html '
+            'hdr "Retry-After" "120" hdr "Cache-Control" "no-store" '
+            'hdr "X-Canasta-Error" "This site is not running" '
+            'if { nbsrv eq 0 }')
+    for kind in ("dynamic", "default", "media"):
+        section = cfg.split("backend be_wiki1_%s\n" % kind, 1)[1].split("\n\n", 1)[0]
+        lines = section.splitlines()
+        nbsrv = next(i for i, l in enumerate(lines) if "if { nbsrv eq 0 }" in l)
+        server = next(i for i, l in enumerate(lines) if l.strip().startswith("server "))
+        assert lines[nbsrv] == rule, kind
+        assert nbsrv < server
+
+
+def test_each_instance_gets_its_own_maintenance_page():
+    main = _inst("main", page="<html>main</html>\n")
+    other = _inst("other", ("other.example.org",), page="<html>other</html>\n")
+    files = edge.render([main, other])["files"]
+    assert files["maintenance-main.html"] == "<html>main</html>\n"
+    assert files["maintenance-other.html"] == "<html>other</html>\n"
+    assert "maintenance-other.html" in files["haproxy.cfg"]
+    assert "maintenance-main.html" not in edge.render([_inst()])["files"]
 
 
 def test_acme_dns_needs_a_supported_provider():

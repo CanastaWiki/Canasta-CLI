@@ -2825,6 +2825,76 @@ def test_maintenance(inst):
     assert rc != 0, "an invalid extension script name was accepted"
 
 
+def test_maintenance_page(inst):
+    """Stopping web makes Varnish serve the operator maintenance page."""
+    print("Creating instance...")
+    inst.run_ok(
+        "create", "-i", inst.id, "-w", "main",
+        "-n", "localhost", "-p", inst.work_dir,
+        "-e", inst.env_file,
+    )
+    wait_for_wiki(inst.http_port)
+
+    runtime = container_runtime()
+    project = os.path.basename(inst.instance_path()).lower()
+
+    def service_container(service):
+        found = subprocess.run(
+            [runtime, "ps", "-aq",
+             "--filter", "label=com.docker.compose.project=%s" % project,
+             "--filter", "label=com.docker.compose.service=%s" % service],
+            capture_output=True, text=True,
+        )
+        ids = [line.strip() for line in found.stdout.splitlines() if line.strip()]
+        assert len(ids) == 1, "expected one %s container, found %r\n%s" % (
+            service, ids, found.stderr)
+        return ids[0]
+
+    web = service_container("web")
+    varnish = service_container("varnish")
+
+    print("Stopping the web container...")
+    stopped = subprocess.run([runtime, "stop", web],
+                             capture_output=True, text=True)
+    assert stopped.returncode == 0, (
+        "could not stop web: %s" % (stopped.stderr or stopped.stdout))
+    try:
+        print("Checking the maintenance response...")
+        req = urllib.request.Request(
+            "http://127.0.0.1:%s/wiki" % inst.http_port)
+        req.add_header("Host", "localhost:%s" % inst.http_port)
+        # Varnish's backend connect_timeout is 30s, so a stopped backend
+        # that blackholes its old address can take that long to become 503.
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                status, headers, body = resp.status, resp.headers, resp.read()
+        except urllib.error.HTTPError as exc:
+            status, headers, body = exc.code, exc.headers, exc.read()
+        body = body.decode("utf-8", "replace")
+        assert status == 503, "maintenance response was HTTP %d:\n%s" % (
+            status, body[:500])
+        assert "Service temporarily unavailable" in body, (
+            "maintenance page not served:\n%s" % body[:500])
+        assert headers.get("Retry-After") == "120", dict(headers)
+        assert headers.get("Cache-Control") == "no-store", dict(headers)
+        assert headers.get("X-Canasta-Error") == (
+            "The web container did not answer"), dict(headers)
+    finally:
+        print("Starting the web container again...")
+        started = subprocess.run([runtime, "start", web],
+                                 capture_output=True, text=True)
+        assert started.returncode == 0, (
+            "could not start web: %s" % (started.stderr or started.stdout))
+        # Varnish resolves the web service name at startup; restart it so a
+        # restarted web container with a new address is picked up again.
+        restarted = subprocess.run([runtime, "restart", varnish],
+                                   capture_output=True, text=True)
+        assert restarted.returncode == 0, (
+            "could not restart varnish: %s"
+            % (restarted.stderr or restarted.stdout))
+    wait_for_wiki(inst.http_port)
+
+
 def _instance_crontab_lines(inst):
     """This user's crontab lines that schedule the test instance."""
     result = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
@@ -4889,6 +4959,7 @@ ALL_TESTS = {
     "host-management": test_host_management,
     "sitemap": test_sitemap,
     "maintenance": test_maintenance,
+    "maintenance-page": test_maintenance_page,
     "schedule": test_schedule,
     "config-set-gitops": test_config_set_gitops,
     "config-set-gitops-domain": test_config_set_gitops_domain,

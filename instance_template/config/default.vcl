@@ -1,7 +1,27 @@
 vcl 4.0;
 
+import std;
+
 # Borrowed from mediawiki.org/wiki/Manual:Varnish_caching
 # and modified for Canasta
+
+# Custom page served when Varnish cannot reach the web backend. The page
+# is mounted into the Varnish container from config/maintenance/50x.html
+# so it can be edited like any other operator-owned config file.
+# Keep this path in sync with the varnish volume in docker-compose.yml.
+#
+# Varnish keeps the content returned by std.fileread until the VCL is
+# reloaded. After editing 50x.html or hold.html, reload Varnish (for
+# example with `canasta restart -i <id>`).
+#
+# Existing instances do not automatically adopt this file on upgrade; apply
+# the current template with `canasta config refresh-template
+# config/default.vcl --apply` and restart the instance.
+#
+# An operator can create config/maintenance/hold.html (there is a generic
+# example at config/maintenance/hold.html.example) to put the wiki into
+# maintenance mode: while that file exists, Varnish serves it for all
+# requests with status 503.
 
 backend default {
     .host = "web";
@@ -42,6 +62,12 @@ sub vcl_recv {
         } else {
             return (purge);
         }
+    }
+
+    # A hold page serves every request while the operator is updating or
+    # repairing the wiki, even if the backend would return an error page.
+    if (std.file_exists("/etc/varnish/maintenance/hold.html")) {
+        return (synth(503, "Maintenance in progress"));
     }
 
     # Pass sitemaps
@@ -141,6 +167,42 @@ sub vcl_backend_response {
         }
 
         return (deliver);
+}
+
+# Use the operator-editable maintenance page for Varnish-generated 503s.
+# If the file is missing, fall through to Varnish's built-in error page.
+sub vcl_backend_error {
+    if (std.file_exists("/etc/varnish/maintenance/50x.html")) {
+        set beresp.status = 503;
+        set beresp.reason = "Service Unavailable";
+        set beresp.http.Content-Type = "text/html; charset=utf-8";
+        set beresp.http.Retry-After = "120";
+        set beresp.http.Cache-Control = "no-store";
+        set beresp.ttl = 0s;
+        set beresp.http.X-Canasta-Error = "The web container did not answer";
+        set beresp.body = std.fileread("/etc/varnish/maintenance/50x.html");
+        return (deliver);
+    }
+}
+
+sub vcl_synth {
+    if (resp.status == 503 && std.file_exists("/etc/varnish/maintenance/hold.html")) {
+        set resp.http.Content-Type = "text/html; charset=utf-8";
+        set resp.http.Retry-After = "120";
+        set resp.http.Cache-Control = "no-store";
+        set resp.http.X-Canasta-Maintenance = "hold";
+        set resp.body = std.fileread("/etc/varnish/maintenance/hold.html");
+        return (deliver);
+    }
+
+    if (resp.status == 503 && std.file_exists("/etc/varnish/maintenance/50x.html")) {
+        set resp.http.Content-Type = "text/html; charset=utf-8";
+        set resp.http.Retry-After = "120";
+        set resp.http.Cache-Control = "no-store";
+        set resp.http.X-Canasta-Error = "The web container did not answer";
+        set resp.body = std.fileread("/etc/varnish/maintenance/50x.html");
+        return (deliver);
+    }
 }
 
 # Rewrite Cache-Control before sending to browser
