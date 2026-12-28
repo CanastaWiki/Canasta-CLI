@@ -107,7 +107,7 @@
     # stable host restores incremental backups and correct retention grouping.
     - name: Create backup snapshot
       ansible.builtin.include_tasks: >-
-        {{ canasta_root }}/roles/compose/tasks/run_backup.yml
+        {{ canasta_root }}/roles/compose/tasks/backup_take_snapshot.yml
       vars:
         backup_args:
           - "--host"
@@ -120,7 +120,7 @@
 
     - name: Display result
       ansible.builtin.debug:
-        msg: "{{ _restic_result.stdout }}"
+        msg: "{{ _backup_snapshot_output }}"
   always:
     - name: Clean up backup staging directory
       ansible.builtin.include_tasks: >-
@@ -128,12 +128,20 @@
 
 # Non-zero, so a scheduled `create && purge` skips retention and a partial
 # snapshot can never cause a complete one to be pruned.
-- name: Fail when databases are missing from the snapshot
+- name: Fail when the snapshot is INCOMPLETE
   ansible.builtin.fail:
     msg: |-
-      The snapshot was saved but is INCOMPLETE: these databases could not be dumped and are not in it.
+      The snapshot was saved but is INCOMPLETE.
+      {% if _backup_dump_failures %}
+      These databases could not be dumped and are not in it:
       {% for failure in _backup_dump_failures %}
         - {{ failure }}
       {% endfor %}
-      It is tagged INCOMPLETE, and 'canasta backup restore' refuses it unless --allow-incomplete is given.
-  when: _backup_dump_failures | length > 0
+      {% endif %}
+      {% if _backup_unreadable_report %}
+      {{ _backup_unreadable_report }}
+      {% endif %}
+      'canasta backup restore' refuses a snapshot tagged INCOMPLETE unless --allow-incomplete is given.
+  when: >-
+    _backup_dump_failures | length > 0
+    or _backup_unreadable_files | length > 0

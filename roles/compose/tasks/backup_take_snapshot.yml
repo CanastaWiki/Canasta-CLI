@@ -1,0 +1,107 @@
+---
+# Take a restic snapshot, and tag it INCOMPLETE when restic could not read
+# some of the files. The caller must fail when _backup_unreadable_files is
+# not empty.
+#
+# Input: instance_id, instance_path, backup_args (a restic backup),
+#        backup_volumes (see run_backup.yml)
+# Output:
+#   _backup_snapshot_output - restic's output
+#   _backup_unreadable_files - one "<path>: <error>" entry per file, empty
+#     when restic read them all
+#   _backup_unreadable_report - what to tell the user about them, or ""
+
+- name: Start with no unreadable files
+  ansible.builtin.set_fact:
+    _backup_unreadable_files: []
+    _backup_unreadable_report: ""
+
+# restic exits with 3 when it saved a snapshot that lacks files it could
+# not read.
+- name: Run restic backup
+  ansible.builtin.include_tasks: run_backup.yml
+  vars:
+    backup_exit_codes: [0, 3]
+
+- name: Keep the backup's result
+  ansible.builtin.set_fact:
+    _backup_snapshot_output: "{{ _restic_result.stdout }}"
+    _backup_snapshot_rc: "{{ _restic_result.rc }}"
+
+- name: Mark a snapshot that lacks files
+  when: _backup_snapshot_rc | int == 3
+  block:
+    - name: Record the files restic could not read
+      ansible.builtin.set_fact:
+        _backup_unreadable_files: >-
+          {{ (_errors | map('regex_replace',
+                            '^error: (?:\w+ )?/currentsnapshot/', '')
+                      | map('regex_replace', '^error: ', '')
+                      | unique | list)
+             or ['(restic did not name them)'] }}
+        _backup_saved_id: >-
+          {{ _backup_snapshot_output
+             | regex_findall('(?m)^snapshot ([0-9a-f]+) saved')
+             | last | default('') }}
+        _backup_tagged_id: ""
+        _backup_tag_error: ""
+      vars:
+        _errors: >-
+          {{ _restic_result.stderr.splitlines()
+             | select('match', '^error: ') | list }}
+
+    # `restic tag` without an ID would tag every snapshot.
+    - name: Tag the snapshot
+      when: _backup_saved_id != ''
+      block:
+        # Tagging needs an exclusive lock, which a listing running at the
+        # same time refuses.
+        - name: Add the tags
+          ansible.builtin.include_tasks: run_backup.yml
+          vars:
+            backup_args:
+              - "tag"
+              - "--json"
+              - "--retry-lock"
+              - "2m"
+              - "--add"
+              - "INCOMPLETE,missing-files"
+              - "{{ _backup_saved_id }}"
+            backup_volumes: {}
+
+        # restic replaces the snapshot to tag it, so its ID changes. When it
+        # may not delete the untagged one it still exits with 0.
+        - name: Read the tagged snapshot's ID
+          ansible.builtin.set_fact:
+            _backup_tagged_id: >-
+              {{ (_restic_result.stdout
+                  | regex_findall('"new_snapshot_id": ?"([0-9a-f]+)"')
+                  | last | default(''))[:8] }}
+            _backup_tag_error: "{{ _restic_result.stderr | trim }}"
+      rescue:
+        - name: Keep the reason the tags could not be added
+          ansible.builtin.set_fact:
+            _backup_tag_error: >-
+              {{ _compose_restic_result.stderr | default('') | trim }}
+
+    - name: Describe the snapshot that lacks files
+      ansible.builtin.set_fact:
+        _backup_unreadable_report: |-
+          restic could not read these files, so the snapshot does not have them:
+          {% for file in _backup_unreadable_files %}
+            - {{ file }}
+          {% endfor %}
+          {% if _backup_tagged_id %}
+          It is tagged INCOMPLETE as snapshot {{ _backup_tagged_id }}. Tagging changed its ID from {{ _backup_saved_id }}.
+          {% else %}
+          WARNING: Snapshot {{ _backup_saved_id or '(unknown ID)' }} could not be tagged for its missing files.
+          Unless 'canasta backup list' shows it as INCOMPLETE, it looks complete: a restore
+          of 'latest' can pick it, and a purge can keep it instead of a complete one.
+          {% if _backup_tag_error %}
+          restic output: {{ _backup_tag_error }}
+          {% endif %}
+          Tagging needs permission to delete from the repository. With credentials that
+          have it, remove the snapshot:
+            canasta backup delete -i {{ instance_id }} -s {{ _backup_saved_id or '<snapshot>' }}
+          If the list also shows a copy tagged INCOMPLETE, that copy can stay.
+          {% endif %}

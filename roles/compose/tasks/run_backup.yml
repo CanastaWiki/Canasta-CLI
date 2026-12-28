@@ -6,8 +6,10 @@
 #   backup_args - list of restic arguments
 #   backup_volumes - dict of host_path: container_path, mounted read-only
 #     into the restic container (optional, only for backup create)
+#   backup_exit_codes - restic exit codes that are not a failure
+#     (optional, only 0 by default)
 # Output:
-#   _restic_result - command result
+#   _restic_result - command result (stdout, stderr, rc)
 
 - name: Set backup volume name
   ansible.builtin.set_fact:
@@ -246,12 +248,13 @@
         _restic_error: >-
           {{ (' restic output: ' ~ (_compose_restic_result.stderr | trim))
              if (_compose_restic_result.stderr | default('') | trim) else '' }}
-      when: _compose_restic_result.rc != 0
+      when: _compose_restic_result.rc not in (backup_exit_codes | default([0]))
 
     - name: Set restic result from Compose
       ansible.builtin.set_fact:
         _restic_result:
           stdout: "{{ _compose_restic_result.stdout }}"
+          stderr: "{{ _compose_restic_result.stderr }}"
           rc: "{{ _compose_restic_result.rc }}"
   always:
     # The chown below runs inside the container, so its uid is read

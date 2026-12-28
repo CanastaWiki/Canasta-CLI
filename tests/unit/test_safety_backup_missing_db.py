@@ -10,6 +10,8 @@ dumped is left out of the safety snapshot, which is then tagged INCOMPLETE.
 import os
 
 import yaml
+from ansible.parsing.dataloader import DataLoader
+from ansible.template import Templar, trust_as_template
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 COMPOSE = os.path.join(
@@ -93,3 +95,65 @@ def test_present_missing_partition_is_computed():
 def test_missing_wikis_are_warned_about():
     warn = _by_name("Warn about wikis skipped from the safety backup")
     assert warn is not None and "_safety_missing_wikis" in str(warn.get("when"))
+
+
+def _absent(db_groups, existing, failures=()):
+    """The failures recorded once the databases that do not exist are added."""
+    task = _by_name("Record the databases that do not exist")
+    variables = {"_safety_wikis": {"db_groups": db_groups},
+                 "_safety_existing_dbs": existing,
+                 "_backup_dump_failures": list(failures)}
+    variables["_safety_present_wikis"] = [
+        g["wiki"] for g in db_groups if g["wiki"] in existing]
+    out = list(failures)
+    for group in db_groups:
+        templar = Templar(loader=DataLoader(), variables=dict(
+            variables, item=group, _backup_dump_failures=out))
+        out = templar.template(trust_as_template(
+            task["ansible.builtin.set_fact"]["_backup_dump_failures"]))
+    return out
+
+
+GROUPS = [{"wiki": "main", "databases": ["main", "main_cargo"]},
+          {"wiki": "docs", "databases": ["docs", "docs_cargo"]}]
+
+
+def _tag(failures):
+    expr = _by_name("Tag the safety snapshot")[
+        "ansible.builtin.set_fact"]["_safety_tag"]
+    templar = Templar(loader=DataLoader(),
+                      variables={"_backup_dump_failures": failures})
+    return templar.template(trust_as_template(expr)).split(",")
+
+
+def test_nothing_is_recorded_when_every_database_exists():
+    names = ["main", "main_cargo", "docs", "docs_cargo"]
+    assert _absent(GROUPS, names) == []
+    assert _tag([]) == ["safety-before-restore"]
+
+
+def test_a_missing_extra_database_is_tagged():
+    failures = _absent(GROUPS, ["main", "docs", "docs_cargo"])
+    assert _tag(failures) == [
+        "safety-before-restore", "INCOMPLETE", "missing-db:main_cargo"]
+
+
+def test_a_missing_wiki_database_is_tagged_with_all_its_group():
+    """The group is not dumped at all then, so its extra database is not in
+    the snapshot either, although it exists."""
+    failures = _absent(GROUPS, ["main", "main_cargo", "docs_cargo"],
+                       ["main_cargo: boom"])
+    assert _tag(failures) == [
+        "safety-before-restore", "INCOMPLETE", "missing-db:main_cargo",
+        "missing-db:docs", "missing-db:docs_cargo"]
+
+
+def test_absent_databases_are_recorded_between_the_dump_and_the_tag():
+    names = [t.get("name") for t in _tasks()]
+    dump = names.index(
+        "Dump each present wiki's database group for safety backup")
+    record = names.index("Record the databases that do not exist")
+    check = names.index("Check that every safety dump is still there")
+    tag = names.index("Tag the safety snapshot")
+    assert dump < record < check < tag
+    assert tag < names.index("Run safety backup with staged files")

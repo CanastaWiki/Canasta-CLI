@@ -177,11 +177,11 @@ class TestCreate:
 
     def test_create_fails_after_snapshot_and_cleanup(self):
         names = _names(CREATE)
-        fail = names.index("Fail when databases are missing from the snapshot")
+        fail = names.index("Fail when the snapshot is INCOMPLETE")
         assert fail > names.index("Create backup snapshot")
         assert fail > names.index("Clean up backup staging directory")
         task = _by_name(CREATE,
-                        "Fail when databases are missing from the snapshot")
+                        "Fail when the snapshot is INCOMPLETE")
         assert "ansible.builtin.fail" in task
         assert "_backup_dump_failures" in task["ansible.builtin.fail"]["msg"]
 
@@ -197,7 +197,7 @@ class TestRestore:
         assert "_restore_incomplete" in when
         assert "not (allow_incomplete" in when
         assert "--allow-incomplete" in task["ansible.builtin.fail"]["msg"]
-        assert "_restore_missing_dbs" in task["ansible.builtin.fail"]["msg"]
+        assert "_restore_lacks" in task["ansible.builtin.fail"]["msg"]
 
     def test_refusal_precedes_any_change(self):
         names = _names(RESTORE)

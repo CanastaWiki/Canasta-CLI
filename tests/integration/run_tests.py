@@ -1523,6 +1523,105 @@ def test_backup_overlap(inst):
     assert os.listdir(locks) == [], os.listdir(locks)
 
 
+def test_backup_incomplete(inst):
+    """A snapshot that lacks a database or files is marked, and restored
+    only on request."""
+    print("Creating a farm with two wikis...")
+    inst.run_ok(
+        "create", "-i", inst.id, "-w", "main",
+        "-n", "localhost", "-p", inst.work_dir,
+        "-e", inst.env_file,
+    )
+    inst.run_ok("add", "-i", inst.id, "-w", "docs",
+                "-u", "localhost:%s/docs" % inst.http_port)
+    repo = os.path.join(inst.work_dir, "repo")
+    inst.run_ok("config", "set", "-i", inst.id,
+                "RESTIC_REPOSITORY=%s" % repo, "RESTIC_PASSWORD=testpass",
+                "--no-restart")
+    inst.run_ok("backup", "init", "-i", inst.id)
+    inst.run_ok("backup", "create", "-i", inst.id, "-t", "good")
+
+    def sql(statement):
+        return inst.run_quiet(
+            "maintenance", "exec", "-i", inst.id, "-s", "db", "bash", "-c",
+            'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mariadb -u root -N -B -e %s'
+            % shlex.quote(statement))
+
+    def fails(expected, *args):
+        output, rc = inst.run(*args)
+        assert rc != 0, "succeeded: canasta %s" % " ".join(args)
+        for text in expected:
+            assert text in output, "expected %r in:\n%s" % (text, output)
+        return output
+
+    def snapshots():
+        """Each snapshot's ID and what the INCOMPLETE warning says of it."""
+        output = inst.run_quiet("backup", "list", "-i", inst.id)
+        table, _, warning = output.partition("WARNING:")
+        ids = re.findall(r"^([0-9a-f]{8}) ", table, re.M)
+        missing = dict(re.findall(
+            r"^  ([0-9a-f]{8}) .*missing: (.*)$", warning, re.M))
+        return {i: missing.get(i) for i in ids}
+
+    def added(before):
+        new = {i: m for i, m in snapshots().items() if i not in before}
+        assert len(new) == 1, "expected one new snapshot, got %s" % new
+        return next(iter(new.items()))
+
+    before = snapshots()
+    good = next(iter(before))
+    assert before == {good: None}, before
+
+    print("Restoring with a wiki's database gone...")
+    sql("DROP DATABASE docs")
+    inst.run_ok("backup", "restore", "-i", inst.id, "-s", good)
+    safety, missing = added(before)
+    assert missing == "docs", missing
+
+    print("Restoring that safety snapshot...")
+    fails(["is INCOMPLETE", "docs", "--allow-incomplete"],
+          "backup", "restore", "-i", inst.id, "-s", safety,
+          "--skip-safety-backup")
+    sql("CREATE TABLE docs.kept (id INT)")
+    inst.run_ok("backup", "restore", "-i", inst.id, "-s", safety,
+                "--skip-safety-backup", "--allow-incomplete")
+    assert "kept" in sql("SHOW TABLES FROM docs LIKE 'kept'"), (
+        "the restore touched a database the snapshot lacks")
+
+    # The kernel refuses to open a write-only sysfs file for reading, even
+    # to root in the restic container.
+    print("Backing up a file restic cannot read...")
+    sidecars = os.path.join(inst.instance_path(), "sidecars")
+    assert not os.path.lexists(sidecars)
+    os.symlink("/sys/module/printk", sidecars)
+    before = snapshots()
+    output = fails(["is INCOMPLETE", "sidecars/uevent"],
+                   "backup", "create", "-i", inst.id, "-t", "partial")
+    partial, missing = added(before)
+    assert missing == "files that could not be read", missing
+    assert "tagged INCOMPLETE as snapshot %s" % partial in output, output
+
+    fails(["is INCOMPLETE", "files that could not be read",
+           "also be gone from this instance"],
+          "backup", "restore", "-i", inst.id, "-s", partial,
+          "--skip-safety-backup")
+    output = inst.run_ok("backup", "purge", "-i", inst.id,
+                         "--keep-last", "1", "--dry-run")
+    assert "Keeping %s" % good in output, output
+
+    print("Restoring while restic cannot read a file...")
+    before = snapshots()
+    fails(["skipping newer INCOMPLETE snapshot(s) %s; restoring %s"
+           % (partial, good),
+           "sidecars/uevent", "failed before changing anything"],
+          "backup", "restore", "-i", inst.id, "-s", "latest")
+    _, missing = added(before)
+    assert missing == "files that could not be read", missing
+    assert not os.path.exists(os.path.join(
+        inst.instance_path(), ".canasta-restore-in-progress"))
+    os.remove(sidecars)
+
+
 def test_backup_extra_database(inst):
     """A database declared in extra_databases is captured and restored.
 
@@ -5114,6 +5213,7 @@ ALL_TESTS = {
     "backup": test_backup,
     "backup-advanced": test_backup_advanced,
     "backup-overlap": test_backup_overlap,
+    "backup-incomplete": test_backup_incomplete,
     "backup-extra-database": test_backup_extra_database,
     "add-extra-database": test_add_extra_database,
     "backup-custom-dockerfile": test_backup_custom_dockerfile,
