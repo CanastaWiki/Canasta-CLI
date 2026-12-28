@@ -1367,7 +1367,7 @@ def write_stale_restic_lock(repo, password, exclusive=False):
         return Cipher(algorithms.AES(key), modes.CTR(nonce)).encryptor().update(data)
 
     def mac(k, r, nonce, data):
-        pad = Cipher(algorithms.AES(k), modes.ECB()).encryptor().update(nonce)
+        pad = keystream(k, nonce, bytes(16))
         return Poly1305.generate_tag(r + pad, data)
 
     keys = os.path.join(repo, "keys")
