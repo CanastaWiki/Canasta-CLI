@@ -7,8 +7,19 @@
   ansible.builtin.include_tasks: >-
     {{ canasta_root }}/roles/compose/tasks/run_backup.yml
   vars:
-    backup_args: ["check"]
+    backup_args: "{{ ['check'] + (['--read-data'] if read_data | default(false) | bool else []) }}"
 
 - name: Display result
   ansible.builtin.debug:
-    msg: "{{ _restic_result.stdout }}"
+    msg: |-
+      {% for line in _restic_result.stdout.splitlines() | reject('match', '\[[0-9:]+\] ') %}
+      {{ line }}
+      {% endfor %}
+      {% if not (read_data | default(false) | bool) %}
+      {{ _not_read }}
+      {% endif %}
+  vars:
+    _not_read: >-
+      The stored data was not read, so damage to it could go unnoticed. To
+      read all of it, which downloads the whole repository, run
+      'canasta backup check -i {{ instance_id }} --read-data'.

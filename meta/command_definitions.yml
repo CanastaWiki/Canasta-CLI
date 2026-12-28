@@ -2817,17 +2817,32 @@ commands:
     description: "Check backup repository integrity"
     unfinished_pull_ok: true
     long_description: |
-      Verify the integrity of the backup repository and its data.
-      This checks for errors in the repository structure and
-      snapshot data.
+      Check the backup repository for errors. By default this checks its
+      structure: that the index and the snapshots are consistent and that
+      no data file is missing or has the wrong size. It does not read
+      the contents of the backed-up files, so it can miss damage to them.
+
+      `--read-data` also reads all the stored data and verifies it. This
+      takes longer, hours for a large repository, and downloads the whole
+      repository, which can cost money on cloud storage. Progress is
+      appended to `backup.log` in the instance directory.
+
+      Either check locks the repository while it runs. A backup that
+      starts meanwhile, a scheduled one included, fails, so run
+      `--read-data` when no backup is due.
     examples:
       - "canasta backup check"
+      - "canasta backup check --read-data"
     playbook: backup_check.yml
     parameters:
       - name: id
         short: i
         type: string
         description: "Canasta instance ID"
+      - name: read_data
+        type: bool
+        default: false
+        description: "Read and verify all the stored data; downloads the whole repository"
 
   - name: backup_diff
     description: "Show difference between two backups"

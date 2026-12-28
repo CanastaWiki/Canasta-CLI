@@ -16,6 +16,7 @@ import yaml
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 LIBRARY = os.path.join(REPO_ROOT, "roles", "common", "library")
 MODULE_UTILS = os.path.join(REPO_ROOT, "roles", "common", "module_utils")
+RESTIC_PROGRESS = "[0:20] 0.00%  0 / 5 packs"
 RESTIC_OUTPUT = "restic output for the test"
 
 
@@ -24,13 +25,16 @@ def _stub_root(tmp_path, log):
     stubs = {
         "roles/common/tasks/resolve_instance.yml": [
             {"ansible.builtin.set_fact": {
+                "instance_id": "mysite",
                 "instance_path": str(tmp_path / "instance")}}],
         "roles/compose/tasks/run_backup.yml": [
             {"ansible.builtin.lineinfile": {
                 "path": str(log), "create": True, "mode": "0600",
                 "line": "{{ backup_args | to_json }}"}},
             {"ansible.builtin.set_fact": {
-                "_restic_result": {"stdout": RESTIC_OUTPUT}}}],
+                "_restic_result": {
+                    "stdout": "\n".join(
+                        ["checking", RESTIC_PROGRESS, RESTIC_OUTPUT])}}}],
         "roles/compose/tasks/exec.yml": [
             {"ansible.builtin.lineinfile": {
                 "path": str(log), "create": True, "mode": "0600",
@@ -84,6 +88,24 @@ def test_backup_command_runs_restic_and_shows_its_output(
     assert proc.returncode == 0, out
     assert calls == [restic_args]
     assert RESTIC_OUTPUT in out
+
+
+@pytest.mark.parametrize("variables", [{}, {"read_data": False}])
+def test_the_quick_check_says_the_data_was_not_read(tmp_path, variables):
+    proc, calls = _run(tmp_path, "roles/backup/tasks/check.yml", **variables)
+    assert calls == [["check"]]
+    assert "stored data was not read" in proc.stdout
+    assert "canasta backup check -i mysite --read-data" in proc.stdout
+
+
+def test_check_read_data_reads_it_and_does_not_say_otherwise(tmp_path):
+    proc, calls = _run(tmp_path, "roles/backup/tasks/check.yml", read_data=True)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert calls == [["check", "--read-data"]]
+    # The default callback prints the message as JSON.
+    assert '"msg": "checking\\n%s' % RESTIC_OUTPUT in proc.stdout
+    assert RESTIC_PROGRESS not in proc.stdout
+    assert "not read" not in proc.stdout
 
 
 def test_sitemap_remove_clears_every_wiki_by_default(tmp_path):

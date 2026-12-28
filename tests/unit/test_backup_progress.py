@@ -89,7 +89,7 @@ class TestResticOutputIsLogged:
         """A snapshot listing in backup.log buries what it is read for."""
         decide = _task(RUN_BACKUP, "Decide where this restic run is logged")
         tee = decide["ansible.builtin.set_fact"]["_backup_tee"]
-        assert "backup_args | intersect(['backup', 'restore'])" in tee
+        assert "backup_args | intersect(['backup', 'restore', '--read-data'])" in tee
         assert "backup.log" in tee
 
 
