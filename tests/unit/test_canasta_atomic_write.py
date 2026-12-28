@@ -20,6 +20,20 @@ def _mode(path):
     return stat.S_IMODE(os.stat(path).st_mode)
 
 
+class TestReadText:
+    def test_a_missing_file_reads_as_none(self, tmp_path):
+        assert canasta_atomic_write.read_text(str(tmp_path / "f")) is None
+
+    def test_a_file_that_is_not_utf8_names_the_file(self, tmp_path):
+        path = tmp_path / "f"
+        path.write_bytes(b"ok\n\xe9\n")
+        with pytest.raises(canasta_atomic_write.NotUtf8Error) as exc:
+            canasta_atomic_write.read_text(str(path))
+        assert exc.value.path == str(path)
+        assert str(exc.value) == (
+            "%s is not valid UTF-8 (byte 0xe9 at position 3). Save it as UTF-8." % path)
+
+
 class TestWriteIfChanged:
     def test_writes_new_content_with_the_mode(self, tmp_path):
         path = tmp_path / "f"

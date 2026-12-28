@@ -23,13 +23,26 @@ def _current_umask():
     return mask
 
 
+class NotUtf8Error(ValueError):
+    """A file that read_text was asked for is not valid UTF-8."""
+
+    def __init__(self, path, exc):
+        self.path = path
+        self.problem = "is not valid UTF-8 (byte 0x%02x at position %d). Save it as UTF-8." % (
+            exc.object[exc.start], exc.start)
+        super().__init__("%s %s" % (path, self.problem))
+
+
 def read_text(path):
-    """The file's content, or None when it cannot be read."""
+    """The file's content, or None when it cannot be read. Raises
+    NotUtf8Error when it is not valid UTF-8."""
     try:
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             return handle.read()
     except (IOError, OSError):
         return None
+    except UnicodeDecodeError as exc:
+        raise NotUtf8Error(path, exc) from exc
 
 
 def write_if_changed(path, content, mode=0o644, make_dirs=False):

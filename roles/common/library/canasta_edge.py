@@ -168,6 +168,7 @@ from ansible.module_utils.canasta_edge_writable import (
     LAYER_FILE, SNIPPET_FILE, check_writable,
 )
 from ansible.module_utils.urls import open_url
+from ansible.module_utils.canasta_atomic_write import NotUtf8Error
 from ansible.module_utils.canasta_atomic_write import read_text as _read
 from ansible.module_utils.canasta_atomic_write import write_if_changed as _write_if_changed
 from ansible.module_utils.canasta_edge_acme import (
@@ -559,6 +560,14 @@ def _load_maintenance_page(instance_id, path, warnings):
 def load_instance(instance_id, path, special_namespace_names=(), warnings=None):
     """The renderer's view of an instance, or None when it is not (or no
     longer) behind the edge."""
+    try:
+        return _load_instance(instance_id, path, special_namespace_names, warnings)
+    except NotUtf8Error as exc:
+        raise EdgeError("Instance '%s': %s %s" % (
+            instance_id, os.path.relpath(exc.path, path), exc.problem))
+
+
+def _load_instance(instance_id, path, special_namespace_names, warnings):
     env = read_env(path)
     if not os.path.isdir(path):
         return None
@@ -1784,7 +1793,7 @@ def run_module():
             result = sync(run, params["inspect_command"], edge_dir,
                           params["instance_id"], params["instance_path"],
                           params["member"])
-    except EdgeError as exc:
+    except (EdgeError, NotUtf8Error) as exc:
         module.fail_json(msg=str(exc))
         return
     for warning in result.pop("warnings", None) or []:

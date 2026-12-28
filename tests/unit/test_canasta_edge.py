@@ -324,6 +324,19 @@ def test_stale_members_are_dropped(tmp_path):
     assert _sync(FakeRunner(), edge, "one", path)["members"] == ["one", "other"]
 
 
+def test_a_file_that_is_not_utf8_names_the_instance_and_the_file(tmp_path):
+    one = _instance(tmp_path, "one")
+    two = _instance(tmp_path, "two", hosts=("two.example.org",))
+    edge = tmp_path / "edge"
+    _sync(FakeRunner(), edge, "one", one)
+    (tmp_path / "one" / mod.SNIPPET_FILE).write_bytes(
+        "# café\n".encode("latin-1"))
+    result = _sync(FakeRunner(), edge, "two", two)
+    assert result["error"] == (
+        "Instance 'one': config/haproxy-backend.cfg is not valid UTF-8 "
+        "(byte 0xe9 at position 5). Save it as UTF-8.")
+
+
 def test_leaving_removes_the_route_and_the_certificate(tmp_path):
     one = _instance(tmp_path, "one")
     two = _instance(tmp_path, "two", hosts=("two.example.org",))
