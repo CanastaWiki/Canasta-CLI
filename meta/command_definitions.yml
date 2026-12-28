@@ -2704,6 +2704,15 @@ commands:
       restic cannot read some of the files for it, the restore stops
       before changing anything.
 
+      A full restore removes a wiki that the snapshot does not have, such
+      as one added since: its entry in `config/wikis.yaml`, settings,
+      images and public assets. Its databases stay on the server. On a
+      gitops-managed instance, a wiki that the repository lists stays in
+      `config/wikis.yaml`, without those files. Restore
+      refuses this, naming the wikis, unless `--allow-wiki-removal` is
+      given. When restoring into a new instance, create that instance with
+      a wiki ID that the snapshot has. `-w` never removes a wiki.
+
       Each wiki's database import may run for
       `CANASTA_BACKUP_TIMEOUT` minutes (240 by default), read from the
       `.env` in place when the import starts. A full restore has already
@@ -2711,6 +2720,7 @@ commands:
     examples:
       - "canasta backup restore -s abc123"
       - "canasta backup restore -s abc123 --allow-incomplete"
+      - "canasta backup restore -s abc123 --allow-wiki-removal"
     playbook: backup_restore.yml
     parameters:
       - name: id
@@ -2734,6 +2744,10 @@ commands:
         type: bool
         default: false
         description: "Restore a snapshot tagged INCOMPLETE, which is missing databases or files"
+      - name: allow_wiki_removal
+        type: bool
+        default: false
+        description: "Remove wikis that the snapshot does not have"
 
   - name: backup_delete
     description: "Delete a backup"

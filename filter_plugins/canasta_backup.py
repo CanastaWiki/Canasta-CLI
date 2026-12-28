@@ -1,5 +1,6 @@
 # Jinja filters for backup snapshots: how a tag is stored, which snapshots
-# are complete, and which instance a snapshot belongs to.
+# are complete, which instance a snapshot belongs to, and which wikis a
+# restore removes.
 #
 # `backup create -t <tag>` stores <tag>__on__<hostname>, so a tag the
 # operator gives to a later command has to go through the same mapping to
@@ -8,6 +9,8 @@
 # Loaded via the `filter_plugins` path in ansible.cfg (see canasta_crowdsec.py).
 
 import re
+
+import yaml
 
 HOST_SEPARATOR = "__on__"
 
@@ -85,13 +88,51 @@ def backup_only_complete_of(snapshots, target, instance_id):
     return owner if left == [target["id"]] else ""
 
 
+def backup_wikis(text):
+    """The wikis a wikis.yaml lists, or None when canasta_wikis_yaml could
+    not read it either."""
+    try:
+        data = yaml.safe_load(text) or {}
+    except (yaml.YAMLError, ValueError):
+        return None
+    wikis = data.get("wikis", []) if isinstance(data, dict) else None
+    if not isinstance(wikis, list) or not all(
+            isinstance(w, dict) and w.get("id")
+            and isinstance(w.get("extra_databases") or [], list)
+            for w in wikis):
+        return None
+    return wikis
+
+
+def backup_wiki_ids(wikis):
+    return [str(w["id"]) for w in wikis]
+
+
+def _databases(wiki):
+    names = [e.get("name") if isinstance(e, dict) else e
+             for e in wiki.get("extra_databases") or []]
+    return [str(n) for n in [wiki["id"], *names] if n]
+
+
+def backup_databases_left(wikis, restored):
+    """The databases of <wikis> that no wiki in <restored> uses."""
+    used = {d for w in restored for d in _databases(w)}
+    kept = set(backup_wiki_ids(restored))
+    left = [d for w in wikis if str(w["id"]) not in kept
+            for d in _databases(w) if d not in used]
+    return list(dict.fromkeys(left))
+
+
 class FilterModule:
     def filters(self):
         return {
             "backup_complete": backup_complete,
+            "backup_databases_left": backup_databases_left,
             "backup_find": backup_find,
             "backup_foreign_hosts": backup_foreign_hosts,
             "backup_only_complete_of": backup_only_complete_of,
             "backup_stored_tag": backup_stored_tag,
             "backup_tag_match": backup_tag_match,
+            "backup_wiki_ids": backup_wiki_ids,
+            "backup_wikis": backup_wikis,
         }
