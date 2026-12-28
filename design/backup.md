@@ -30,9 +30,14 @@ What Canasta guarantees, and why where that is not obvious. A change that breaks
 - The safety snapshot is marked like any other backup. It is tagged `missing-db:<name>` for every declared database it lacks, whether the database could not be dumped or does not exist, and the restore goes on, because it may be what repairs that database. When restic could not read some files, the restore stops before it changes anything.
 - An `INCOMPLETE` snapshot is refused without `--allow-incomplete`, and `-s latest` passes over it. The refusal says what the snapshot lacks. Databases it lacks are left as they are. Files it lacks are lost from the instance too, because the restore empties their directories first.
 
-## Purge
+## Purge and delete
 
-- The newest snapshot that is neither `INCOMPLETE` nor a safety snapshot is never purged, whatever the retention policy says. Without it, nothing in the repository could bring everything back.
+- A snapshot is complete when it is neither `INCOMPLETE` nor a safety snapshot. Purge and delete share this rule (`backup_complete` in `filter_plugins/canasta_backup.py`).
+- The newest complete snapshot is never purged, whatever the retention policy says. Without it, nothing in the repository could bring everything back.
+- `backup delete` refuses the only complete snapshot of an instance without `--force`, because the command also prunes, and an ID is easy to mistype. Another instance's complete snapshot in the same repository is no substitute, and another instance's only one is refused too. The command deletes by the full ID of the snapshot it checked, so a short ID or `latest` cannot come to mean another one.
+- Each instance has a repository of its own. Purge removes nothing, and names the other IDs, when the repository holds a snapshot whose restic host is not the instance's ID, a container ID, or an ID given with `--former-id`. A dry run is refused the same way. Creating and restoring are not, so that an instance can be moved by restoring from the source's repository.
+- A container ID (exactly 12 lowercase hexadecimal characters) is what older releases recorded as the host with Docker or Podman. Such snapshots count as the instance's own, so another instance's cannot be told apart, nor can those of an instance whose ID has that form.
+- A schedule can carry `--former-id`, because its purge is refused like any other.
 - A scheduled purge runs only after a backup that exited with 0. A schedule without a retention policy never purges.
 - The safety snapshot a restore takes counts toward retention and expires like any other.
 

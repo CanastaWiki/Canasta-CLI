@@ -1353,6 +1353,12 @@ def test_backup(inst):
     shutil.rmtree(backup_dir, ignore_errors=True)
 
 
+def restic_image():
+    """The restic image the CLI runs."""
+    with open(os.path.join(REPO_ROOT, "vars", "tool_versions.yml")) as f:
+        return re.search(r"^restic_image:\s*\"?([^\"\s]+)", f.read(), re.M).group(1)
+
+
 def write_stale_restic_lock(repo, password, exclusive=False):
     """Leave a lock two hours old in a local restic repository, as a restic
     that was killed, or may not delete its own locks, does.
@@ -2855,6 +2861,41 @@ def test_backup_advanced(inst):
     assert snap1_id not in output, (
         "%s still in list after delete:\n%s" % (snap1_id, output)
     )
+
+    print("Sharing the repository with another instance...")
+    subprocess.run(
+        [container_runtime(), "run", "--rm", "-e", "RESTIC_PASSWORD=testpass",
+         "-v", "%s:/repo" % backup_dir, "--entrypoint", "sh", restic_image(),
+         "-ec", "for i in 1 2; do "
+         "restic -r /repo --host othersite backup /etc/hostname; done"],
+        check=True)
+
+    def snapshots():
+        listed = inst.run_quiet("backup", "list", "-i", inst.id)
+        return re.findall(r"^([0-9a-f]{8}) ", listed, re.M)
+
+    def refused(expected, *args):
+        output, rc = inst.run(*args)
+        assert rc != 0 and expected in output, (
+            "expected a refusal with %r, got exit %d:\n%s"
+            % (expected, rc, output))
+
+    shared = snapshots()
+    assert len(shared) == 3 and shared[0] == snap2_id, shared
+    purge = ("backup", "purge", "-i", inst.id, "--keep-last", "1")
+    refused("snapshots of othersite", *purge)
+    refused("snapshots of othersite", *purge, "--dry-run")
+    refused("only complete snapshot of instance '%s'" % inst.id,
+            "backup", "delete", "-i", inst.id, "-s", snap2_id[:6])
+    assert snapshots() == shared, "a refused command changed the repository"
+
+    print("Purging with the other ID as a former one...")
+    inst.run_ok(*purge, "--former-id", "othersite")
+    assert snapshots() == [snap2_id, shared[2]]
+
+    print("Deleting the only complete snapshot with --force...")
+    inst.run_ok("backup", "delete", "-i", inst.id, "-s", snap2_id, "--force")
+    assert snapshots() == [shared[2]]
 
     print("Unlocking the backup repository (no-op when not locked)...")
     inst.run_ok("backup", "unlock", "-i", inst.id)

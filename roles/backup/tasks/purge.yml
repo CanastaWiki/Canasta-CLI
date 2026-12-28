@@ -76,16 +76,27 @@
   vars:
     backup_args: ["snapshots", "--json"]
 
+- name: Refuse a repository that holds another instance's snapshots
+  ansible.builtin.fail:
+    msg: >-
+      The repository holds snapshots of {{ _purge_foreign | join(', ') }},
+      not only of '{{ instance_id }}', so nothing was purged: the retention
+      policy would remove theirs too. Give each instance its own
+      repository, and delete the snapshots here that belong to another
+      instance once nobody needs them. If this instance itself used to have
+      {{ 'that ID' if _purge_foreign | length == 1 else 'one of those IDs' }},
+      name it with --former-id.
+  vars:
+    _purge_foreign: >-
+      {{ _restic_result.stdout | from_json
+         | backup_foreign_hosts(instance_id, former_id | default('') | string) }}
+  when: _purge_foreign | length > 0
+
 - name: Find the newest complete snapshot
   ansible.builtin.set_fact:
     _purge_snapshots: "{{ _purge_all }}"
     _purge_last_complete: >-
-      {{ ((_purge_all | rejectattr('tags', 'defined') | list)
-          + (_purge_all
-             | selectattr('tags', 'defined')
-             | rejectattr('tags', 'contains', 'INCOMPLETE')
-             | rejectattr('tags', 'contains', 'safety-before-restore')
-             | list))
+      {{ _purge_all | backup_complete
          | sort(attribute='time') | last | default({}, true) }}
   vars:
     _purge_all: "{{ (_restic_result.stdout | from_json) | sort(attribute='time') }}"

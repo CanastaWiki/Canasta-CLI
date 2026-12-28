@@ -92,11 +92,11 @@
 
     # The chained purge carries whatever restic forget policy was
     # scheduled, so read every --keep-* flag off the line rather than one
-    # known spelling of it.
+    # known spelling of it, and --former-id with them.
     - name: Read the scheduled retention policy
       ansible.builtin.set_fact:
         _sched_purge: >-
-          {{ _sched_cmd | regex_findall('--keep-[a-z]+\s+\S+') | join(' ') }}
+          {{ _sched_cmd | regex_findall('--(?:keep-[a-z]+|former-id)\s+\S+') | join(' ') }}
 
     - name: Display schedule
       ansible.builtin.debug:

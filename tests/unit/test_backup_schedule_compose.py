@@ -92,7 +92,7 @@ class TestComposeSchedulePurgeFlag:
         otherwise the workaround is a hand-written crontab entry the CLI
         does not own, which `schedule remove` then orphans."""
         purge_retention = {
-            f for f in _accepted_flags("backup_purge") if f.startswith("--keep-")
+            f for f in _accepted_flags("backup_purge") if f.startswith("--keep-") or f == "--former-id"
         }
         missing = purge_retention - _accepted_flags("backup_schedule_set")
         assert not missing, (

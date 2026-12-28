@@ -102,6 +102,6 @@
           {% endif %}
           Tagging needs permission to delete from the repository. With credentials that
           have it, remove the snapshot:
-            canasta backup delete -i {{ instance_id }} -s {{ _backup_saved_id or '<snapshot>' }}
+            canasta backup delete -i {{ instance_id }} -s {{ (_backup_saved_id ~ ' --force') if _backup_saved_id else '<snapshot>' }}
           If the list also shows a copy tagged INCOMPLETE, that copy can stay.
           {% endif %}

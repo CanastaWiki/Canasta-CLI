@@ -133,7 +133,7 @@ class TestTakingTheSnapshot:
         assert "Snapshot 9e6917da could not be tagged" in facts["report"]
         assert "looks complete" in facts["report"]
         assert "403 Forbidden" in facts["report"]
-        assert "canasta backup delete -i mysite -s 9e6917da" in facts["report"]
+        assert "canasta backup delete -i mysite -s 9e6917da --force" in facts["report"]
         assert "config/private" in facts["report"]
 
     def test_without_an_id_no_snapshot_is_tagged(self, snapshot):
