@@ -121,7 +121,8 @@ def test_purge_maps_keep_tag_to_the_docker_host_name(tmp_path):
             {"ansible.builtin.set_fact": {"_restic_result": {"stdout": "[]"}}},
         ]))
     _run(tmp_path, [{"ansible.builtin.include_tasks": PURGE}],
-         {"canasta_root": str(root), "keep_tag": "keepme"},
+         {"canasta_root": str(root), "instance_id": "mysite",
+          "keep_tag": "keepme"},
          _env(tmp_path, "docker", DOCKER_HOST_NAME))
     assert json.loads(out.read_text()) == [
         "forget", "--prune", "--keep-tag", "keepme__on__" + DOCKER_HOST_NAME]

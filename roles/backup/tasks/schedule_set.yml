@@ -22,6 +22,7 @@
       - keep_yearly
       - keep_within
       - keep_tag
+      - former_id
 
 - name: Collect the retention flags given on the command line
   ansible.builtin.set_fact:

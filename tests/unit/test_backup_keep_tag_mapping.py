@@ -74,7 +74,8 @@ def _run_purge(tmp_path, extra_vars):
         "hosts": "localhost",
         "connection": "local",
         "gather_facts": False,
-        "vars": dict({"canasta_root": str(root)}, **extra_vars),
+        "vars": dict({"canasta_root": str(root), "instance_id": "mysite"},
+                     **extra_vars),
         "tasks": [{"ansible.builtin.include_tasks": PURGE}],
     }]))
     env = dict(os.environ, ANSIBLE_NOCOLOR="1", ANSIBLE_LOCALHOST_WARNING="0",

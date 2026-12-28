@@ -3,11 +3,52 @@
   ansible.builtin.include_tasks: >-
     {{ canasta_root }}/roles/common/tasks/resolve_instance.yml
 
+- name: List all snapshots as JSON
+  ansible.builtin.include_tasks: >-
+    {{ canasta_root }}/roles/compose/tasks/run_backup.yml
+  vars:
+    backup_args: ["snapshots", "--json"]
+
+- name: Find the snapshot in the repository
+  ansible.builtin.set_fact:
+    _delete_snapshots: "{{ _delete_all }}"
+    _delete_matches: "{{ _delete_all | backup_find(snapshot | string) }}"
+  vars:
+    _delete_all: "{{ _restic_result.stdout | from_json }}"
+
+- name: Fail when the ID does not name one snapshot
+  ansible.builtin.fail:
+    msg: >-
+      {% if _delete_matches | length == 0 -%}
+      Snapshot '{{ snapshot }}' not found in the backup repository.
+      {%- else -%}
+      Snapshot ID '{{ snapshot }}' matches more than one snapshot
+      ({{ _delete_matches | map(attribute='short_id') | join(', ') }}); give more of the ID.
+      {%- endif %}
+      Run 'canasta backup list -i {{ instance_id }}' to see available snapshots.
+  when: _delete_matches | length != 1
+
+- name: Refuse to delete the only complete snapshot
+  ansible.builtin.fail:
+    msg: >-
+      Snapshot {{ _delete_matches[0].short_id }} is the only complete
+      snapshot of instance '{{ _delete_only_of }}' in the repository.
+      Deleting it cannot be undone. To delete it anyway, add --force.
+  vars:
+    _delete_only_of: >-
+      {{ _delete_snapshots
+         | backup_only_complete_of(_delete_matches[0], instance_id) }}
+  when:
+    - not (force | default(false) | bool)
+    - _delete_only_of != ''
+
+# By full ID, so that restic removes the snapshot that was checked, even if
+# 'latest' has come to mean another one.
 - name: Delete snapshot
   ansible.builtin.include_tasks: >-
     {{ canasta_root }}/roles/compose/tasks/run_backup.yml
   vars:
-    backup_args: ["forget", "{{ snapshot }}", "--prune"]
+    backup_args: ["forget", "{{ _delete_matches[0].id }}", "--prune"]
 
 - name: Display result
   ansible.builtin.debug:

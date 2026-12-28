@@ -14,7 +14,8 @@
       {{ 'the cron expression must be exactly five cron fields'
          if not _sched_cron_ok else
          'retention may only use ' ~ _sched_retention_keys | join(', ')
-         ~ ' with values made of letters, digits, and _ . : -' }}.
+         ~ ' with values made of letters, digits, and _ . : - (former-id also ,), and needs'
+         ~ ' at least one keep- option' }}.
   vars:
     _sched_retention_keys:
       - keep-last
@@ -25,6 +26,7 @@
       - keep-yearly
       - keep-within
       - keep-tag
+      - former-id
     _sched_retention: "{{ retention | default({}, true) }}"
     _sched_cron_ok: >-
       {{ cron_expression | default('') | string
@@ -32,6 +34,11 @@
     _sched_retention_ok: >-
       {{ _sched_retention is mapping
          and (_sched_retention.keys() | difference(_sched_retention_keys)) | length == 0
-         and (_sched_retention.values() | map('string')
-              | reject('match', '^[A-Za-z0-9_.:-]+\Z') | list | length == 0) }}
+         and (_sched_retention | dict2items | rejectattr('key', 'eq', 'former-id')
+              | map(attribute='value') | map('string')
+              | reject('match', '^[A-Za-z0-9_.:-]+\Z') | list | length == 0)
+         and _sched_retention['former-id'] | default('none') | string
+             is match('^[A-Za-z0-9_.,:-]+\Z')
+         and (_sched_retention | length == 0
+              or _sched_retention.keys() | select('match', 'keep-') | list | length > 0) }}
   when: not (_sched_cron_ok | bool) or not (_sched_retention_ok | bool)

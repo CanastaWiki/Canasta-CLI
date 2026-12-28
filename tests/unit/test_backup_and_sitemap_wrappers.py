@@ -70,8 +70,6 @@ def _run(tmp_path, tasks_file, **variables):
 
 
 @pytest.mark.parametrize("tasks_file, variables, restic_args", [
-    ("roles/backup/tasks/delete.yml", {"snapshot": "abc123"},
-     ["forget", "abc123", "--prune"]),
     ("roles/backup/tasks/unlock.yml", {}, ["unlock"]),
     ("roles/backup/tasks/files.yml", {"snapshot": "abc123"},
      ["ls", "abc123"]),

@@ -2738,9 +2738,12 @@ commands:
   - name: backup_delete
     description: "Delete a backup"
     long_description: |
-      Remove a snapshot from the backup repository by its ID. The
-      snapshot data may still exist until a prune is run on the
-      repository.
+      Remove a snapshot from the backup repository by its ID and prune
+      the data that no other snapshot uses. This cannot be undone.
+
+      The only complete snapshot an instance has in the repository is
+      refused unless you add `--force`. Snapshots tagged `INCOMPLETE` and
+      safety snapshots do not count as complete.
     examples:
       - "canasta backup delete -s abc123"
     playbook: backup_delete.yml
@@ -2754,6 +2757,10 @@ commands:
         type: string
         required: true
         description: "Snapshot ID to delete"
+      - name: force
+        type: bool
+        default: false
+        description: "Delete the snapshot even if it is the instance's only complete one"
 
   - name: backup_unlock
     description: "Remove locks other processes created"
@@ -2847,12 +2854,22 @@ commands:
       everything. When there are `INCOMPLETE` snapshots newer than that
       one, purge warns and lists them.
 
+      Each instance needs a repository of its own. When the repository
+      holds snapshots taken under another instance ID, purge names those
+      IDs and removes nothing. If the instance itself had one of them
+      before, for example because it was moved by restoring it under a new
+      ID, name it with `--former-id`. The retention policy then applies to
+      the snapshots of each ID separately. Don't name an instance that
+      still backs up to the repository. Snapshots that older releases took
+      under a random container ID count as the instance's own.
+
       Deleting snapshots cannot be undone, so preview the effect of a
       retention policy with `--dry-run` before running it for real.
     examples:
       - "canasta backup purge --keep-last 5"
       - "canasta backup purge --keep-within 30d"
       - "canasta backup purge --keep-within 30d --dry-run"
+      - "canasta backup purge --keep-last 5 --former-id oldsite"
     playbook: backup_purge.yml
     parameters:
       - name: id
@@ -2883,6 +2900,9 @@ commands:
       - name: keep_tag
         type: string
         description: "Keep backups that have this tag"
+      - name: former_id
+        type: string
+        description: "Instance ID this instance had before, whose snapshots are its own (comma-separated for several)"
       - name: dry_run
         long: dry-run
         type: bool
@@ -2907,8 +2927,8 @@ commands:
       after each backup, so old snapshots are pruned without a separate
       maintenance run. They are the flags `canasta backup purge` accepts
       and mean the same thing, so a policy that can be purged by hand can
-      be scheduled. With no retention flag, nothing is purged and
-      snapshots accumulate.
+      be scheduled, including `--former-id`. With no retention flag,
+      nothing is purged and snapshots accumulate.
 
       The schedule is persisted to `config/backup-schedule.yml`, which
       belongs to this host: gitops does not share it, and a restore keeps
@@ -2954,6 +2974,9 @@ commands:
       - name: keep_tag
         type: string
         description: "Keep backups that have this tag"
+      - name: former_id
+        type: string
+        description: "Instance ID this instance had before, whose snapshots are its own (comma-separated for several)"
 
   - name: backup_schedule_list
     description: "Show the backup schedule"

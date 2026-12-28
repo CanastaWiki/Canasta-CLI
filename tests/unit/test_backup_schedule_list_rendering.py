@@ -105,6 +105,10 @@ class TestAutoPurgeLine:
         assert _auto_purge_line(_job("--keep-within 30d --keep-daily 7")) == (
             "Auto-purge: --keep-within 30d --keep-daily 7")
 
+    def test_former_ids_are_shown_with_the_policy(self):
+        assert _auto_purge_line(_job("--former-id old1,old2 --keep-last 5")) == (
+            "Auto-purge: --former-id old1,old2 --keep-last 5")
+
     def test_no_policy_reports_that_snapshots_accumulate(self):
         line = _auto_purge_line(_job(""))
         assert line.startswith("Auto-purge: not configured")

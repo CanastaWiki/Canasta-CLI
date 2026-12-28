@@ -39,6 +39,7 @@ def _refused(cron, retention):
     ("0 3 * * *", {"keep-daily": "7", "keep-within": "30d"}),
     ("*/15 2-4 1,15 JAN MON", {}),
     ("0 3 * * *", {"keep-tag": "weekly-1"}),
+    ("0 3 * * *", {"keep-last": "5", "former-id": "old1,old-2"}),
     ("0 3 * * *", None),
 ])
 def test_valid_schedules_are_accepted(cron, retention):
@@ -54,6 +55,10 @@ def test_valid_schedules_are_accepted(cron, retention):
     ("0 3 * * *", {"keep-daily": "7\n"}),
     ("0 3 * * *", {"keep-daily": "$(id)"}),
     ("0 3 * * *", {"x; curl": "1"}),
+    ("0 3 * * *", {"former-id": "old1"}),
+    ("0 3 * * *", {"keep-last": "1", "keep-tag": "weekly,monthly"}),
+    ("0 3 * * *", {"keep-last": "1,2"}),
+    ("0 3 * * *", {"keep-last": "5", "former-id": "a;b"}),
     ("0 3 * * *", ["keep-daily", "7"]),
 ])
 def test_unsafe_schedules_are_refused(cron, retention):
