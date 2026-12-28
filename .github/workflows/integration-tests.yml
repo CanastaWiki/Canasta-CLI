@@ -61,7 +61,7 @@ jobs:
               "backup", "backup-advanced", "multi-instance",
               "add-extra-database", "backup-restore-safety",
               "backup-extra-database", "backup-custom-dockerfile",
-              "crowdsec", "wiki-farm", "config-set-gitops-domain",
+              "backup-incomplete", "wiki-farm", "config-set-gitops-domain",
               "gitops-join"]
     steps:
       - uses: actions/checkout@v6
@@ -90,7 +90,7 @@ jobs:
             "sidecar-lifecycle")
               tests="sidecar-lifecycle config-set-gitops-port canasta-base" ;;
             "upgrade-backfills-mycnf-template")
-              tests="upgrade-backfills-mycnf-template import sidecar-migrate" ;;
+              tests="upgrade-backfills-mycnf-template import sidecar-migrate config-refresh-template" ;;
             "extension-lifecycle")
               tests="extension-lifecycle gitops-push-shared gitops-fix-submodules-no-url gitops-add-wikis-yaml" ;;
             "backup")
@@ -106,9 +106,9 @@ jobs:
             "backup-extra-database")
               tests="backup-extra-database upgrade-refreshes-gitignore gitops-push-reporting gitops-pull-diff" ;;
             "backup-custom-dockerfile")
-              tests="backup-custom-dockerfile rebuild gitops-status-fetch" ;;
-            "crowdsec")
-              tests="crowdsec skin-lifecycle config-refresh-template host-management" ;;
+              tests="backup-custom-dockerfile rebuild gitops-status-fetch skin-lifecycle host-management" ;;
+            "backup-incomplete")
+              tests="backup-incomplete crowdsec" ;;
             "wiki-farm")
               tests="wiki-farm gitops-add-wiki-tracked upgrade-backfills-wikis-template doctor" ;;
             "config-set-gitops-domain")

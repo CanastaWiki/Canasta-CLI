@@ -2611,7 +2611,8 @@ commands:
       List all snapshots stored in the backup repository. Displays
       each snapshot's ID, timestamp, hostname, and tags. Snapshots
       tagged `INCOMPLETE` are also listed in a warning below the table,
-      with the databases each one is missing.
+      with the databases each one is missing, and whether it is missing
+      files.
     examples:
       - "canasta backup list"
     playbook: backup_list.yml
@@ -2644,6 +2645,14 @@ commands:
       `INCOMPLETE` with a `missing-db:<name>` tag for each database it
       lacks, and the command exits non-zero naming each failed database
       and its error. A scheduled backup's purge therefore does not run.
+
+      The same happens if restic cannot read some of the files: the
+      snapshot is saved without them and tagged `INCOMPLETE` and
+      `missing-files`, and the command exits non-zero naming the files.
+      The tags are added after the snapshot is saved, which changes its
+      ID and needs permission to delete from the repository. If they
+      cannot be added, the error says so and gives the ID of the
+      snapshot, which then looks complete.
 
       Each wiki's dump may run for 240 minutes. A
       dump still running then is stopped and the backup fails. Set
@@ -2683,12 +2692,19 @@ commands:
       per-wiki settings, images, and public assets from the backup,
       leaving shared files untouched.
 
-      A snapshot tagged `INCOMPLETE` is missing databases that failed to
-      dump when it was taken. Restore refuses it, naming the missing
-      databases, unless `--allow-incomplete` is given; with the flag it
-      restores everything the snapshot has and leaves the missing
-      databases as they are. `-s latest` skips `INCOMPLETE` snapshots
-      unless `--allow-incomplete` is given.
+      A snapshot tagged `INCOMPLETE` is missing databases that could not
+      be dumped, or files that could not be read, when it was taken.
+      Restore refuses it, saying what is missing, unless
+      `--allow-incomplete` is given; with the flag it restores
+      everything the snapshot has. Missing databases are left as they
+      are. Missing files will also be gone from the instance, because
+      the directories they belong in are emptied first. `-s latest` skips
+      `INCOMPLETE` snapshots unless `--allow-incomplete` is given.
+
+      The safety snapshot is tagged `INCOMPLETE` when a declared database
+      does not exist or cannot be dumped, and the restore goes on. If
+      restic cannot read some of the files for it, the restore stops
+      before changing anything.
 
       Each wiki's database import may run for
       `CANASTA_BACKUP_TIMEOUT` minutes (240 by default), read from the
@@ -2719,7 +2735,7 @@ commands:
       - name: allow_incomplete
         type: bool
         default: false
-        description: "Restore a snapshot tagged INCOMPLETE, which is missing databases"
+        description: "Restore a snapshot tagged INCOMPLETE, which is missing databases or files"
 
   - name: backup_delete
     description: "Delete a backup"
@@ -2827,10 +2843,11 @@ commands:
       (e.g. `--keep-within` or `--keep-last`) is required. The
       retention flags mirror restic's `forget` options.
 
-      The newest snapshot that has every database is always kept, even
-      when the policy would remove it, because without it nothing in the
-      repository can restore the databases. When every snapshot since
-      that one is `INCOMPLETE`, purge warns and lists them.
+      The newest snapshot that is not tagged `INCOMPLETE`, apart from
+      safety snapshots, is always kept, even when the policy would remove
+      it, because without it nothing in the repository can restore
+      everything. When there are `INCOMPLETE` snapshots newer than that
+      one, purge warns and lists them.
 
       Deleting snapshots cannot be undone, so preview the effect of a
       retention policy with `--dry-run` before running it for real.

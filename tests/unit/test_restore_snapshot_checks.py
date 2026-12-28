@@ -146,7 +146,8 @@ class TestComposeResticFailureIsReadable:
         run = _by_name(RUN_BACKUP, "Run restic container")
         assert run.get("failed_when") is False
         fail = _by_name(RUN_BACKUP, "Fail when restic fails")
-        assert fail["when"] == "_compose_restic_result.rc != 0"
+        assert fail["when"] == (
+            "_compose_restic_result.rc not in (backup_exit_codes | default([0]))")
         names = _names(RUN_BACKUP)
         assert names.index("Run restic container") + 1 == names.index("Fail when restic fails")
 

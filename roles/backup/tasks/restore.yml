@@ -140,7 +140,7 @@
 # trying to rebind `snapshot` itself.
 #
 # The listing also supplies the tags of the snapshot being restored, so an
-# INCOMPLETE one (a backup that could not dump every database) is refused
+# INCOMPLETE one (a backup that lacks databases or files) is refused
 # unless --allow-incomplete is given. For the same reason 'latest' passes
 # over INCOMPLETE snapshots unless that flag is given.
 - name: List all snapshots as JSON
@@ -187,8 +187,8 @@
           {% if _restore_skipped_incomplete | length > 0 %}
           No complete backup snapshot found: the only candidates are
           INCOMPLETE ({{ _restore_skipped_incomplete | join(', ') }}), which
-          lack databases that failed to dump. To restore one anyway, name it
-          with -s and add --allow-incomplete.
+          lack databases or files. To restore one anyway, name it with -s
+          and add --allow-incomplete.
           {% else %}
           No backup snapshots found (excluding safety-before-restore
           snapshots). Create a backup first with 'canasta backup create'.
@@ -241,15 +241,37 @@
     _restore_missing_dbs: >-
       {{ _restore_snapshot_tags | select('match', '^missing-db:')
          | map('regex_replace', '^missing-db:', '') | list }}
+    _restore_missing_files: "{{ 'missing-files' in _restore_snapshot_tags }}"
+
+- name: Describe what the snapshot lacks
+  ansible.builtin.set_fact:
+    _restore_lacks: >-
+      {{ ((['database(s) ' ~ (_restore_missing_dbs | join(', ')
+                              | default('(unrecorded)', true))]
+           if _restore_missing_dbs or not (_restore_missing_files | bool)
+           else [])
+          + (['files that could not be read']
+             if _restore_missing_files | bool else []))
+         | join(' and ') }}
+    _restore_lacks_effect: >-
+      {{ ((['Those databases are left as they are now.']
+           if _restore_missing_dbs or not (_restore_missing_files | bool)
+           else [])
+          + (['Files it lacks will also be gone from this instance, because '
+              ~ ("the settings, images and public_assets of wiki '" ~ wiki ~ "' are"
+                 if wiki is defined else
+                 'config, extensions, images, skins and public_assets are')
+              ~ ' emptied before the copy.']
+             if _restore_missing_files | bool else []))
+         | join(' ') }}
 
 - name: Refuse an INCOMPLETE snapshot
   ansible.builtin.fail:
     msg: >-
-      Snapshot {{ _resolved_snapshot }} is INCOMPLETE: database(s)
-      {{ _restore_missing_dbs | join(', ') | default('(unrecorded)', true) }}
-      failed to dump when it was taken and are not in it. Restoring it would
-      bring back everything else while leaving those databases as they are
-      now. To restore it anyway, add --allow-incomplete.
+      Snapshot {{ _resolved_snapshot }} is INCOMPLETE: it lacks
+      {{ _restore_lacks }}. A restore brings back everything else.
+      {{ _restore_lacks_effect }}
+      To restore it anyway, add --allow-incomplete.
   when:
     - _restore_incomplete | bool
     - not (allow_incomplete | default(false) | bool)
@@ -257,10 +279,9 @@
 - name: Warn that the snapshot is INCOMPLETE
   ansible.builtin.debug:
     msg: >-
-      WARNING: snapshot {{ _resolved_snapshot }} is INCOMPLETE. Restoring
-      what it has; database(s)
-      {{ _restore_missing_dbs | join(', ') | default('(unrecorded)', true) }}
-      are not in it and will be left as they are.
+      WARNING: snapshot {{ _resolved_snapshot }} is INCOMPLETE: it lacks
+      {{ _restore_lacks }}. Restoring what it has.
+      {{ _restore_lacks_effect }}
   when: _restore_incomplete | bool
 
 - name: Note when this restore started
@@ -414,8 +435,9 @@
       created since it was taken (a later extension install, a MediaWiki
       upgrade) still exists.
       {% if _restore_incomplete | bool %}
-      The snapshot is INCOMPLETE, so database(s)
-      {{ _restore_missing_dbs | join(', ') | default('(unrecorded)', true) }}
-      were not restored; this instance's copies, if any, were left as they
+      The snapshot is INCOMPLETE, so {{ _restore_lacks }} were not restored.
+      {% if _restore_missing_dbs or not (_restore_missing_files | bool) %}
+      This instance's copies of those databases, if any, were left as they
       were.
+      {% endif %}
       {% endif %}

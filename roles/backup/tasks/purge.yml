@@ -66,10 +66,10 @@
   when: keep_tag is defined and keep_tag != ''
 
 # restic's retention policy looks only at snapshot times, so a run of
-# INCOMPLETE snapshots (databases that failed to dump) can push the last
+# INCOMPLETE snapshots (they lack databases or files) can push the last
 # complete one out of the window. The newest complete snapshot is kept
 # whatever the policy says: without it, nothing in the repository can
-# bring the databases back.
+# bring everything back.
 - name: List all snapshots as JSON
   ansible.builtin.include_tasks: >-
     {{ canasta_root }}/roles/compose/tasks/run_backup.yml
@@ -107,9 +107,9 @@
       every snapshot since {{ _purge_last_complete.short_id }}
       ({{ _purge_last_complete.time[:19] | replace('T', ' ') }}) is
       INCOMPLETE ({{ _purge_newer_incomplete | join(', ') }}), so that is
-      the newest snapshot with all its databases.
+      the newest complete snapshot.
       {%- else %}
-      no snapshot in the repository has all its databases.
+      no snapshot in the repository is complete.
       {%- endif %}
       Run 'canasta backup list' to see what each one is missing.
   when: _purge_newer_incomplete | length > 0
@@ -139,8 +139,7 @@
     msg: >-
       Keeping {{ _purge_last_complete.short_id }}
       ({{ _purge_last_complete.time[:19] | replace('T', ' ') }}), the newest
-      snapshot with all its databases, although the retention policy would
-      remove it.
+      complete snapshot, although the retention policy would remove it.
   when: _purge_protect | bool
 
 # Forgetting by ID keeps the protected snapshot and removes exactly what

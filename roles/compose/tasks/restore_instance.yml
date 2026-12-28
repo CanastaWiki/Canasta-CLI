@@ -90,6 +90,27 @@
         _backup_wikis:
           db_groups: "{{ _safety_present_groups | default([]) }}"
 
+    # A wiki without its own database is not dumped at all, so its extra
+    # databases are missing from the snapshot even if they exist.
+    - name: Record the databases that do not exist
+      ansible.builtin.set_fact:
+        _backup_dump_failures: >-
+          {{ _backup_dump_failures
+             + ((item.databases | reject('in', _safety_existing_dbs)
+                 if item.wiki in _safety_present_wikis
+                 else item.databases)
+                | map('regex_replace', '$', ': not dumped') | list) }}
+      loop: "{{ _safety_wikis.db_groups }}"
+      loop_control:
+        label: "{{ item.wiki }}"
+
+    - name: Check that every safety dump is still there
+      ansible.builtin.include_tasks: >-
+        {{ canasta_root }}/roles/backup/tasks/_check_dumps.yml
+      vars:
+        _backup_wikis:
+          db_groups: "{{ _safety_present_groups | default([]) }}"
+
     - name: Tag the safety snapshot
       ansible.builtin.set_fact:
         _safety_tag: >-
@@ -142,7 +163,7 @@
         _safety_volumes: "{{ _safety_volumes | combine(_build_staging_map) }}"
 
     - name: Run safety backup with staged files
-      ansible.builtin.include_tasks: run_backup.yml
+      ansible.builtin.include_tasks: backup_take_snapshot.yml
       vars:
         backup_args:
           - "--host"
@@ -152,6 +173,14 @@
           - "backup"
           - "/currentsnapshot"
         backup_volumes: "{{ _safety_volumes }}"
+
+    - name: Stop when the safety snapshot lacks files
+      ansible.builtin.fail:
+        msg: |-
+          The safety snapshot was saved but is INCOMPLETE.
+          {{ _backup_unreadable_report }}
+          To restore without a safety snapshot, add --skip-safety-backup.
+      when: _backup_unreadable_files | length > 0
   # The dumps are full database copies in the instance directory; a
   # failed safety backup must not leave them there.
   always:

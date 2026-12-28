@@ -15,6 +15,8 @@ What Canasta guarantees, and why where that is not obvious. A change that breaks
 
 - One database that cannot be dumped does not cost the others. The snapshot is saved, tagged `INCOMPLETE` and `missing-db:<name>`, and the command exits non-zero.
 - A dump that is no longer there when restic is about to start counts as one that failed.
+- A snapshot restic could not read every file for is kept, because the rest of it may be needed, and tagged `INCOMPLETE` and `missing-files`. The command names the files and exits non-zero.
+- That tag is added after restic has saved the snapshot, because restic reports unreadable files only at the end. Tagging replaces the snapshot, so its ID changes, and the command shows the new one. It needs permission to delete from the repository. When the tag cannot be added, the command says that a partial snapshot which looks complete is in the repository, and how to remove it. A run killed between the two steps leaves such a snapshot without a message.
 - An instance whose restore did not finish is not backed up. Its snapshot would look complete, and `-s latest` would pick it.
 - Database dumps are removed from the instance directory after the snapshot, whether or not it succeeded. If they cannot be removed, the command says so, because they are full copies of the databases.
 
@@ -25,11 +27,12 @@ What Canasta guarantees, and why where that is not obvious. A change that breaks
 - The host keeps its own database passwords and accounts, because they belong to its database server, which a restore does not replace. It keeps its own backup schedule. It keeps its `my.cnf` when the snapshot comes from another host, because that file is sized for the host's memory.
 - `-w` changes only that wiki's databases, settings, images and public assets.
 - A full restore replaces the tables a snapshot has. Tables created since it was taken stay.
-- An `INCOMPLETE` snapshot is refused without `--allow-incomplete`, and `-s latest` passes over it.
+- The safety snapshot is marked like any other backup. It is tagged `missing-db:<name>` for every declared database it lacks, whether the database could not be dumped or does not exist, and the restore goes on, because it may be what repairs that database. When restic could not read some files, the restore stops before it changes anything.
+- An `INCOMPLETE` snapshot is refused without `--allow-incomplete`, and `-s latest` passes over it. The refusal says what the snapshot lacks. Databases it lacks are left as they are. Files it lacks are lost from the instance too, because the restore empties their directories first.
 
 ## Purge
 
-- The newest snapshot with all its databases is never purged, whatever the retention policy says. Without it, nothing in the repository could bring the databases back.
+- The newest snapshot that is neither `INCOMPLETE` nor a safety snapshot is never purged, whatever the retention policy says. Without it, nothing in the repository could bring everything back.
 - A scheduled purge runs only after a backup that exited with 0. A schedule without a retention policy never purges.
 - The safety snapshot a restore takes counts toward retention and expires like any other.
 
