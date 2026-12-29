@@ -694,12 +694,12 @@ for arg in "$@"; do
                         if [[ -w "$WRAPPER_PATH" ]]; then
                             cat "$TMP_WRAPPER" > "$WRAPPER_PATH"
                             chmod +x "$WRAPPER_PATH"
-                            echo "Wrapper updated. Run 'canasta upgrade' again to finish upgrading instances."
+                            echo "Wrapper updated. Run 'canasta $*' again to finish."
                             rm -f "$TMP_WRAPPER"
                             exit 0
                         elif command -v sudo &>/dev/null; then
                             if sudo cp "$TMP_WRAPPER" "$WRAPPER_PATH" && sudo chmod +x "$WRAPPER_PATH"; then
-                                echo "Wrapper updated. Run 'canasta upgrade' again to finish upgrading instances."
+                                echo "Wrapper updated. Run 'canasta $*' again to finish."
                                 rm -f "$TMP_WRAPPER"
                                 exit 0
                             else
