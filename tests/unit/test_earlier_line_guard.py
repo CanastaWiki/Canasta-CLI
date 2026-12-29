@@ -24,6 +24,8 @@ def setup(tmp_path, monkeypatch):
     config = tmp_path / "config"
     config.mkdir()
     monkeypatch.setenv("CANASTA_CONFIG_DIR", str(config))
+    # No test reads the real tags on GitHub.
+    monkeypatch.setattr(canasta, "_github_release_tags", lambda: [])
 
     def register(**images):
         instances = {}
@@ -100,13 +102,88 @@ def _git_checkout(script, tags):
         run("tag", tag)
 
 
-def test_docker_mode_names_the_tag_file(setup, capsys):
+def test_docker_mode_names_the_release_and_the_commands(
+        setup, capsys, monkeypatch):
+    register, config = setup
+    monkeypatch.setattr(canasta, "_github_release_tags", lambda: [
+        "v5.0.4", "v5.0.0-rc.1", "v4.35.9", "v4.35.10-rc.1", "v4.35.6",
+        "v3.6.8"])
+    register(old="ghcr.io/canastawiki/canasta:3.6.2")
+    assert _check() == 1
+    err = capsys.readouterr().err
+    assert "Put the CLI back on v4.35.9" in err
+    assert "\n  echo 4.35.9 > %s\n" % (config / "cli_image_tag") in err
+    assert err.rstrip().endswith("\n  canasta upgrade --allow-major")
+    assert "curl" not in err
+
+
+def test_docker_mode_without_the_tags_names_the_tag_file(setup, capsys):
     register, config = setup
     register(old="ghcr.io/canastawiki/canasta:3.6.2")
     assert _check() == 1
     err = capsys.readouterr().err
-    assert "latest 4.x version to %s" % (config / "cli_image_tag") in err
+    assert ("Find the latest 4.x release at "
+            "https://github.com/CanastaWiki/Canasta-CLI/tags") in err
+    assert "leading 'v' to %s" % (config / "cli_image_tag") in err
+    assert "--allow-major" in err
     assert "curl" not in err
+
+
+def test_docker_mode_without_4x_tags_names_the_tag_file(
+        setup, capsys, monkeypatch):
+    register, config = setup
+    monkeypatch.setattr(canasta, "_github_release_tags",
+                        lambda: ["v5.0.4", "v3.6.8"])
+    register(old="ghcr.io/canastawiki/canasta:3.6.2")
+    assert _check() == 1
+    err = capsys.readouterr().err
+    assert "Find the latest 4.x release" in err
+    assert "echo" not in err
+
+
+class _Response:
+    def __init__(self, body):
+        self.body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self):
+        return self.body
+
+
+def test_the_release_tags_are_read_from_github(monkeypatch):
+    seen = {}
+
+    def urlopen(request, timeout):
+        seen["url"] = request.full_url
+        seen["timeout"] = timeout
+        return _Response(json.dumps(
+            [{"name": "v5.0.4"}, {"name": "v4.35.9"}, {"commit": {}}]
+        ).encode("utf-8"))
+
+    monkeypatch.setattr(canasta.urllib.request, "urlopen", urlopen)
+    assert canasta._github_release_tags() == ["v5.0.4", "v4.35.9"]
+    assert seen["url"] == canasta.RELEASE_TAGS_URL
+    assert seen["timeout"] == 10
+
+
+@pytest.mark.parametrize("outcome", [
+    OSError("no network"),
+    b"not json",
+    b'{"message": "API rate limit exceeded"}',
+])
+def test_unreadable_release_tags_are_none(monkeypatch, outcome):
+    def urlopen(request, timeout):
+        if isinstance(outcome, Exception):
+            raise outcome
+        return _Response(outcome)
+
+    monkeypatch.setattr(canasta.urllib.request, "urlopen", urlopen)
+    assert canasta._github_release_tags() == []
 
 
 def test_a_native_install_gets_the_installer_command(setup, capsys):
