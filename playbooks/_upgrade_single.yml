@@ -286,3 +286,15 @@
               ~ ' do not answer through the HAProxy edge'])
             if _upgrade_blocking_unanswered | length > 0 else []) }}
   when: _upgrade_problems | length > 0
+
+# A backup of this instance need not wait for the others to upgrade.
+- name: Let go of the instance's command lock
+  ansible.builtin.file:
+    path: "{{ lookup('env', 'CANASTA_CONFIG_DIR') }}/locks/{{ instance_id }}.release"
+    state: touch
+    mode: "0664"
+  delegate_to: canasta_controller
+  vars:
+    ansible_connection: local
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  changed_when: false

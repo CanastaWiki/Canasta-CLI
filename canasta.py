@@ -635,9 +635,11 @@ def get_config_file_path():
     return canasta_config.config_path(get_config_dir())
 
 
-# Commands that change an instance wholesale, start and stop it, or change its
-# backups. Each holds an exclusive per-instance lock for its whole run, so two
-# of them never interleave on one instance.
+# Commands that recreate an instance's containers, change its files or
+# databases, or change its backups, with what each is called to a command it
+# refuses. Each holds an exclusive per-instance lock for its whole run, so two
+# of them never interleave on one instance. upgrade covers several instances:
+# see lock_for_upgrade.
 LOCKED_COMMANDS = {
     "backup_create": "backup",
     "backup_purge": "backup purge",
@@ -650,6 +652,20 @@ LOCKED_COMMANDS = {
     "rebuild": "rebuild",
     "image_set_build_arg": "rebuild",
     "image_unset_build_arg": "rebuild",
+    "config_set": "configuration change",
+    "config_unset": "configuration change",
+    "reconcile": "reconcile",
+    "add": "wiki addition",
+    "remove": "wiki removal",
+    "import": "database import",
+    "extension_add": "extension change",
+    "extension_remove": "extension change",
+    "skin_add": "skin change",
+    "skin_remove": "skin change",
+    "devmode_enable": "development mode change",
+    "devmode_disable": "development mode change",
+    "gitops_pull": "gitops pull",
+    "gitops_resolve": "gitops pull",
 }
 
 
@@ -764,23 +780,38 @@ def _process_label():
     return "process %d" % os.getpid()
 
 
-def _exit_busy(inst, holder):
+class LockRefused(Exception):
+    """The instance's command lock was not taken. `holder` is the record of
+    the command that holds it, None when it could not be tried."""
+
+    def __init__(self, message, code=1, holder=None):
+        super().__init__(message)
+        self.code = code
+        self.holder = holder
+
+
+def _busy(inst, holder):
     process = holder.get("process")
-    print(
-        "Error: a %s of instance '%s' is in progress (started %s on %s%s). "
+    command = holder.get("command", "command")
+    return LockRefused(
+        "%s %s of instance '%s' is in progress (started %s on %s%s). "
         "Wait for it to finish, then try again."
-        % (holder.get("command", "command"), inst["id"],
+        % ("an" if command[0] in "aeiou" else "a", command, inst["id"],
            holder.get("started", "at an unknown time"),
            holder.get("host", "this controller"),
            ", %s" % process if process else ""),
-        file=sys.stderr,
-    )
-    sys.exit(EXIT_INSTANCE_BUSY)
+        EXIT_INSTANCE_BUSY, holder)
 
 
-def lock_instance(inst, action, need_host=True):
-    """Hold the instance's command lock until this run ends or the returned
-    descriptor is closed.
+def _release_file(inst):
+    """A file that ends the instance's lock when it appears. upgrade.yml,
+    which covers several instances, creates it when it is done with one."""
+    return os.path.join(get_config_dir(), "locks", "%s.release" % inst["id"])
+
+
+def take_instance_lock(inst, action, need_host=True):
+    """Hold the instance's command lock until this run ends, the returned
+    descriptor is closed or its release file appears. Raises LockRefused.
 
     There are two locks. The one on the instance's host is what counts: see
     canasta_instance_lock. The one on <config dir>/locks/<id>.lock, a
@@ -799,20 +830,21 @@ def lock_instance(inst, action, need_host=True):
     }
     lock_dir = os.path.join(get_config_dir(), "locks")
     lock_path = os.path.join(lock_dir, "%s.lock" % inst["id"])
+    release = _release_file(inst)
     try:
         os.makedirs(lock_dir, exist_ok=True)
         fd, holder = canasta_instance_lock.take(lock_path, record)
     except PermissionError:
         user = _user_name(os.getuid())
-        print(
-            "Error: %s cannot open the instance lock %s. Make %s its owner "
+        raise LockRefused(
+            "%s cannot open the instance lock %s. Make %s its owner "
             "again (for example, sudo chown %s %s) and try again."
-            % (user, lock_path, user, user, lock_path),
-            file=sys.stderr,
-        )
-        sys.exit(1)
+            % (user, lock_path, user, user, lock_path))
     if fd is None:
-        _exit_busy(inst, holder)
+        raise _busy(inst, holder)
+    # Left by the last upgrade.
+    if os.path.exists(release):
+        os.remove(release)
 
     host = inst.get("host") or "localhost"
     ssh = None
@@ -827,18 +859,46 @@ def lock_instance(inst, action, need_host=True):
             inst.get("path", ""), record, ssh)
     except canasta_instance_lock.LockError as exc:
         if ssh is not None and not need_host:
-            return canasta_instance_lock.guard([fd])
+            return canasta_instance_lock.guard([fd], release=release)
         os.close(fd)
-        print("Error: could not lock instance '%s' on %s: %s"
-              % (inst["id"], host, exc), file=sys.stderr)
-        sys.exit(1)
+        raise LockRefused("could not lock instance '%s' on %s: %s"
+                          % (inst["id"], host, exc))
     if holder is not None:
         os.close(fd)
-        _exit_busy(inst, holder)
+        raise _busy(inst, holder)
     if host_fd is None:
-        return canasta_instance_lock.guard([fd])
+        return canasta_instance_lock.guard([fd], release=release)
     return canasta_instance_lock.guard(
-        [fd, host_fd], feed=None if ssh is None else host_fd)
+        [fd, host_fd], feed=None if ssh is None else host_fd, release=release)
+
+
+def _exit_refused(refusal):
+    print("Error: %s" % refusal, file=sys.stderr)
+    sys.exit(refusal.code)
+
+
+def lock_instance(inst, action, need_host=True):
+    """take_instance_lock(), or end this run with the reason."""
+    try:
+        return take_instance_lock(inst, action, need_host)
+    except LockRefused as refusal:
+        _exit_refused(refusal)
+
+
+def lock_for_upgrade(args):
+    """Lock every instance an upgrade covers that is free.
+
+    All of them at the start, because the instances of a host may move
+    behind the HAProxy edge together. Returns the descriptors, and why each
+    of the others could not be locked, by instance ID.
+    """
+    locks, busy = [], {}
+    for inst in _instances_on(getattr(args, "host", None)):
+        try:
+            locks.append(take_instance_lock(inst, "upgrade"))
+        except LockRefused as refusal:
+            busy[inst["id"]] = str(refusal)
+    return locks, busy
 
 
 def acquire_instance_lock(command_name, args):
@@ -854,8 +914,19 @@ def acquire_instance_lock(command_name, args):
     inst = _lock_target(args)
     if not inst:
         return None
-    # delete deregisters an instance whose host is gone.
-    return lock_instance(inst, action, need_host=command_name != "delete")
+    try:
+        # delete deregisters an instance whose host is gone.
+        return take_instance_lock(
+            inst, action, need_host=command_name != "delete")
+    except LockRefused as refusal:
+        # A setting that is only written disturbs nothing but a restore,
+        # which replaces the file it is written to.
+        held_by = (refusal.holder or {}).get("command", "restore")
+        if (command_name in ("config_set", "config_unset")
+                and getattr(args, "no_restart", False)
+                and held_by != "restore"):
+            return None
+        _exit_refused(refusal)
 
 
 def check_create_precondition(args):
@@ -1666,9 +1737,12 @@ def before_major_upgrade(ansible_playbook, command_name, args, data, major):
         print("Upgrading the instances on this release before moving to %d.x..."
               % major)
         sys.stdout.flush()
+        locks, busy = lock_for_upgrade(args)
         rc = subprocess.call(build_ansible_args(
             ansible_playbook, command_name, args, data,
-            extra={"upgrade_before_major": major}))
+            extra={"upgrade_before_major": major, "upgrade_busy": busy}))
+        for fd in locks:
+            os.close(fd)
         if rc != 0:
             print("The upgrade on this release failed, so the CLI did not "
                   "move to %d.x." % major, file=sys.stderr)
@@ -2184,9 +2258,7 @@ def main():
     confirm_destructive_command(cmd_def, command_name, args)
 
     ansible_playbook = find_ansible_playbook()
-    ansible_args = build_ansible_args(
-        ansible_playbook, command_name, args, data
-    )
+    extra = {}
 
     # Run the self-update before exec so the playbook process sees
     # the pulled code (ansible.cfg, module_utils, modules, playbooks)
@@ -2213,6 +2285,12 @@ def main():
         )
         check_newer_instances()
         check_earlier_line_instances()
+        if not getattr(args, "dry_run", False):
+            # The descriptors stay open through the exec.
+            _, extra["upgrade_busy"] = lock_for_upgrade(args)
+
+    ansible_args = build_ansible_args(
+        ansible_playbook, command_name, args, data, extra=extra)
 
     sys.stdout.flush()
     sys.stderr.flush()

@@ -132,8 +132,8 @@ def test_start_and_restart_report_wikis_the_edge_does_not_answer_for():
 def test_upgrade_reports_wikis_of_the_running_instances_it_upgraded():
     tasks = _role_tasks("playbooks", "_upgrade_single.yml")
     probe = tasks[_index(tasks, _probes)]
-    assert tasks[-4] is probe
-    assert [t["name"] for t in tasks[-3:]] == [
+    assert tasks[-5] is probe
+    assert [t["name"] for t in tasks[-4:-1]] == [
         "Note the wikis that do not answer through the edge",
         "Warn that the move goes ahead past wikis that do not answer",
         "Record an upgraded instance that is not serving"]

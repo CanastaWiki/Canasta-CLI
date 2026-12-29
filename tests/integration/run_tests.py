@@ -1498,7 +1498,8 @@ def wait_until(condition, what, timeout=90):
 
 
 def test_backup_overlap(inst):
-    """Backup, purge, delete, restore and restart never overlap."""
+    """Backup, purge, delete, restore, restart, config set and upgrade never
+    overlap."""
     # Holds a table lock through `docker compose exec`, so that dumps and
     # imports last long enough to overlap.
     require_docker()
@@ -1569,7 +1570,7 @@ def test_backup_overlap(inst):
     dump = "config/backup/db_main.sql"
 
     print("Running other commands during a backup...")
-    blocker = block_database(25)
+    blocker = block_database(45)
     backup = start("backup", "create", "-i", inst.id, "-t", "first")
     wait_until(lambda: exists(dump + ".tmp"), "the dump to start")
     busy = "a backup of instance '%s' is in progress" % inst.id
@@ -1578,9 +1579,13 @@ def test_backup_overlap(inst):
             ("backup", "purge", "-i", inst.id, "--keep-last", "1"),
             ("backup", "delete", "-i", inst.id, "-s", good),
             ("backup", "restore", "-i", inst.id, "-s", good),
-            ("stop", "-i", inst.id), ("restart", "-i", inst.id)):
+            ("stop", "-i", inst.id), ("restart", "-i", inst.id),
+            ("config", "set", "-i", inst.id, "PHP_UPLOAD_MAX_FILESIZE=20M")):
         refused(busy, 4, *args)
     other.run_quiet("backup", "list", "-i", inst.id)
+    other.run_ok("config", "set", "-i", inst.id, "RESTIC_PASSWORD=testpass",
+                 "--no-restart")
+    assert backup.poll() is None, "the backup ended too soon to test against"
     finish(backup)
     blocker.wait()
     first, row = snapshot("first")
@@ -1605,7 +1610,10 @@ def test_backup_overlap(inst):
         busy = "a restore of instance '%s' is in progress" % inst.id
         refused(busy, 4, "backup", "create", "-i", inst.id, "-t", "second")
         refused(busy, 4, "backup", "purge", "-i", inst.id, "--keep-last", "1")
+        refused(busy, 4, "config", "set", "-i", inst.id,
+                "RESTIC_PASSWORD=testpass", "--no-restart")
         wait_until(lambda: connections(waiting), "the import to block")
+        refused("not upgraded, because " + busy, 2, "upgrade")
     finally:
         print("Killing that restore and its database import...")
         os.killpg(restore.pid, signal.SIGKILL)

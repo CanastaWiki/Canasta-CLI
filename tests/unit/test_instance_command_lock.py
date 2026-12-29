@@ -71,7 +71,11 @@ def _acquire(command):
 def test_a_second_locked_command_is_refused(holder, capsys):
     for command in ("backup_restore", "delete", "start", "stop", "restart",
                     "rebuild", "backup_create", "backup_purge",
-                    "backup_delete"):
+                    "backup_delete", "config_set", "config_unset", "reconcile",
+                    "add", "remove", "import", "extension_add",
+                    "extension_remove", "skin_add", "skin_remove",
+                    "devmode_enable", "devmode_disable", "gitops_pull",
+                    "gitops_resolve"):
         with pytest.raises(SystemExit) as exc:
             _acquire(command)
         assert exc.value.code == canasta.EXIT_INSTANCE_BUSY
@@ -91,8 +95,47 @@ def test_the_lock_is_released_when_the_holder_exits(holder):
 def test_unlocked_commands_do_not_take_the_lock(holder):
     for command in ("backup_list", "backup_files", "backup_diff",
                     "backup_check", "backup_unlock", "backup_init",
-                    "backup_schedule_set", "config_set"):
+                    "backup_schedule_set", "config_get", "gitops_status"):
         assert _acquire(command) is None
+
+
+@pytest.mark.parametrize("command", ["config_set", "config_unset"])
+@pytest.mark.parametrize("held,refused", [
+    ("backup_restore", True), ("backup_create", False)])
+def test_a_setting_that_is_only_written_waits_for_a_restore_alone(
+        registry, capsys, command, held, refused):
+    fd = _acquire(held)
+    args = argparse.Namespace(id="demo", no_restart=True)
+    try:
+        if refused:
+            with pytest.raises(SystemExit) as exc:
+                canasta.acquire_instance_lock(command, args)
+            assert exc.value.code == canasta.EXIT_INSTANCE_BUSY
+        else:
+            assert canasta.acquire_instance_lock(command, args) is None
+        args.no_restart = False
+        with pytest.raises(SystemExit):
+            canasta.acquire_instance_lock(command, args)
+    finally:
+        os.close(fd)
+
+
+def test_a_setting_that_is_only_written_holds_a_free_lock(registry):
+    fd = canasta.acquire_instance_lock(
+        "config_set", argparse.Namespace(id="demo", no_restart=True))
+    assert fd is not None
+    os.close(fd)
+
+
+def test_the_message_uses_the_right_article(registry, capsys):
+    fd = _acquire("extension_add")
+    try:
+        with pytest.raises(SystemExit):
+            _acquire("backup_create")
+    finally:
+        os.close(fd)
+    assert "Error: an extension change of instance 'demo' is in progress" in \
+        capsys.readouterr().err
 
 
 def test_the_lock_records_the_command_and_survives_exec(registry):

@@ -54,7 +54,7 @@ def test_ansible_handoff_flushes_self_update_output(tmp_path):
         canasta.check_docker_mode_can_reach_runtime = lambda a: None
         canasta.confirm_destructive_command = lambda *a: None
         canasta.find_ansible_playbook = lambda: %r
-        canasta.build_ansible_args = lambda pb, name, args, data: [pb]
+        canasta.build_ansible_args = lambda pb, name, args, data, extra: [pb]
         canasta.self_update_cli = lambda **kw: print(
             "Canasta CLI is already up to date.")
         sys.argv = ["canasta", "upgrade"]

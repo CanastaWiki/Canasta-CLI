@@ -94,7 +94,20 @@
 
 - name: Upgrade each instance
   when: not (dry_run | default(false) | bool)
+  vars:
+    # Why canasta.py could not lock an instance, by its ID.
+    _upgrade_busy: "{{ upgrade_busy | default({}) }}"
   block:
+    # Recorded rather than failed, so the other instances still upgrade.
+    - name: Skip the instances another command is working on
+      ansible.builtin.set_fact:
+        _upgrade_failures: >-
+          {{ (_upgrade_failures | default([]))
+             + ["'" ~ item.key ~ "': not upgraded, because " ~ item.value] }}
+      loop: "{{ _upgrade_busy | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+
     - name: Move each host's instances behind the edge
       ansible.builtin.include_tasks: _edge_convert_host.yml
       loop: "{{ _edge_hosts | default({}) | dict2items }}"
@@ -109,7 +122,8 @@
       ansible.builtin.include_tasks: _upgrade_single.yml
       loop: >-
         {{ _upgrade_instances.instances | dict2items
-           | rejectattr('key', 'in', _edge_refused | default([])) | list }}
+           | rejectattr('key', 'in', _edge_refused | default([]))
+           | rejectattr('key', 'in', _upgrade_busy) | list }}
       loop_control:
         loop_var: _inst
         label: "{{ _inst.key }}"
