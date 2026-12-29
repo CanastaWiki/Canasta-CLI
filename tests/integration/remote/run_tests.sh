@@ -153,8 +153,22 @@ echo ""
 
 if [ "${PART}" != "multi" ]; then
     # --- Test 1: Create with -H ---
+    # Some GitHub-hosted runners run a proxy on 127.0.0.2:443, which keeps
+    # the edge from binding port 443. The mock hosts share the runner's
+    # Docker daemon, so the ports that matter are the runner's.
+    PORT_ARGS=()
+    HELD_PORTS="$(ss -tlnH 'sport = :80 or sport = :443')"
+    if [ -n "${HELD_PORTS}" ]; then
+        echo "Port 80 or 443 is taken on this machine; using 18080 and 18443:"
+        echo "${HELD_PORTS}"
+        printf 'HTTP_PORT=18080\nHTTPS_PORT=18443\n' \
+            > "${CANASTA_CONFIG_DIR}/${INSTANCE_ID}.env"
+        PORT_ARGS=(-e "${CANASTA_CONFIG_DIR}/${INSTANCE_ID}.env")
+    fi
+
     echo "Test 1: canasta create with -H"
-    if canasta create -H "${REMOTE_HOST}" -i "${INSTANCE_ID}" -w main -n localhost -p "${CANASTA_TEST_DATA}" 2>&1; then
+    if canasta create -H "${REMOTE_HOST}" -i "${INSTANCE_ID}" -w main -n localhost \
+            -p "${CANASTA_TEST_DATA}" "${PORT_ARGS[@]}" 2>&1; then
         pass "create with -H"
     else
         fail "create with -H"

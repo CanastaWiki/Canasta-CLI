@@ -40,6 +40,10 @@ mapped ports, points Ansible at it, and uses a temporary
 `CANASTA_CONFIG_DIR` as the controller registry, so the tests never touch
 the real one.
 
+The first host's instance uses ports 80 and 443. If something on the
+machine already listens on either, it uses 18080 and 18443 instead, and the
+log says so.
+
 ## What the tests cover
 
 - On the first host: `create -H`, `list`, `add` and `delete` resolving the
