@@ -392,6 +392,9 @@
   ansible.builtin.include_tasks: warn_overrides.yml
   when: not (_upgrade_restart_failed | bool)
 
+- name: Warn about a default.vcl without the maintenance pages
+  ansible.builtin.include_tasks: warn_outdated_vcl.yml
+
 - name: Re-render generated compose layers
   ansible.builtin.include_role:
     name: compose

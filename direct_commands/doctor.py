@@ -1211,6 +1211,33 @@ def _caddy_alias_lines(inst):
             % (", ".join(redundant), "it" if len(redundant) == 1 else "them")]
 
 
+# A path on a line that is not a comment. Keep in sync with
+# roles/upgrade/tasks/warn_outdated_vcl.yml.
+_VCL_PAGE = r"(?m)^[^#\n]*/etc/varnish/maintenance/%s"
+
+
+def _varnish_vcl_lines(inst):
+    """doctor lines for a config/default.vcl that does not serve the
+    maintenance pages; [] when it does, cannot be read or is not in use."""
+    path = inst.get("path", "")
+    if not path:
+        return []
+    if (_helpers._read_env_for(inst, "CANASTA_ENABLE_VARNISH") or "true").strip().lower() != "true":
+        return []
+    vcl = _helpers._read_instance_file(
+        path, inst.get("host") or "localhost", "config/default.vcl")
+    if not vcl or all(re.search(_VCL_PAGE % re.escape(page), vcl)
+                      for page in ("50x.html", "hold.html")):
+        return []
+    inst_id = inst.get("id", "?")
+    return ["", "Varnish configuration (%s):" % inst_id,
+            "  default.vcl: WARN — predates the maintenance pages, so Varnish "
+            "ignores config/maintenance/50x.html and hold.html. See what "
+            "changed with 'canasta config refresh-template config/default.vcl "
+            "-i %s'; add --apply to replace the file, including any edits of "
+            "yours, then run 'canasta restart -i %s'." % (inst_id, inst_id)]
+
+
 def _origin_tls_server_names(path, host):
     """Unique hostnames the instance serves, derived from wikis.yaml as
     rewrite_caddy.yml derives the Caddy site address."""
@@ -1673,6 +1700,9 @@ def cmd_doctor(args):
             print(line)
 
         for line in _caddy_alias_lines(inst):
+            print(line)
+
+        for line in _varnish_vcl_lines(inst):
             print(line)
 
         if not paused:

@@ -27,7 +27,7 @@ backend default {
     .host = "web";
     .port = "80";
     .first_byte_timeout = 120s;
-    .connect_timeout = 30s;
+    .connect_timeout = 5s;
     .between_bytes_timeout = 120s;
 }
 
