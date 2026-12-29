@@ -81,6 +81,23 @@ def test_another_instances_own_errors_are_left_to_it(tmp_path):
     assert not failed and result["tls_directives"] == []
 
 
+def test_a_file_that_is_not_utf8_is_refused(tmp_path):
+    path = _instance(tmp_path, "one", _wikis("wiki.example.com"))
+    (tmp_path / "one" / "config" / "haproxy-backend.cfg").write_bytes(b"# \xff\n")
+    _, failed, msg = _check(tmp_path, path)
+    assert failed
+    assert msg == ("Instance 'one': config/haproxy-backend.cfg is not valid UTF-8 "
+                   "(byte 0xff at position 2). Save it as UTF-8. Nothing was changed.")
+
+
+def test_another_instances_file_that_is_not_utf8_is_left_to_it(tmp_path):
+    broken = _instance(tmp_path, "two", _wikis("two.example.com"))
+    (tmp_path / "two" / "config" / "haproxy-backend.cfg").write_bytes(b"# \xff\n")
+    _members(tmp_path / "edge", two=broken)
+    result, failed, _ = _check(tmp_path, _instance(tmp_path, "one", _wikis("wiki.example.com")))
+    assert not failed and result["tls_directives"] == []
+
+
 def test_without_edge_config_only_the_tls_directives_are_checked(tmp_path):
     path = _instance(tmp_path, "one", "wikis: [\n")
     _, failed, _ = _check(tmp_path, path, edge_config=False)

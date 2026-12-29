@@ -168,6 +168,7 @@ from ansible.module_utils.canasta_edge_writable import (
     LAYER_FILE, SNIPPET_FILE, check_writable,
 )
 from ansible.module_utils.urls import open_url
+from ansible.module_utils.canasta_atomic_write import NotUtf8Error
 from ansible.module_utils.canasta_atomic_write import read_text as _read
 from ansible.module_utils.canasta_atomic_write import write_if_changed as _write_if_changed
 from ansible.module_utils.canasta_edge_acme import (
@@ -559,6 +560,14 @@ def _load_maintenance_page(instance_id, path, warnings):
 def load_instance(instance_id, path, special_namespace_names=(), warnings=None):
     """The renderer's view of an instance, or None when it is not (or no
     longer) behind the edge."""
+    try:
+        return _load_instance(instance_id, path, special_namespace_names, warnings)
+    except NotUtf8Error as exc:
+        raise EdgeError("Instance '%s': %s %s" % (
+            instance_id, os.path.relpath(exc.path, path), exc.problem))
+
+
+def _load_instance(instance_id, path, special_namespace_names, warnings):
     env = read_env(path)
     if not os.path.isdir(path):
         return None
@@ -706,8 +715,16 @@ def ensure_certificates(run, inspect, edge_dir, certificates, instances):
         if entry["mode"] != "custom":
             continue
         src = os.path.join(paths[entry["instance"]], "config", "certs")
-        parts = [_read(os.path.join(src, entry["cert"])),
-                 _read(os.path.join(src, entry["key"]))]
+        try:
+            parts = [_read(os.path.join(src, entry["cert"])),
+                     _read(os.path.join(src, entry["key"]))]
+        except NotUtf8Error as exc:
+            raise EdgeError(
+                "Instance '%s': TLS_MODE is 'custom' but %s is not PEM text "
+                "(byte 0x%02x at position %d). The certificate and the key "
+                "must be PEM files; a DER file can be converted with openssl."
+                % (entry["instance"], os.path.relpath(exc.path, paths[entry["instance"]]),
+                   exc.byte, exc.position))
         if None in parts:
             raise EdgeError(
                 "Instance '%s': TLS_MODE is 'custom' but %s or %s is "
@@ -762,7 +779,7 @@ def validate(run, inspect, edge_dir, files):
                 content = re.sub(r"bind fd@(\d+)",
                                  lambda m: "bind 127.0.0.1:%d" % (18000 + int(m.group(1))),
                                  content)
-            with open(os.path.join(stage, name), "w") as handle:
+            with open(os.path.join(stage, name), "w", encoding="utf-8") as handle:
                 handle.write(content)
         # The certificates are mounted over this; Docker cannot create the
         # mount point inside a read-only mount.
@@ -1012,7 +1029,7 @@ def _sync(run, inspect, edge_dir, instance_id, instance_path, member):
     try:
         return _sync_edge(run, inspect, edge_dir, instance_id, instance_path,
                           member, result)
-    except EdgeError as exc:
+    except (EdgeError, NotUtf8Error) as exc:
         # The edge keeps serving its last good configuration, which still
         # routes every instance it did; the caller decides when to fail.
         result.update(error=str(exc), reload=False, acme=False,
@@ -1784,7 +1801,7 @@ def run_module():
             result = sync(run, params["inspect_command"], edge_dir,
                           params["instance_id"], params["instance_path"],
                           params["member"])
-    except EdgeError as exc:
+    except (EdgeError, NotUtf8Error) as exc:
         module.fail_json(msg=str(exc))
         return
     for warning in result.pop("warnings", None) or []:

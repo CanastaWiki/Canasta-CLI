@@ -324,6 +324,65 @@ def test_stale_members_are_dropped(tmp_path):
     assert _sync(FakeRunner(), edge, "one", path)["members"] == ["one", "other"]
 
 
+@pytest.mark.parametrize("name", [
+    ".env", "config/wikis.yaml", "config/media-hosts.yaml", "config/Caddyfile.global",
+    mod.SNIPPET_FILE, mod.DENY_UA_FILE, mod.DENY_CIDR_FILE, mod.ALLOW_UA_FILE,
+    mod.ALLOW_CIDR_FILE])
+def test_a_file_that_is_not_utf8_names_the_instance_and_the_file(tmp_path, name):
+    one = _instance(tmp_path, "one")
+    two = _instance(tmp_path, "two", hosts=("two.example.org",))
+    edge = tmp_path / "edge"
+    _sync(FakeRunner(), edge, "one", one)
+    before = (edge / "conf" / "haproxy.cfg").read_text()
+    (tmp_path / "one" / name).write_bytes("# café\n".encode("latin-1"))
+    result = _sync(FakeRunner(), edge, "two", two)
+    assert result["error"] == (
+        "Instance 'one': %s is not valid UTF-8 "
+        "(byte 0xe9 at position 5). Save it as UTF-8." % name)
+    assert (edge / "conf" / "haproxy.cfg").read_text() == before
+
+
+def test_a_custom_certificate_that_is_not_pem_names_the_instance(tmp_path):
+    one = _instance(tmp_path, "one", env={"TLS_MODE": "custom"},
+                    certs={"origin.crt": "CERT\n", "origin.key": "KEY\n"})
+    two = _instance(tmp_path, "two", hosts=("two.example.org",))
+    edge = tmp_path / "edge"
+    _sync(FakeRunner(), edge, "one", one)
+    before = (edge / "conf" / "haproxy.cfg").read_text()
+    # The start of a DER certificate: a SEQUENCE with a two-byte length.
+    (tmp_path / "one" / "config" / "certs" / "origin.crt").write_bytes(b"\x30\x82\x03\x5a")
+    for inst_id, path in (("two", two), ("one", one)):
+        result = _sync(FakeRunner(), edge, inst_id, path)
+        assert result["error"] == (
+            "Instance 'one': TLS_MODE is 'custom' but config/certs/origin.crt is not "
+            "PEM text (byte 0x82 at position 1). The certificate and the key must be "
+            "PEM files; a DER file can be converted with openssl.")
+    assert (edge / "conf" / "haproxy.cfg").read_text() == before
+
+
+def test_the_check_reads_its_staged_files_as_utf8(tmp_path, monkeypatch):
+    seen = {}
+
+    class Capture(FakeRunner):
+        def __call__(self, argv, env=None, cwd=None):
+            if argv[1] == "run" and "haproxy" in argv and "-c" in argv:
+                stage = next(a.split(":")[0] for a in argv if a.endswith(":%s:ro" % mod.CONFIG_DIR))
+                with open(os.path.join(stage, "haproxy.cfg"), "rb") as handle:
+                    seen["cfg"] = handle.read()
+            return super().__call__(argv, env, cwd)
+
+    def latin1_locale(file, mode="r", *args, **kwargs):
+        if "b" not in mode:
+            kwargs.setdefault("encoding", "latin-1")
+        return open(file, mode, *args, **kwargs)
+    monkeypatch.setattr(mod, "open", latin1_locale, raising=False)
+    path = _instance(tmp_path, "one")
+    (tmp_path / "one" / mod.SNIPPET_FILE).write_text(
+        "http-request set-header X-Wiki café\n", encoding="utf-8")
+    _sync(Capture(), tmp_path / "edge", "one", path)
+    assert "X-Wiki café".encode("utf-8") in seen["cfg"]
+
+
 def test_leaving_removes_the_route_and_the_certificate(tmp_path):
     one = _instance(tmp_path, "one")
     two = _instance(tmp_path, "two", hosts=("two.example.org",))
