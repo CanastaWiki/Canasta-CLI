@@ -400,15 +400,21 @@ def _resolve_status_instance(args):
     return _helpers._resolve_instance_by_cwd(args)
 
 
-def _print_restore_marker(marker):
+def _print_restore_marker(marker, running=False, earlier=False):
     if not marker:
         return
-    # Past these phases the files and databases are in place; what is left
-    # runs on the next successful start or restart.
-    restored = re.search(r"(?m)^phase: (restart-failed|backup-schedule)$",
-                         marker)
+    # What is left of the restore then runs on the next successful start or
+    # restart.
+    restored = re.search(_helpers.RESTORE_DATA_IN_PLACE, marker)
     accepted = re.search(r"(?m)^phase: accepted$", marker)
-    if restored:
+    if running:
+        print("Restore:      RUNNING")
+        if earlier:
+            print("  It has changed nothing yet. The instance is still as an "
+                  "earlier,")
+            print("  interrupted restore left it.")
+            return
+    elif restored:
         print("Restore:      UNFINISHED — the snapshot's data is in place")
     elif accepted:
         print("Restore:      INTERRUPTED — accepted as it is")
@@ -419,6 +425,8 @@ def _print_restore_marker(marker):
         if line.startswith("#"):
             continue
         print("  %s" % line)
+    if running:
+        return
     if restored or accepted:
         print("  Run 'canasta start' to finish it.")
     else:
@@ -466,7 +474,11 @@ def cmd_status(args):
         print("Status:       PAUSED (%s)" % ", ".join(paused))
     else:
         print("Status:       %s" % ("RUNNING" if running else "STOPPED"))
-    _print_restore_marker(_helpers._read_restore_marker(path, host))
+    restore, earlier = _helpers._restore_state(path, host)
+    if restore:
+        _print_restore_marker(_helpers._read_restore_marker(path, host),
+                              running=restore == _helpers.RESTORE_RUNNING,
+                              earlier=earlier)
     _print_unfinished_pull(inst_id, path, host)
     if not path:
         print("\n(no path on file — cannot inspect containers)")

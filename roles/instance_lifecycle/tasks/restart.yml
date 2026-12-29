@@ -37,6 +37,17 @@
     name: compose
     tasks_from: update_config.yml
 
+# Read by start.yml, which would otherwise stop the restored containers again.
+- name: Record that the containers from before a restore are gone
+  ansible.builtin.replace:
+    path: "{{ instance_path }}/{{ canasta_restore_marker }}"
+    regexp: '^phase: restart$'
+    replace: 'phase: start'
+  register: _restart_past_old_containers
+  failed_when:
+    - _restart_past_old_containers is failed
+    - "'does not exist' not in _restart_past_old_containers.msg"
+
 - name: Start containers
   ansible.builtin.include_role:
     name: compose

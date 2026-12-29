@@ -15,7 +15,7 @@
     msg: >-
       No backup was taken: a restore of instance '{{ instance_id }}' did not
       finish.
-      {% if _unfinished_marker is search('(?m)^phase: (restart-failed|backup-schedule)$') %}
+      {% if _unfinished_marker is search(canasta_restore_data_in_place) %}
       Its data is in place. Finish it with
       'canasta start -i {{ instance_id }}', then try again.
       {% elif _unfinished_marker is search('(?m)^phase: accepted$') %}

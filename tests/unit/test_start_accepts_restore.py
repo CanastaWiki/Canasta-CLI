@@ -53,7 +53,7 @@ def _accept(tmp_path):
     return proc.returncode, " ".join(proc.stdout.split())
 
 
-@pytest.mark.parametrize("phase", ["starting", "files", "databases", "restart"])
+@pytest.mark.parametrize("phase", ["starting", "files", "databases"])
 def test_it_accepts_what_a_plain_start_does_not_finish(tmp_path, phase):
     _instance(tmp_path, phase)
     rc, out = _accept(tmp_path)
@@ -64,7 +64,7 @@ def test_it_accepts_what_a_plain_start_does_not_finish(tmp_path, phase):
     assert (tmp_path / ".canasta-restore-backup-schedule").exists()
 
 
-@pytest.mark.parametrize("phase", ["restart-failed", "backup-schedule"])
+@pytest.mark.parametrize("phase", ["restart", "start", "restart-failed", "backup-schedule"])
 def test_it_leaves_what_a_plain_start_finishes(tmp_path, phase):
     _instance(tmp_path, phase)
     rc, out = _accept(tmp_path)
@@ -96,7 +96,7 @@ def test_only_canasta_start_accepts():
     names = [t["name"] for t in tasks]
     accept = names.index("Accept the instance as an unfinished restore left it")
     assert "force" not in tasks[accept]["when"]
-    assert accept < names.index("Start containers")
+    assert accept < names.index("Read how far an unfinished restore got")
     with open(os.path.join(REPO_ROOT, "playbooks", "start.yml")) as f:
         play = yaml.safe_load(f)
     assert "force" in play[0]["vars"]["start_accepts_restore"]

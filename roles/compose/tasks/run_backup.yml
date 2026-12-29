@@ -78,6 +78,7 @@
       ansible.builtin.shell:
         cmd: |
           {{ inspect_command }} run --rm \
+            --label {{ ('canasta.backup=' ~ instance_path) | quote }} \
             -v {{ _bvol }}:/currentsnapshot \
           {% for src, dst in _backup_staged.items() %}
             -v {{ src }}:/src{{ loop.index0 }}:ro \
@@ -203,7 +204,7 @@
           restic() {
           {{ inspect_command }} run --rm -i \
           {% if backup_args | intersect(['backup', 'restore']) %}
-            --label {{ ('canasta.restic=' ~ instance_path) | quote }} \
+            --label {{ ('canasta.backup=' ~ instance_path) | quote }} \
           {% endif %}
             --env-file {{ (instance_path ~ '/.env') | canasta_dotenv_decoded }} \
             -e RESTIC_PROGRESS_FPS={{ backup_progress_fps | default('0.05') }} \

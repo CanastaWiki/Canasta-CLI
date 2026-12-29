@@ -1636,6 +1636,9 @@ def test_backup_overlap(inst):
         refused(busy, 4, "config", "set", "-i", inst.id,
                 "RESTIC_PASSWORD=testpass", "--no-restart")
         wait_until(lambda: connections(waiting), "the import to block")
+        status = other.run_quiet("status", "-i", inst.id)
+        assert "Restore:      RUNNING" in status, status
+        assert "[RESTORE RUNNING]" in other.run_quiet("list")
         refused("not upgraded, because " + busy, 2, "upgrade")
     finally:
         print("Killing that restore and its database import...")

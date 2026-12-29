@@ -3,15 +3,16 @@
 # backup schedule and re-materialize it, clear the restore marker, and
 # remove the parked database password.
 #
-# The restore runs them after its own restart. When that restart fails, they
-# run on the next successful start or restart instead: the marker's phase is
-# then restart-failed (or backup-schedule, for a restore killed while running
-# them), and the data is already in place. In the phase accepted, the operator
-# has accepted the instance as it is (_accept_restore.yml). Any other phase is a
-# restore that never got its files and databases in, which only another restore
-# can finish.
+# The restore runs them after its own restart. When that restart fails or is
+# killed, they run on the next successful start or restart instead: the data is
+# already in place (canasta_restore_data_in_place). In the phase accepted, the
+# operator has accepted the instance as it is (_accept_restore.yml). Any other
+# phase is a restore that never got its files and databases in, which only
+# another restore can finish.
 #
 # Input: instance_id, instance_path
+#        restore_finishes_later (bool, optional) - set by the restore for its
+#          own restart, which includes this file too early
 
 - name: Read the restore marker
   ansible.builtin.slurp:
@@ -22,8 +23,11 @@
 - name: Decide whether a restore is waiting to finish
   ansible.builtin.set_fact:
     _finish_restore_due: >-
-      {{ (_finish_restore_marker.content | default('') | b64decode)
-         is search('(?m)^phase: (restart-failed|backup-schedule|accepted)$') }}
+      {{ not (restore_finishes_later | default(false) | bool)
+         and ((_finish_restore_marker.content | default('') | b64decode)
+              is search(canasta_restore_data_in_place)
+              or (_finish_restore_marker.content | default('') | b64decode)
+              is search('(?m)^phase: accepted$')) }}
     _finish_restore_accepted: >-
       {{ (_finish_restore_marker.content | default('') | b64decode)
          is search('(?m)^phase: accepted$') }}

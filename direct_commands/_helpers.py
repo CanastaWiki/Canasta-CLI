@@ -23,6 +23,7 @@ import canasta_edge_render
 import canasta_env_keys
 import canasta_env_lines
 import canasta_env_quote
+import canasta_instance_lock
 import canasta_web_cause
 import yaml
 
@@ -1740,6 +1741,65 @@ _SENTINEL = "---CANASTA_DELIM---"
 # tests/unit/test_restore_marker.py.
 RESTORE_MARKER = ".canasta-restore-in-progress"
 
+# Matches the marker of a restore whose files and databases are in place. In
+# step with vars/restore_marker.yml too.
+RESTORE_DATA_IN_PLACE = r"(?m)^phase: (restart|start|restart-failed|backup-schedule)$"
+
+RESTORE_RUNNING = "RESTORE_RUNNING"
+RESTORE_INTERRUPTED = "RESTORE_INTERRUPTED"
+_EARLIER_MARKER = "EARLIER_MARKER"
+
+# Prints the record of the command that holds the lock file it is given.
+_LOCK_HOLDER = """
+import fcntl, sys
+try:
+    with open(sys.argv[1]) as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(f.read())
+except OSError:
+    pass
+"""
+
+
+def _restore_state_script(path):
+    """A shell command that prints RESTORE_RUNNING or RESTORE_INTERRUPTED for
+    an instance with a restore marker, and nothing for any other.
+
+    A running restore holds the instance's command lock. The marker is looked
+    for again afterwards, because the restore may have finished in between.
+    _EARLIER_MARKER follows when the marker is older than the lock's record: a
+    repeated restore keeps the one it found until it changes something.
+    """
+    marker = _shell_quote(os.path.join(path, RESTORE_MARKER))
+    lock = _shell_quote(os.path.join(path, canasta_instance_lock.HOST_LOCK))
+    return (
+        "if test -f %(m)s; then "
+        "case \"$(/usr/bin/python3 -c %(p)s %(l)s 2>/dev/null)\" in "
+        "*'\"command\": \"restore\"'*) "
+        "if test -f %(m)s; then echo %(r)s; "
+        "if test %(l)s -nt %(m)s; then echo %(e)s; fi; fi;; "
+        "*) if test -f %(m)s; then echo %(i)s; fi;; esac; fi"
+        % {"m": marker, "l": lock, "p": _shell_quote(_LOCK_HOLDER),
+           "r": RESTORE_RUNNING, "i": RESTORE_INTERRUPTED, "e": _EARLIER_MARKER})
+
+
+def _restore_state(path, host):
+    """(RESTORE_RUNNING, RESTORE_INTERRUPTED, or None without a marker;
+    whether the marker is that of a restore before the running one)."""
+    script = _restore_state_script(path)
+    if _is_localhost(host):
+        script = script.replace("/usr/bin/python3", _shell_quote(sys.executable))
+        out = subprocess.run(["sh", "-c", script], capture_output=True,
+                             text=True).stdout
+    else:
+        out = _ssh_run(host, script)[1]
+    state = next((s for s in (RESTORE_RUNNING, RESTORE_INTERRUPTED)
+                  if s in out), None)
+    return state, _EARLIER_MARKER in out
+
+
 # What a gitops pull whose conflicts are being resolved by hand leaves in the
 # repository; the Ansible side checks the same paths
 # (roles/common/tasks/check_unfinished_pull.yml).
@@ -1869,7 +1929,7 @@ def _gather_instance_info(inst_id, inst):
         "web_ps=$(" + compose_ps + "); "
         "[ -n \"$web_ps\" ] && echo \"$web_ps\"; "
         "echo '%(d)s'; "
-        "test -f %(p)s/%(m)s && echo RESTORE_INTERRUPTED; "
+        + _restore_state_script(path).replace("%", "%%") + "; "
         + _unfinished_pull_test(qpath) + " && echo PULL_UNFINISHED; true; "
         "echo '%(d)s'; "
         "echo \"$web_ps\" | while IFS='|' read -r cid cstate status; do "
@@ -1878,7 +1938,7 @@ def _gather_instance_info(inst_id, inst):
         "esac; done; true; "
         "echo '%(d)s'; "
         + _db_account_env_grep(qpath) + "; true"
-    ) % {"p": qpath, "d": _SENTINEL, "m": RESTORE_MARKER}
+    ) % {"p": qpath, "d": _SENTINEL}
 
     rc, stdout = _ssh_run(host, script)
     if rc == _SSH_CONN_FAILURE_RC:
@@ -1892,7 +1952,8 @@ def _gather_instance_info(inst_id, inst):
     wikis_raw = parts[1] if len(parts) > 1 else ""
     running_raw = parts[2].strip() if len(parts) > 2 else ""
     flags = parts[3].split() if len(parts) > 3 else []
-    interrupted = "RESTORE_INTERRUPTED" in flags
+    restore = next((state for state in (RESTORE_RUNNING, RESTORE_INTERRUPTED)
+                    if state in flags), None)
     pull_unfinished = "PULL_UNFINISHED" in flags
     restart_counts = _remote_restart_counts(parts[4] if len(parts) > 4 else "")
     db_env = _parse_db_account_env(parts[5] if len(parts) > 5 else "")
@@ -1909,7 +1970,7 @@ def _gather_instance_info(inst_id, inst):
               if dir_ok else "NOT FOUND")
 
     return _make_detail(inst_id, host, path, runtime, status, wikis,
-                       interrupted, pull_unfinished,
+                       restore, pull_unfinished,
                        dir_ok and _wiki_db_move_pending(db_env))
 
 
@@ -1921,23 +1982,24 @@ def _gather_local(inst_id, inst):
     wikis = _read_wikis(path, host) if dir_exists else []
     status = _web_state_compose(inst) if dir_exists else "NOT FOUND"
 
-    interrupted = dir_exists and os.path.exists(
-        os.path.join(path, RESTORE_MARKER))
+    restore = None
+    if dir_exists and os.path.exists(os.path.join(path, RESTORE_MARKER)):
+        restore, _ = _restore_state(path, host)
     return _make_detail(inst_id, host, path, runtime, status, wikis,
-                       interrupted,
+                       restore,
                        dir_exists and _unfinished_pull(path, host) is not None,
                        dir_exists and _wiki_db_move_pending(
                            _read_env_file(path, host)))
 
 
 def _make_detail(inst_id, host, path, runtime, status, wikis,
-                 interrupted_restore=False, unfinished_pull=False,
+                 restore=None, unfinished_pull=False,
                  db_move_pending=False):
     # An interrupted restore or an unfinished gitops pull leaves the instance
     # running on half-applied config, which otherwise reads here as plain
     # RUNNING.
-    if interrupted_restore:
-        status = "%s  [RESTORE INTERRUPTED]" % status
+    if restore:
+        status = "%s  [%s]" % (status, restore.replace("_", " "))
     if unfinished_pull:
         status = "%s  [GITOPS PULL UNFINISHED]" % status
     if db_move_pending:

@@ -18,9 +18,9 @@
 - name: Accept the instance as the restore left it
   when:
     - _accept_marker.content is defined
+    - _accept_marker.content | b64decode is not search(canasta_restore_data_in_place)
     - >-
-      _accept_marker.content | b64decode
-      is not search('(?m)^phase: (restart-failed|backup-schedule|accepted)$')
+      _accept_marker.content | b64decode is not search('(?m)^phase: accepted$')
   block:
     - name: Refuse while the restore's work is still going
       ansible.builtin.include_tasks: >-

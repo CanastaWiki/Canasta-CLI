@@ -97,6 +97,7 @@ LEARN = {"name": "compose", "tasks_from": "edge_learn.yml"}
 def test_start_and_restart_learn_the_special_names_once_the_containers_are_up():
     for name in ("start.yml", "restart.yml"):
         tasks = _role_tasks("roles", "instance_lifecycle", "tasks", name)
+        tasks = tasks[-1].get("block", tasks)
         up = _index(tasks, lambda t: t.get("name") == "Start containers")
         learn = _index(tasks, lambda t: t.get("ansible.builtin.include_role") == LEARN)
         assert up < learn and "when" not in tasks[learn]
@@ -126,6 +127,7 @@ def _probes(task):
 def test_start_and_restart_report_wikis_the_edge_does_not_answer_for():
     for name, report in (("start.yml", "Report started"), ("restart.yml", "Report restarted")):
         tasks = _role_tasks("roles", "instance_lifecycle", "tasks", name)
+        tasks = tasks[-1].get("block", tasks)
         assert _index(tasks, _probes) > _index(tasks, lambda t: t.get("name") == report)
 
 

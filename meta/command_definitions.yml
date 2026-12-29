@@ -544,7 +544,9 @@ commands:
       own host.
 
       After a restore that was interrupted partway, backups are refused
-      until the restore is run again. If no restore can complete it, for
+      until the restore is run again. If its files and databases were
+      already in place, this command finishes it instead, and restarts the
+      instance if needed. If no restore can complete it, for
       example because the backup repository is lost, `--force` accepts the
       instance as it is and allows backups again. Its files and databases
       may then be a mix of the snapshot's and its own.
