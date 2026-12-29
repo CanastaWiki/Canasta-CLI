@@ -115,7 +115,7 @@ def _set_conf(path, key, value):
     new = "\n".join(lines) + "\n"
     if new == text:
         return False
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         f.write(new)
     return True
 
