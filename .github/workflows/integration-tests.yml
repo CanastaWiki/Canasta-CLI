@@ -83,13 +83,13 @@ jobs:
             1)
               tests="config-side-effects upgrade-rebuilds-buildable reconcile maintenance-page" ;;
             2)
-              tests="sidecar-lifecycle config-set-gitops-port canasta-base" ;;
+              tests="sidecar-lifecycle config-set-gitops-port canasta-base config-set-gitops" ;;
             3)
               tests="upgrade-backfills-mycnf-template import sidecar-migrate config-refresh-template" ;;
             4)
               tests="extension-lifecycle gitops-push-shared gitops-fix-submodules-no-url gitops-add-wikis-yaml" ;;
             5)
-              tests="backup gitops-fix-submodules config-set-gitops" ;;
+              tests="backup gitops-fix-submodules" ;;
             6)
               tests="backup-advanced upgrade-backfill-hosts-yaml devmode" ;;
             7)

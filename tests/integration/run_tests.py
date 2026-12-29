@@ -1265,7 +1265,7 @@ def test_upgrade_backfill_hosts_yaml(inst):
 
 
 def test_backup(inst):
-    """Init repo, create snapshot, drop DB, restore, verify."""
+    """Restore everything, then its safety snapshot, then one wiki."""
     # Drops the database through `docker compose exec`.
     require_docker()
     print("Creating instance...")
@@ -1293,6 +1293,34 @@ def test_backup(inst):
 
     print("Initializing backup repository...")
     inst.run_ok("backup", "init", "-i", inst.id)
+
+    def execute(service, script):
+        return inst.run_quiet("maintenance", "exec", "-i", inst.id,
+                              "-s", service, "bash", "-c", script)
+
+    def sql(statement):
+        return execute("db", 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mariadb '
+                             "-u root -N -B -e " + shlex.quote(statement))
+
+    probe_dirs = "config/settings/wikis/%s images/%s public_assets/%s"
+
+    def write_probes(wiki, value):
+        """Put value in the wiki's settings, images, public assets and
+        database."""
+        execute("web", "cd /mediawiki && for d in %s; do mkdir -p $d && "
+                "echo %s > $d/probe.txt; done"
+                % (probe_dirs % (wiki, wiki, wiki), value))
+        sql("DROP TABLE IF EXISTS {0}.probe; CREATE TABLE {0}.probe "
+            "SELECT '{1}' AS value".format(wiki, value))
+
+    def probes(wiki):
+        files = execute("web", "cd /mediawiki && for d in %s; do "
+                        "cat $d/probe.txt 2>/dev/null || echo none; done"
+                        % (probe_dirs % (wiki, wiki, wiki)))
+        return files.split() + sql(
+            "SELECT value FROM %s.probe" % wiki).split()
+
+    write_probes("main", "saved")
 
     print("Creating backup snapshot...")
     inst.run_ok("backup", "create", "-i", inst.id, "-t", "test-snapshot")
@@ -1339,6 +1367,40 @@ def test_backup(inst):
     assert "safety-before-restore" not in inst.run_quiet(
         "backup", "list", "-i", inst.id), "a refused restore took a snapshot"
 
+    write_probes("main", "newer")
+    write_probes("extra", "newer")
+
+    # Extract snapshot ID (8+ hex chars) from clean restic output
+    snapshot_id = None
+    for line in output.split("\n"):
+        if "test-snapshot" in line:
+            match = re.search(r'\b([0-9a-f]{8,})\b', line)
+            if match:
+                snapshot_id = match.group(1)
+                break
+    assert snapshot_id, (
+        "Could not extract snapshot ID from: %s"
+        % [l for l in output.split("\n") if "test-snapshot" in l]
+    )
+
+    print("Restoring everything, with a safety snapshot...")
+    restored = inst.run_ok("backup", "restore", "-i", inst.id,
+                           "-s", snapshot_id, "--allow-wiki-removal")
+    assert "stay on the server: extra." in " ".join(restored.split()), restored
+    assert probes("main") == ["saved"] * 4
+    assert extra_state() == (False, False, True)
+    listed = inst.run_quiet("backup", "list", "-i", inst.id)
+    safety = re.findall(r"^([0-9a-f]{8}) .*safety-before-restore", listed, re.M)
+    assert len(safety) == 1 and "INCOMPLETE" not in listed, listed
+
+    print("Restoring the safety snapshot...")
+    sql("DROP DATABASE extra")
+    inst.run_ok("backup", "restore", "-i", inst.id, "-s", safety[0],
+                "--skip-safety-backup")
+    assert probes("main") == ["newer"] * 4
+    assert probes("extra") == ["newer"] * 4
+    assert extra_state() == (True, True, True)
+
     print("Simulating data loss...")
     subprocess.run(
         [
@@ -1352,25 +1414,29 @@ def test_backup(inst):
         check=True,
     )
 
-    print("Restoring from backup...")
-    # Extract snapshot ID (8+ hex chars) from clean restic output
-    snapshot_id = None
-    for line in output.split("\n"):
-        if "test-snapshot" in line:
-            match = re.search(r'\b([0-9a-f]{8,})\b', line)
-            if match:
-                snapshot_id = match.group(1)
-                break
-    assert snapshot_id, (
-        "Could not extract snapshot ID from: %s"
-        % [l for l in output.split("\n") if "test-snapshot" in l]
-    )
-    restored = inst.run_ok(
-        "backup", "restore", "-i", inst.id,
-        "-s", snapshot_id, "--skip-safety-backup", "--allow-wiki-removal",
-    )
-    assert "stay on the server: extra." in " ".join(restored.split()), restored
-    assert extra_state() == (False, False, True)
+    print("Restoring one wiki from a snapshot that has both...")
+    write_probes("extra", "newest")
+    inst.run_ok("backup", "restore", "-i", inst.id, "-s", safety[0],
+                "-w", "main", "--skip-safety-backup")
+    assert probes("main") == ["newer"] * 4
+    assert probes("extra") == ["newest"] * 4
+
+    # mariadb-dump fails on a view whose table is gone.
+    print("Backing up with a database that cannot be dumped...")
+    sql("CREATE VIEW extra.broken AS SELECT value FROM extra.probe; "
+        "DROP TABLE extra.probe")
+    failed, rc = inst.run("backup", "create", "-i", inst.id, "-t", "no-extra")
+    assert rc != 0 and "could not be dumped" in failed, failed
+    listed = inst.run_quiet("backup", "list", "-i", inst.id)
+    partial = re.search(r"^([0-9a-f]{8}) .*no-extra.*INCOMPLETE", listed, re.M)
+    assert partial and re.search(r"missing: extra$", listed, re.M), listed
+    refusal, rc = inst.run("backup", "restore", "-i", inst.id,
+                           "-s", partial.group(1))
+    assert rc != 0 and "it lacks database(s) extra." in refusal, refusal
+    # The latest complete snapshot is refused too, for lacking the wiki.
+    refusal, rc = inst.run("backup", "restore", "-i", inst.id, "-s", "latest")
+    assert rc != 0 and "skipping newer INCOMPLETE snapshot(s) %s; restoring %s" % (
+        partial.group(1), snapshot_id) in refusal, refusal
 
     print("Restarting after restore...")
     inst.run_ok("restart", "-i", inst.id)
@@ -1448,6 +1514,17 @@ def test_backup_overlap(inst):
                 "RESTIC_REPOSITORY=%s" % repo, "RESTIC_PASSWORD=testpass",
                 "--no-restart")
     inst.run_ok("backup", "init", "-i", inst.id)
+
+    def mariadb(statement):
+        return ["docker", "compose", "exec", "-T", "db", "sh", "-c",
+                'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mariadb -u root -N main '
+                "-e " + shlex.quote(statement)]
+
+    def sql(statement):
+        return subprocess.run(mariadb(statement), cwd=path, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    sql("CREATE TABLE probe SELECT 'saved' AS value")
     inst.run_ok("backup", "create", "-i", inst.id, "-t", "good")
 
     # Another controller: the same instance in a registry of its own.
@@ -1458,10 +1535,8 @@ def test_backup_overlap(inst):
 
     def block_database(seconds):
         return subprocess.Popen(
-            ["docker", "compose", "exec", "-T", "db", "sh", "-c",
-             'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mariadb -u root main -e '
-             '"LOCK TABLES page WRITE; SELECT SLEEP(%d)"' % seconds],
-            cwd=path, stdout=subprocess.DEVNULL)
+            mariadb("LOCK TABLES page WRITE; SELECT SLEEP(%d)" % seconds),
+            cwd=path, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def start(*args):
         print("  $ canasta %s &" % " ".join(args), flush=True)
@@ -1514,16 +1589,43 @@ def test_backup_overlap(inst):
     assert "/%s" % dump in files, "the snapshot has no database dump"
 
     print("Running a backup and a purge during a restore...")
-    blocker = block_database(20)
+    sql("UPDATE probe SET value = 'newer'")
+    waiting = "user = 'root' AND state LIKE 'Waiting for%metadata lock'"
+
+    def connections(which):
+        return sql("SELECT id FROM information_schema.processlist WHERE "
+                   + which).split()
+
+    blocker = block_database(300)
     restore = start("backup", "restore", "-i", inst.id, "-s", good,
                     "--skip-safety-backup")
-    wait_until(lambda: exists(".canasta-restore-in-progress"),
-               "the restore to start")
-    busy = "a restore of instance '%s' is in progress" % inst.id
-    refused(busy, 4, "backup", "create", "-i", inst.id, "-t", "second")
-    refused(busy, 4, "backup", "purge", "-i", inst.id, "--keep-last", "1")
-    finish(restore)
-    blocker.wait()
+    try:
+        wait_until(lambda: exists(".canasta-restore-in-progress"),
+                   "the restore to start")
+        busy = "a restore of instance '%s' is in progress" % inst.id
+        refused(busy, 4, "backup", "create", "-i", inst.id, "-t", "second")
+        refused(busy, 4, "backup", "purge", "-i", inst.id, "--keep-last", "1")
+        wait_until(lambda: connections(waiting), "the import to block")
+    finally:
+        print("Killing that restore and its database import...")
+        os.killpg(restore.pid, signal.SIGKILL)
+        restore.communicate()
+        for which in (waiting, "info LIKE 'SELECT SLEEP%'"):
+            for connection in connections(which):
+                sql("KILL %s" % connection)
+        blocker.wait()
+    assert sql("SELECT value FROM probe") == "newer"
+    status = inst.run_quiet("status", "-i", inst.id)
+    assert "INTERRUPTED" in status and "phase: databases" in status, status
+    refused("did not finish", 2,
+            "backup", "create", "-i", inst.id, "-t", "half")
+
+    print("Finishing it with a second restore...")
+    inst.run_ok("backup", "restore", "-i", inst.id, "-s", good,
+                "--skip-safety-backup")
+    assert sql("SELECT value FROM probe") == "saved"
+    status = inst.run_quiet("status", "-i", inst.id)
+    assert "INTERRUPTED" not in status, status
 
     print("Backing up while a killed backup's dump still runs...")
     blocker = block_database(25)
@@ -1537,14 +1639,6 @@ def test_backup_overlap(inst):
     wait_until(lambda: exists(dump), "the leftover dump to end")
     time.sleep(1)
     inst.run_ok("backup", "create", "-i", inst.id, "-t", "after-kill")
-
-    print("Backing up a half-restored instance...")
-    marker = os.path.join(path, ".canasta-restore-in-progress")
-    with open(marker, "w") as f:
-        f.write("snapshot: %s\nphase: databases\n" % good)
-    refused("did not finish", 2,
-            "backup", "create", "-i", inst.id, "-t", "half")
-    os.remove(marker)
 
     print("Purging and backing up past stale restic locks...")
     locks = os.path.join(repo, "locks")
@@ -1638,9 +1732,21 @@ def test_backup_incomplete(inst):
            "also be gone from this instance"],
           "backup", "restore", "-i", inst.id, "-s", partial,
           "--skip-safety-backup")
-    output = inst.run_ok("backup", "purge", "-i", inst.id,
-                         "--keep-last", "1", "--dry-run")
+
+    print("Purging all but the newest snapshot...")
+    subprocess.run(
+        [container_runtime(), "run", "--rm", "-e", "RESTIC_PASSWORD=testpass",
+         "-v", "%s:/repo" % repo, "-v", "/etc/hostname:/currentsnapshot/old:ro",
+         restic_image(), "-r", "/repo", "--host", inst.id, "backup",
+         "--time", "2020-01-01 00:00:00", "/currentsnapshot"], check=True)
+    before = snapshots()
+    assert len(before) == 4, before
+    purge = ("backup", "purge", "-i", inst.id, "--keep-last", "1")
+    output = inst.run_ok(*purge, "--dry-run")
     assert "Keeping %s" % good in output, output
+    assert snapshots() == before, "a dry run changed the repository"
+    inst.run_ok(*purge)
+    assert set(snapshots()) == {good, partial}, snapshots()
 
     print("Restoring while restic cannot read a file...")
     before = snapshots()
