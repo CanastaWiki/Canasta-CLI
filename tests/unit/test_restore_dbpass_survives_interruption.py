@@ -20,6 +20,7 @@ import yaml
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RESTORE = os.path.join(REPO_ROOT, "roles", "backup", "tasks", "restore.yml")
+RECOVER = "_recover_dbpass.yml"
 MARKER_VARS = os.path.join(REPO_ROOT, "vars", "restore_marker.yml")
 FINISH = os.path.join(REPO_ROOT, "roles", "backup", "tasks", "finish_restore.yml")
 
@@ -33,8 +34,16 @@ def _walk(tasks):
 
 
 def _tasks(path=RESTORE):
+    """The tasks in order, with the recovery in place of its include."""
     with open(path) as fh:
-        return list(_walk(yaml.safe_load(fh)))
+        tasks = list(_walk(yaml.safe_load(fh)))
+    found = []
+    for task in tasks:
+        if task.get("ansible.builtin.include_tasks") == RECOVER:
+            found += _tasks(os.path.join(os.path.dirname(path), RECOVER))
+        else:
+            found.append(task)
+    return found
 
 
 def _named(name):

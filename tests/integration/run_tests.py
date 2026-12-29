@@ -1443,6 +1443,29 @@ def test_backup(inst):
 
     print("Verifying wiki accessible after restore...")
     wait_for_wiki(inst.http_port, timeout=300)
+
+    print("Accepting an instance that no restore can complete...")
+    root = inst.instance_path()
+    with open(os.path.join(root, ".env")) as f:
+        env = f.read()
+    password = re.search(r"(?m)^MYSQL_PASSWORD=(.*)$", env).group(1)
+    # As a restore killed between copying the files and putting this host's
+    # password back leaves it.
+    for name, text in (
+            (".canasta-restore-in-progress", "snapshot: %s\nwiki: (all wikis)\n"
+             "phase: files\n" % snapshot_id),
+            (".canasta-restore-dbpass", password.strip("\"'")),
+            (".env", env.replace(password, "the-snapshots"))):
+        with open(os.path.join(root, name), "w") as f:
+            f.write(text)
+    refusal, rc = inst.run("backup", "create", "-i", inst.id, "-t", "half")
+    assert rc != 0 and "canasta start -i %s --force" % inst.id in refusal, refusal
+    accepted = inst.run_ok("start", "-i", inst.id, "--force")
+    assert "WARNING: accepted instance" in accepted, accepted
+    assert "INTERRUPTED" not in inst.run_quiet("status", "-i", inst.id)
+    with open(os.path.join(root, ".env")) as f:
+        assert "the-snapshots" not in f.read()
+    wait_for_wiki(inst.http_port, timeout=300)
     shutil.rmtree(backup_dir, ignore_errors=True)
 
 

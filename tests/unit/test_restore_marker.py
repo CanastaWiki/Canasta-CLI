@@ -147,7 +147,7 @@ class TestAFailedRestartIsFinishedByTheNextStart:
 
     def test_it_finishes_only_a_restore_whose_data_is_in_place(self):
         pattern = _finish_due_pattern()
-        for phase in ("restart-failed", "backup-schedule"):
+        for phase in ("restart-failed", "backup-schedule", "accepted"):
             assert re.search(pattern, _marker(phase)), phase
         # The restore's own restart runs restart.yml in this phase; the
         # restore finishes itself afterwards.

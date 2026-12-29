@@ -5,3 +5,7 @@
   ansible.builtin.include_role:
     name: instance_lifecycle
     tasks_from: start.yml
+  vars:
+    # Not read from `force` in the role, because other commands with a --force
+    # of their own start instances too.
+    start_accepts_restore: "{{ force | default(false) | bool }}"

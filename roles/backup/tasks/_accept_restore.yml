@@ -1,0 +1,37 @@
+---
+# Accept an instance as an unfinished restore left it, for when no restore can
+# complete it: its repository is gone, or the password to it. Otherwise it
+# would refuse backups for good.
+#
+# Records the phase `accepted`, which the rest of the start finishes like a
+# restore whose data is in place. A start that fails leaves it recorded, and
+# the next one finishes it.
+#
+# Input: instance_id, instance_path
+
+- name: Read the restore marker
+  ansible.builtin.slurp:
+    src: "{{ instance_path }}/{{ canasta_restore_marker }}"
+  register: _accept_marker
+  failed_when: false
+
+- name: Accept the instance as the restore left it
+  when:
+    - _accept_marker.content is defined
+    - >-
+      _accept_marker.content | b64decode
+      is not search('(?m)^phase: (restart-failed|backup-schedule|accepted)$')
+  block:
+    - name: Refuse while the restore's work is still going
+      ansible.builtin.include_tasks: >-
+        {{ canasta_root }}/roles/backup/tasks/_refuse_leftover_work.yml
+
+    - name: Recover the database password
+      ansible.builtin.include_tasks: >-
+        {{ canasta_root }}/roles/backup/tasks/_recover_dbpass.yml
+
+    - name: Record that the instance is accepted as it is
+      ansible.builtin.replace:
+        path: "{{ instance_path }}/{{ canasta_restore_marker }}"
+        regexp: '(?m)^phase: .*$'
+        replace: 'phase: accepted'

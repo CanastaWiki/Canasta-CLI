@@ -542,14 +542,26 @@ commands:
       answers too. The certificate is not checked. The CLI run with
       canasta-docker does not make these requests for an instance on its
       own host.
+
+      After a restore that was interrupted partway, backups are refused
+      until the restore is run again. If no restore can complete it, for
+      example because the backup repository is lost, `--force` accepts the
+      instance as it is and allows backups again. Its files and databases
+      may then be a mix of the snapshot's and its own.
     examples:
       - "canasta start"
+      - "canasta start --force"
     playbook: start.yml
     parameters:
       - name: id
         short: i
         type: string
         description: "Canasta instance ID"
+      - name: force
+        short: f
+        type: bool
+        default: false
+        description: "Accept an instance as an unfinished restore left it"
 
   - name: stop
     description: "Stop a Canasta instance"
