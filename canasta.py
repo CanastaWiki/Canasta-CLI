@@ -19,6 +19,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import urllib.request
 
 import yaml
 
@@ -1807,13 +1808,45 @@ def check_earlier_line_instances():
     sys.exit(1)
 
 
+# The CLI's release tags, as the canasta-docker wrapper reads them.
+RELEASE_TAGS_URL = (
+    "https://api.github.com/repos/CanastaWiki/Canasta-CLI/tags?per_page=100")
+
+
+def _github_release_tags():
+    """The CLI's tag names on GitHub, or [] when they cannot be read."""
+    request = urllib.request.Request(
+        RELEASE_TAGS_URL, headers={"User-Agent": "canasta-cli"})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return []
+    if not isinstance(data, list):
+        return []
+    return [t["name"] for t in data
+            if isinstance(t, dict) and isinstance(t.get("name"), str)]
+
+
 def _way_back_to(major):
     """How to put this install back on the latest release of `major` and
     move from there."""
     if not os.path.isdir(os.path.join(SCRIPT_DIR, ".git")):
-        return ("Write the latest %d.x version to %s and run 'canasta "
-                "upgrade --allow-major'."
-                % (major, os.path.join(get_config_dir(), "cli_image_tag")))
+        # Docker mode: the wrapper runs the CLI image whose version is in
+        # cli_image_tag, so going back means writing that version there.
+        tag_file = os.path.join(get_config_dir(), "cli_image_tag")
+        tag = _pick_latest_release_tag(_github_release_tags(),
+                                       max_major=major, min_major=major)
+        if not tag:
+            return ("Find the latest %d.x release at "
+                    "https://github.com/CanastaWiki/Canasta-CLI/tags, write "
+                    "its version without the leading 'v' to %s, and run "
+                    "'canasta upgrade --allow-major'."
+                    % (major, tag_file))
+        return ("Put the CLI back on %s and run 'canasta upgrade "
+                "--allow-major' there:\n  echo %s > %s\n  canasta upgrade "
+                "--allow-major"
+                % (tag, tag[1:], shlex.quote(tag_file)))
     try:
         tags = subprocess.run(
             ["git", "-C", SCRIPT_DIR, "tag", "-l", "v*"],
