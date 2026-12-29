@@ -400,6 +400,17 @@ jobs:
           [ "$fail" -eq 0 ] || exit 1
           echo "socket=$sock linger=yes port_floor=$floor"
 
+      # Some GitHub-hosted runners resolve api.github.com to a proxy on
+      # 127.0.0.2, which a rootless container cannot reach: there, that
+      # address is the container itself. systemd-resolved gives the real one
+      # after a restart; until then it keeps the nameservers it read from
+      # the proxy's resolv.conf.
+      - name: Resolve names without the runner's proxy
+        run: |
+          sudo ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+          sudo systemctl restart systemd-resolved
+          getent ahostsv4 api.github.com
+
       # After `canasta install podman`, so this confirms the environment
       # that command produced actually runs containers — /run/user/<uid>
       # does not exist until lingering is enabled.
