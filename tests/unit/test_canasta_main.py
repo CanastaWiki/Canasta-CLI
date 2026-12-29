@@ -43,8 +43,9 @@ def harness(monkeypatch, tmp_path):
     monkeypatch.setattr(canasta, "find_ansible_playbook",
                         lambda: "ansible-playbook")
 
-    def build(playbook, name, args, data):
+    def build(playbook, name, args, data, extra=None):
         h.ansible_calls.append((name, args))
+        h.extra = extra
         return [playbook, "canasta.yml"]
 
     monkeypatch.setattr(canasta, "build_ansible_args", build)
@@ -292,7 +293,7 @@ class TestUpgradeSelfUpdate:
         assert seen == [{"dev": False, "allow_major": False, "dry_run": dry_run}]
         assert callable(before_major)
 
-    _UPGRADE = {"upgrade_before_major": 5}
+    _UPGRADE = {"upgrade_before_major": 5, "upgrade_busy": {}}
 
     @pytest.mark.parametrize("dry_run,skip_backup,rcs,ok,extras", [
         # Upgrade on this release, check, back up, then move.
@@ -340,6 +341,16 @@ class TestUpgradeSelfUpdate:
             lambda pb, name, args, data, major: steps.append(major) or passed)
         assert _run(monkeypatch, ["upgrade", "--allow-major"]) == code
         assert steps == [6]
+
+    @pytest.mark.parametrize("dry_run", [False, True])
+    def test_an_upgrade_locks_the_instances_unless_it_is_a_dry_run(
+            self, harness, monkeypatch, dry_run):
+        monkeypatch.setattr(canasta, "lock_for_upgrade",
+                            lambda args: ([], {"demo": "a backup is running"}))
+        argv = ["upgrade"] + (["--dry-run"] if dry_run else [])
+        assert _run(monkeypatch, argv) == "exec"
+        assert harness.extra == ({} if dry_run else {
+            "upgrade_busy": {"demo": "a backup is running"}})
 
     def test_the_run_after_a_native_step_goes_on_to_the_new_major(
             self, harness, monkeypatch):

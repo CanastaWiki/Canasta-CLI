@@ -98,17 +98,17 @@ def hold(instance_path, record, ssh=None):
         raise LockError("%s: %s" % (exc.filename or instance_path, exc.strerror))
 
 
-def guard(locks, feed=None):
+def guard(locks, feed=None, release=""):
     """Hand the `locks` descriptors to a guard process, which keeps them
     until this process ends, an exec aside, or the returned descriptor and
-    every inherited copy of it are closed.
+    every inherited copy of it are closed, or a file appears at `release`.
 
     `feed` is the one of them that reaches a remote holder.
     """
     alive, ours = os.pipe()
     subprocess.Popen(
         [sys.executable, os.path.abspath(__file__), "--guard",
-         str(os.getpid()), "-1" if feed is None else str(feed)],
+         str(os.getpid()), "-1" if feed is None else str(feed), release],
         stdin=alive, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         pass_fds=locks, preexec_fn=_ignore_interrupt)
     for fd in [alive] + list(locks):
@@ -160,11 +160,12 @@ def _hold_remote(instance_path, record, ssh):
     return feed, None
 
 
-def _guard(run, feed):
+def _guard(run, feed, release):
     """Wait for the process `run`, our parent, or the pipe on our input to
-    end, and keep a remote holder fed meanwhile."""
+    end, or for the file `release`, and keep a remote holder fed meanwhile."""
     fed = time.monotonic()
-    while os.getppid() == run and not select.select([0], [], [], 1)[0]:
+    while (os.getppid() == run and not select.select([0], [], [], 1)[0]
+           and not (release and os.path.exists(release))):
         if feed >= 0 and time.monotonic() - fed >= HEARTBEAT:
             fed = time.monotonic()
             try:
@@ -189,7 +190,7 @@ def _hold_here(instance_path, record, wait, silence):
 
 if __name__ == "__main__":
     if sys.argv[1] == "--guard":
-        _guard(int(sys.argv[2]), int(sys.argv[3]))
+        _guard(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4])
     else:
         _hold_here(sys.argv[1], json.loads(sys.argv[2]),
                    float(sys.argv[3]), float(sys.argv[4]))

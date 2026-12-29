@@ -258,7 +258,7 @@ class TestTheBackupBeforeAMajorUpgrade:
             lambda pb, name, args, data, extra=None: list(extra))
         monkeypatch.setattr(
             canasta.subprocess, "call",
-            lambda argv: steps.append((argv[0], _free(inst))) or 0)
+            lambda argv: steps.append((argv[0], _wait_free(inst, 2))) or 0)
         args = argparse.Namespace(dry_run=False, skip_backup=False, host=None)
         return lambda: canasta.before_major_upgrade(
             "ap", "upgrade", args, {}, 6), steps

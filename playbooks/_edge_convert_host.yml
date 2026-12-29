@@ -16,9 +16,33 @@
     _upgrade_failures: >-
       {{ _upgrade_failures | default([]) + [
            'not upgrading ' ~ _edge_host_name ~ ': ' ~ _edge_plan.refuse] }}
-    _edge_refused: "{{ _edge_refused | default([]) + _edge_plan.held }}"
+    _edge_refused: >-
+      {{ _edge_refused | default([])
+         + (_edge_plan.held | difference(_upgrade_busy | list)) }}
     _edge_refusals: "{{ _edge_refusals | default(0) | int + 1 }}"
   when: _edge_plan.refuse is not none
+
+# The move stops the Caddy of every instance on the host, so it waits until
+# none of them is in use by another command.
+- name: Note the instances that keep the host from moving
+  ansible.builtin.set_fact:
+    _edge_busy: "{{ _edge_plan.convert | intersect(_upgrade_busy | list) }}"
+
+- name: Hold a host back while one of its instances is busy
+  ansible.builtin.set_fact:
+    _upgrade_failures: >-
+      {{ _upgrade_failures | default([]) + [
+           'not upgrading the other instances on ' ~ _edge_host_name
+           ~ ' that move behind the HAProxy edge (' ~ (_edge_waiting | join(', '))
+           ~ '): they move together with ' ~ (_edge_busy | join(', '))
+           ~ ', which could not be locked. Run the upgrade again.'] }}
+    _edge_refused: "{{ _edge_refused | default([]) + _edge_waiting }}"
+    _edge_refusals: "{{ _edge_refusals | default(0) | int + 1 }}"
+  vars:
+    _edge_waiting: "{{ _edge_plan.convert | difference(_edge_busy) }}"
+  when:
+    - _edge_busy | length > 0
+    - _edge_waiting | length > 0
 
 - name: Warn about instances moving on rootless Docker
   ansible.builtin.debug:
@@ -32,7 +56,9 @@
   loop: "{{ _edge_plan.rootless | default([]) }}"
 
 - name: Move instances behind the edge
-  when: _edge_plan.convert | length > 0
+  when:
+    - _edge_plan.convert | length > 0
+    - _edge_busy | length == 0
   block:
     - name: Prepare each instance for the edge
       ansible.builtin.include_tasks: _edge_convert_prepare.yml
