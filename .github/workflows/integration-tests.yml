@@ -73,9 +73,9 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install -r requirements.txt
           .venv/bin/pip install kubernetes
-          # Retry to ride out transient Ansible Galaxy CDN timeouts.
+          # Retry to ride out transient network failures.
           for attempt in 1 2 3 4; do
-            .venv/bin/ansible-galaxy collection install kubernetes.core && break
+            .venv/bin/ansible-galaxy collection install -r requirements.yml && break
             if [ "$attempt" -eq 4 ]; then
               echo "ansible-galaxy install failed after 4 attempts" >&2
               exit 1
@@ -339,9 +339,9 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install -r requirements.txt
           .venv/bin/pip install kubernetes
-          # Retry to ride out transient Ansible Galaxy CDN timeouts.
+          # Retry to ride out transient network failures.
           for attempt in 1 2 3 4; do
-            .venv/bin/ansible-galaxy collection install kubernetes.core && break
+            .venv/bin/ansible-galaxy collection install -r requirements.yml && break
             if [ "$attempt" -eq 4 ]; then
               echo "ansible-galaxy install failed after 4 attempts" >&2
               exit 1
@@ -445,9 +445,9 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install -r requirements.txt
           .venv/bin/pip install kubernetes
-          # Retry to ride out transient Ansible Galaxy CDN timeouts.
+          # Retry to ride out transient network failures.
           for attempt in 1 2 3 4; do
-            .venv/bin/ansible-galaxy collection install kubernetes.core && break
+            .venv/bin/ansible-galaxy collection install -r requirements.yml && break
             if [ "$attempt" -eq 4 ]; then
               echo "ansible-galaxy install failed after 4 attempts" >&2
               exit 1
@@ -497,9 +497,9 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install -r requirements.txt
           .venv/bin/pip install kubernetes
-          # Retry to ride out transient Ansible Galaxy CDN timeouts.
+          # Retry to ride out transient network failures.
           for attempt in 1 2 3 4; do
-            .venv/bin/ansible-galaxy collection install kubernetes.core && break
+            .venv/bin/ansible-galaxy collection install -r requirements.yml && break
             if [ "$attempt" -eq 4 ]; then
               echo "ansible-galaxy install failed after 4 attempts" >&2
               exit 1
@@ -542,9 +542,9 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install -r requirements.txt
           .venv/bin/pip install kubernetes
-          # Retry to ride out transient Ansible Galaxy CDN timeouts.
+          # Retry to ride out transient network failures.
           for attempt in 1 2 3 4; do
-            .venv/bin/ansible-galaxy collection install kubernetes.core && break
+            .venv/bin/ansible-galaxy collection install -r requirements.yml && break
             if [ "$attempt" -eq 4 ]; then
               echo "ansible-galaxy install failed after 4 attempts" >&2
               exit 1
@@ -606,9 +606,9 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install -r requirements.txt
           .venv/bin/pip install kubernetes
-          # Retry to ride out transient Ansible Galaxy CDN timeouts.
+          # Retry to ride out transient network failures.
           for attempt in 1 2 3 4; do
-            .venv/bin/ansible-galaxy collection install kubernetes.core && break
+            .venv/bin/ansible-galaxy collection install -r requirements.yml && break
             if [ "$attempt" -eq 4 ]; then
               echo "ansible-galaxy install failed after 4 attempts" >&2
               exit 1
@@ -663,9 +663,9 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install -r requirements.txt
           .venv/bin/pip install kubernetes
-          # Retry to ride out transient Ansible Galaxy CDN timeouts.
+          # Retry to ride out transient network failures.
           for attempt in 1 2 3 4; do
-            .venv/bin/ansible-galaxy collection install kubernetes.core && break
+            .venv/bin/ansible-galaxy collection install -r requirements.yml && break
             if [ "$attempt" -eq 4 ]; then
               echo "ansible-galaxy install failed after 4 attempts" >&2
               exit 1
@@ -712,9 +712,9 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install -r requirements.txt
           .venv/bin/pip install kubernetes
-          # Retry to ride out transient Ansible Galaxy CDN timeouts.
+          # Retry to ride out transient network failures.
           for attempt in 1 2 3 4; do
-            .venv/bin/ansible-galaxy collection install kubernetes.core && break
+            .venv/bin/ansible-galaxy collection install -r requirements.yml && break
             if [ "$attempt" -eq 4 ]; then
               echo "ansible-galaxy install failed after 4 attempts" >&2
               exit 1
@@ -761,9 +761,9 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install -r requirements.txt
           .venv/bin/pip install kubernetes
-          # Retry to ride out transient Ansible Galaxy CDN timeouts.
+          # Retry to ride out transient network failures.
           for attempt in 1 2 3 4; do
-            .venv/bin/ansible-galaxy collection install kubernetes.core && break
+            .venv/bin/ansible-galaxy collection install -r requirements.yml && break
             if [ "$attempt" -eq 4 ]; then
               echo "ansible-galaxy install failed after 4 attempts" >&2
               exit 1
@@ -812,9 +812,9 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install -r requirements.txt
           .venv/bin/pip install kubernetes
-          # Retry to ride out transient Ansible Galaxy CDN timeouts.
+          # Retry to ride out transient network failures.
           for attempt in 1 2 3 4; do
-            .venv/bin/ansible-galaxy collection install kubernetes.core && break
+            .venv/bin/ansible-galaxy collection install -r requirements.yml && break
             if [ "$attempt" -eq 4 ]; then
               echo "ansible-galaxy install failed after 4 attempts" >&2
               exit 1
@@ -860,9 +860,9 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install -r requirements.txt
           .venv/bin/pip install kubernetes
-          # Retry to ride out transient Ansible Galaxy CDN timeouts.
+          # Retry to ride out transient network failures.
           for attempt in 1 2 3 4; do
-            .venv/bin/ansible-galaxy collection install kubernetes.core && break
+            .venv/bin/ansible-galaxy collection install -r requirements.yml && break
             if [ "$attempt" -eq 4 ]; then
               echo "ansible-galaxy install failed after 4 attempts" >&2
               exit 1
@@ -907,9 +907,9 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install -r requirements.txt
           .venv/bin/pip install kubernetes
-          # Retry to ride out transient Ansible Galaxy CDN timeouts.
+          # Retry to ride out transient network failures.
           for attempt in 1 2 3 4; do
-            .venv/bin/ansible-galaxy collection install kubernetes.core && break
+            .venv/bin/ansible-galaxy collection install -r requirements.yml && break
             if [ "$attempt" -eq 4 ]; then
               echo "ansible-galaxy install failed after 4 attempts" >&2
               exit 1
@@ -955,9 +955,9 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install -r requirements.txt
           .venv/bin/pip install kubernetes
-          # Retry to ride out transient Ansible Galaxy CDN timeouts.
+          # Retry to ride out transient network failures.
           for attempt in 1 2 3 4; do
-            .venv/bin/ansible-galaxy collection install kubernetes.core && break
+            .venv/bin/ansible-galaxy collection install -r requirements.yml && break
             if [ "$attempt" -eq 4 ]; then
               echo "ansible-galaxy install failed after 4 attempts" >&2
               exit 1
@@ -1076,9 +1076,9 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install -r requirements.txt
           .venv/bin/pip install kubernetes
-          # Retry to ride out transient Ansible Galaxy CDN timeouts.
+          # Retry to ride out transient network failures.
           for attempt in 1 2 3 4; do
-            .venv/bin/ansible-galaxy collection install kubernetes.core && break
+            .venv/bin/ansible-galaxy collection install -r requirements.yml && break
             if [ "$attempt" -eq 4 ]; then
               echo "ansible-galaxy install failed after 4 attempts" >&2
               exit 1
