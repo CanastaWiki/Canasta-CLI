@@ -1,13 +1,9 @@
 ---
+# Fetched from GitHub, so that building the image, installing the CLI and
+# 'canasta upgrade' do not depend on Ansible Galaxy.
 collections:
-  # 6.4.0 added Helm 4 CLI support. Earlier versions reject
-  # Helm 4 with "Helm version must be >=3.0.0,<4.0.0", which
-  # blocks canasta create on K8s for any operator whose system
-  # helm is brew's default (now Helm 4). See #525.
-  # Pinned to exact version (not range) for build reliability:
-  # avoids ansible-galaxy Galaxy API version-resolution queries
-  # which can hang indefinitely under podman/buildah.
+  # 6.4.0 is the first release that accepts Helm 4.
   - name: kubernetes.core
+    source: https://github.com/ansible-collections/kubernetes.core.git
+    type: git
     version: "6.5.0"
-  - name: ansible.posix
-    version: "2.2.2"
