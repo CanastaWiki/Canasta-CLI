@@ -1314,6 +1314,31 @@ def test_backup(inst):
     listed = inst.run_quiet("backup", "schedule", "list", "-i", inst.id)
     assert "No backup schedule found" in listed, listed
 
+    print("Refusing a restore that would drop a newer wiki...")
+    inst.run_ok("add", "-i", inst.id, "-w", "extra",
+                "-u", "localhost:%s/extra" % inst.http_port)
+    config = os.path.join(inst.instance_path(), "config")
+    setting = os.path.join(config, "settings", "wikis", "extra", "Kept.php")
+    os.makedirs(os.path.dirname(setting), exist_ok=True)
+    with open(setting, "w") as f:
+        f.write("<?php\n")
+
+    def extra_state():
+        """Whether the wiki is listed, has its file, and has its database."""
+        with open(os.path.join(config, "wikis.yaml")) as f:
+            listed = "id: extra" in f.read()
+        tables = inst.run_quiet(
+            "maintenance", "exec", "-i", inst.id, "-s", "db", "bash", "-c",
+            'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mariadb -u root -N -B -e '
+            '"SHOW TABLES FROM extra LIKE \'page\'"')
+        return listed, os.path.exists(setting), "page" in tables
+
+    refusal, rc = inst.run("backup", "restore", "-i", inst.id, "-s", "latest")
+    assert rc != 0 and "does not have wiki(s) extra," in refusal, refusal
+    assert extra_state() == (True, True, True)
+    assert "safety-before-restore" not in inst.run_quiet(
+        "backup", "list", "-i", inst.id), "a refused restore took a snapshot"
+
     print("Simulating data loss...")
     subprocess.run(
         [
@@ -1340,10 +1365,12 @@ def test_backup(inst):
         "Could not extract snapshot ID from: %s"
         % [l for l in output.split("\n") if "test-snapshot" in l]
     )
-    inst.run_ok(
+    restored = inst.run_ok(
         "backup", "restore", "-i", inst.id,
-        "-s", snapshot_id, "--skip-safety-backup",
+        "-s", snapshot_id, "--skip-safety-backup", "--allow-wiki-removal",
     )
+    assert "stay on the server: extra." in " ".join(restored.split()), restored
+    assert extra_state() == (False, False, True)
 
     print("Restarting after restore...")
     inst.run_ok("restart", "-i", inst.id)

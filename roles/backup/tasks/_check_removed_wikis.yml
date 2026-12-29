@@ -1,0 +1,103 @@
+---
+# Refuse a full restore that would drop wikis this instance has and the
+# snapshot does not, unless --allow-wiki-removal is given.
+#
+# Input: instance_path, _resolved_snapshot, allow_wiki_removal
+# Output:
+#   _restore_removed_wikis - IDs of the wikis the restore removes
+#   _restore_left_databases - their databases, which the restore does not touch
+
+- name: Check for this instance's wikis.yaml
+  ansible.builtin.stat:
+    path: "{{ instance_path }}/config/wikis.yaml"
+  register: _removed_wikis_stat
+
+- name: Read this instance's wikis.yaml
+  ansible.builtin.slurp:
+    src: "{{ instance_path }}/config/wikis.yaml"
+  register: _removed_wikis_current
+  when: _removed_wikis_stat.stat.exists
+
+# restic exits with 1 for a file the snapshot lacks, as for other errors.
+- name: Read the snapshot's wikis.yaml
+  ansible.builtin.include_tasks: >-
+    {{ canasta_root }}/roles/compose/tasks/run_backup.yml
+  vars:
+    backup_args:
+      - "dump"
+      - "{{ _resolved_snapshot }}"
+      - "/currentsnapshot/config/wikis.yaml"
+    backup_exit_codes: [0, 1]
+
+- name: Fail when the snapshot cannot be read
+  ansible.builtin.fail:
+    msg: >-
+      Could not read config/wikis.yaml from snapshot {{ _resolved_snapshot }}.
+      restic output: {{ _restic_result.stderr | trim }}
+  when:
+    - _restic_result.rc | int != 0
+    - "'not found in snapshot' not in _restic_result.stderr"
+
+- name: Compare the wikis
+  ansible.builtin.set_fact:
+    _removed_wikis_has_file: "{{ _restic_result.rc | int == 0 }}"
+    _removed_wikis_snapshot: "{{ _snapshot }}"
+    _removed_wikis_instance_valid: "{{ _instance is not none }}"
+    _restore_removed_wikis: >-
+      {{ (_instance or []) | backup_wiki_ids
+         | difference((_snapshot or []) | backup_wiki_ids) }}
+    _restore_left_databases: >-
+      {{ (_instance or []) | backup_databases_left(_snapshot or []) }}
+  vars:
+    _snapshot: "{{ _restic_result.stdout | backup_wikis }}"
+    _instance: >-
+      {{ (_removed_wikis_current.content | default('') | b64decode)
+         | backup_wikis }}
+
+- name: Refuse a snapshot whose wikis.yaml is broken
+  ansible.builtin.fail:
+    msg: >-
+      config/wikis.yaml in snapshot {{ _resolved_snapshot }} is not valid, so
+      a full restore could not finish. Restore single wikis from it with -w,
+      or use another snapshot.
+  when: _removed_wikis_snapshot is none
+
+- name: Refuse when this instance's wikis are unknown
+  ansible.builtin.fail:
+    msg: >-
+      This instance's config/wikis.yaml is not valid, so restore cannot tell
+      whether it has wikis that snapshot {{ _resolved_snapshot }} does not.
+      Such wikis would be removed. Correct the file, or add
+      --allow-wiki-removal and --skip-safety-backup to restore anyway; the
+      safety backup needs a valid file too.
+  when:
+    - not (_removed_wikis_instance_valid | bool)
+    - not (allow_wiki_removal | default(false) | bool)
+
+- name: Refuse to remove wikis
+  ansible.builtin.fail:
+    msg: |-
+      Snapshot {{ _resolved_snapshot }} does not have wiki(s) {{ _restore_removed_wikis | join(', ') }}, which this instance has.
+      {% if not (_removed_wikis_has_file | bool) %}
+      It has no config/wikis.yaml, so it names no wikis at all.
+      {% endif %}
+      A full restore would remove their settings, images and public assets, and leave any databases they have unused on the server.
+      To keep them, restore the wikis you need one at a time with -w.
+      To remove them, add --allow-wiki-removal.
+      {% if _removed_wikis_snapshot %}
+      If this is a new instance made for this snapshot, create it with a wiki ID from the snapshot ({{ _ids }}), or add the flag.
+      {% endif %}
+  vars:
+    _ids: "{{ _removed_wikis_snapshot | backup_wiki_ids | join(', ') }}"
+  when:
+    - _restore_removed_wikis | length > 0
+    - not (allow_wiki_removal | default(false) | bool)
+
+- name: Warn that wikis are removed
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: removing the settings, images and public assets of wiki(s)
+      {{ _restore_removed_wikis | join(', ') }}, which snapshot
+      {{ _resolved_snapshot }} does not have. Any databases they have stay on
+      the server: {{ _restore_left_databases | join(', ') }}.
+  when: _restore_removed_wikis | length > 0

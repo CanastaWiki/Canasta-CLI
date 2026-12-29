@@ -284,6 +284,10 @@
       {{ _restore_lacks_effect }}
   when: _restore_incomplete | bool
 
+- name: Refuse to drop wikis the snapshot lacks
+  ansible.builtin.include_tasks: _check_removed_wikis.yml
+  when: wiki is not defined
+
 - name: Note when this restore started
   ansible.builtin.set_fact:
     _restore_started_at: "{{ now(utc=true).strftime('%Y-%m-%dT%H:%M:%SZ') }}"
@@ -440,4 +444,9 @@
       This instance's copies of those databases, if any, were left as they
       were.
       {% endif %}
+      {% endif %}
+      {% if _restore_removed_wikis | default([]) | length > 0 %}
+      The snapshot does not have wiki(s)
+      {{ _restore_removed_wikis | join(', ') }}. Any databases they have stay
+      on the server: {{ _restore_left_databases | join(', ') }}.
       {% endif %}
