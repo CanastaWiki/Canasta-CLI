@@ -4,6 +4,8 @@
 # canasta.py before this playbook runs — see canasta.self_update_cli.
 # That keeps the running ansible-playbook process from holding a
 # stale ansible.cfg / module_utils path in memory across a pull.
+# Input: upgrade_skip_instances (optional: ids already on the major the CLI
+#        is about to move to, which this release must not touch)
 
 # Run by canasta.py before the CLI moves to a new major release.
 - name: Check the instances for the new major release
@@ -27,7 +29,15 @@
   vars:
     ansible_connection: local
     ansible_python_interpreter: "{{ ansible_playbook_python }}"
-  register: _upgrade_instances
+  register: _upgrade_registry
+
+- name: Leave out the instances already on the new major release
+  ansible.builtin.set_fact:
+    _upgrade_instances:
+      instances: >-
+        {{ _upgrade_registry.instances | dict2items
+           | rejectattr('key', 'in', upgrade_skip_instances | default([]))
+           | items2dict }}
 
 # Each iteration overwrites compose_command/inspect_command, so the
 # per-instance fallback cannot reference them: an instance with no
@@ -40,16 +50,21 @@
 
 # On each host, the instances that move behind the HAProxy edge move
 # together, before any of them upgrades. The plan leaves Kubernetes
-# instances out.
+# instances out. It covers the instances this upgrade leaves out too, since
+# they share the host's edge and its ports.
 - name: Group the instances by host
   ansible.builtin.set_fact:
     _edge_hosts: >-
       {{ _edge_hosts | default({})
          | combine({(item.value.host | default('localhost', true)): [item]},
                    list_merge='append') }}
-  loop: "{{ _upgrade_instances.instances | dict2items }}"
+  loop: "{{ _upgrade_registry.instances | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
+  when: >-
+    item.value.host | default('localhost', true) in
+    (_upgrade_instances.instances.values() | map(attribute='host', default='localhost')
+     | map('default', 'localhost', true) | list)
 
 - name: Report dry run
   when: dry_run | default(false) | bool
@@ -126,7 +141,9 @@
       vars:
         # A refused host is one failure but skips each of its instances.
         _upgrade_done: >-
-          {{ _upgrade_instances.instances | length - (_edge_refused | default([]) | length)
+          {{ _upgrade_instances.instances | length
+             - (_edge_refused | default([])
+                | intersect(_upgrade_instances.instances.keys() | list) | length)
              - (_upgrade_failures | default([]) | length) + (_edge_refusals | default(0) | int) }}
         _upgrade_staged_phrase: >-
           {{ 'is staged in its gitops repo and deploys'

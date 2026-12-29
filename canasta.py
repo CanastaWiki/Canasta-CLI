@@ -2596,16 +2596,22 @@ def before_major_upgrade(ansible_playbook, command_name, args, data, major):
     then back each one up unless --skip-backup is given.
 
     True when the move to `major` can go ahead. A dry run upgrades and
-    backs up nothing and only reports the checks.
+    backs up nothing and only reports the checks. Instances already on
+    `major` are left alone.
     """
     dry_run = getattr(args, "dry_run", False)
+    moved = check_newer_instances(major)
+    if moved:
+        print("Leaving instances already on %d.x as they are: %s"
+              % (major, ", ".join(moved)))
+    skip = _skip_instances(moved)
     if not dry_run:
         print("Upgrading the instances on this release before moving to %d.x..."
               % major)
         sys.stdout.flush()
         rc = subprocess.call(build_ansible_args(
             ansible_playbook, command_name, args, data,
-            extra={"upgrade_before_major": major}))
+            extra={"upgrade_before_major": major, **skip}))
         if rc != 0:
             print("The upgrade on this release failed, so the CLI did not "
                   "move to %d.x." % major, file=sys.stderr)
@@ -2614,7 +2620,7 @@ def before_major_upgrade(ansible_playbook, command_name, args, data, major):
     sys.stdout.flush()
     rc = subprocess.call(build_ansible_args(
         ansible_playbook, command_name, args, data,
-        extra={"upgrade_preflight_major": major}))
+        extra={"upgrade_preflight_major": major, **skip}))
     if rc != 0 or dry_run:
         return rc == 0
     if not getattr(args, "skip_backup", False):
@@ -2622,7 +2628,7 @@ def before_major_upgrade(ansible_playbook, command_name, args, data, major):
         sys.stdout.flush()
         rc = subprocess.call(build_ansible_args(
             ansible_playbook, command_name, args, data,
-            extra={"upgrade_backup_major": major}))
+            extra={"upgrade_backup_major": major, **skip}))
         if rc != 0:
             print("A backup failed, so the CLI did not move to %d.x." % major,
                   file=sys.stderr)
@@ -2652,11 +2658,20 @@ def _release_version(image):
     return version
 
 
-def check_newer_instances():
+def _skip_instances(ids):
+    """The extra vars that make upgrade.yml leave `ids` alone."""
+    return {"upgrade_skip_instances": ids} if ids else {}
+
+
+def check_newer_instances(moving_to=None):
     """Stop an upgrade by a CLI that targets an older Canasta release than an
     instance runs. Its upgrade would move the instance back to that release,
     whose MediaWiki and extensions cannot be trusted with a database the
-    newer release already updated. Going back is a restore."""
+    newer release already updated. Going back is a restore.
+
+    Before a move to the major `moving_to`, an instance already on that
+    major does not stop the others from getting there. Returns the ids of
+    those instances, which this CLI must leave alone."""
     # From 5.0.0 on the CLI's own version is its target.
     for name in ("CANASTA_VERSION", "VERSION"):
         try:
@@ -2666,21 +2681,26 @@ def check_newer_instances():
         except OSError:
             continue
     else:
-        return
+        return []
     target_version = _release_version("ghcr.io/canastawiki/canasta:" + target)
     if target_version is None:
-        return
+        return []
     newer = []
+    moved = []
     instances = _read_registry(get_config_file_path())
     for iid in sorted(instances):
         inst = instances[iid]
         image = _read_env_file(inst.get("path", ""),
                                inst.get("host") or "localhost").get("CANASTA_IMAGE", "")
         version = _release_version(image)
-        if version is not None and version > target_version:
+        if version is None or version <= target_version:
+            continue
+        if moving_to is not None and version[0] >= moving_to:
+            moved.append(iid)
+        else:
             newer.append("  %s: %s" % (iid, image))
     if not newer:
-        return
+        return moved
     print("Error: these instances run a newer Canasta release than this CLI "
           "targets (%s):\n%s\nUpgrading them would move them back to %s. No "
           "instance was upgraded. Upgrade them with the CLI release they came "
@@ -3070,14 +3090,24 @@ def main():
             sys.exit(0 if before_major_upgrade(
                 ansible_playbook, command_name, args, data,
                 step_major) else 1)
+        checked_majors = []
+
+        def before_major(major):
+            checked_majors.append(major)
+            return before_major_upgrade(
+                ansible_playbook, command_name, args, data, major)
+
         self_update_cli(
             dev=getattr(args, "dev", False),
             allow_major=getattr(args, "allow_major", False),
             dry_run=getattr(args, "dry_run", False),
-            before_major=lambda major: before_major_upgrade(
-                ansible_playbook, command_name, args, data, major),
+            before_major=before_major,
         )
-        check_newer_instances()
+        # Only a dry run is still here after checking for a new major.
+        skip = _skip_instances(check_newer_instances(*checked_majors))
+        if skip:
+            ansible_args = build_ansible_args(
+                ansible_playbook, command_name, args, data, extra=skip)
 
     sys.stdout.flush()
     sys.stderr.flush()

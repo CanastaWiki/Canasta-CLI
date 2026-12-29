@@ -3,7 +3,7 @@
 # canasta.py runs this after the preflight passes, unless --skip-backup is
 # given, and moves the CLI only if every backup succeeds. The preflight has
 # already refused an instance with no backup repository.
-# Input: upgrade_backup_major
+# Input: upgrade_backup_major, upgrade_skip_instances
 
 - name: Get all instances for the backup
   canasta_registry:
@@ -24,7 +24,9 @@
   ansible.builtin.include_role:
     name: backup
     tasks_from: create.yml
-  loop: "{{ _major_backup_instances.instances | dict2items }}"
+  loop: >-
+    {{ _major_backup_instances.instances | dict2items
+       | rejectattr('key', 'in', upgrade_skip_instances | default([])) | list }}
   loop_control:
     loop_var: _inst
     label: "{{ _inst.key }}"
