@@ -1,5 +1,6 @@
 """In-process tests for canasta.py main(): dispatch, exits and prompts."""
 
+import json
 import os
 import sys
 
@@ -56,6 +57,17 @@ def harness(monkeypatch, tmp_path):
     monkeypatch.setattr(canasta.os, "execvp", fake_execvp)
     monkeypatch.setattr(canasta, "self_update_cli", lambda **kw: None)
     return h
+
+
+def _register(config_dir, **releases):
+    instances = {}
+    for iid, release in releases.items():
+        path = config_dir / iid
+        path.mkdir()
+        (path / ".env").write_text(
+            "CANASTA_IMAGE=ghcr.io/canastawiki/canasta:%s\n" % release)
+        instances[iid] = {"path": str(path), "host": "localhost"}
+    (config_dir / "conf.json").write_text(json.dumps({"Instances": instances}))
 
 
 def _run(monkeypatch, argv):
@@ -327,6 +339,68 @@ class TestUpgradeSelfUpdate:
             assert marker.read_text() == "5\n"
         else:
             assert not marker.exists()
+
+    def test_before_major_leaves_an_instance_on_the_new_major_alone(
+            self, monkeypatch, capsys, tmp_path):
+        monkeypatch.setenv("CANASTA_CONFIG_DIR", str(tmp_path))
+        _register(tmp_path, new="6.0.0", old="5.0.0")
+        built = []
+        monkeypatch.setattr(
+            canasta, "build_ansible_args",
+            lambda pb, name, args, data, extra=None: built.append(extra) or [name])
+        monkeypatch.setattr(canasta.subprocess, "call", lambda argv: 0)
+        args = type("A", (), {"dry_run": False, "skip_backup": False})()
+        assert canasta.before_major_upgrade("ap", "upgrade", args, {}, 6) is True
+        assert [e["upgrade_skip_instances"] for e in built] == [["new"]] * 3
+        assert "already on 6.x as they are: new\n" in capsys.readouterr().out
+
+    @pytest.mark.parametrize("held,ok", [("new", True), ("old", False)])
+    def test_before_major_does_not_wait_for_an_instance_it_leaves_alone(
+            self, monkeypatch, tmp_path, held, ok):
+        monkeypatch.setenv("CANASTA_CONFIG_DIR", str(tmp_path))
+        _register(tmp_path, new="6.0.0", old="5.0.0")
+
+        def take(inst, action, need_host=True):
+            if inst["id"] == held:
+                raise canasta.LockRefused("a backup is running")
+            return os.open(os.devnull, os.O_RDONLY)
+
+        built = []
+        monkeypatch.setattr(canasta, "take_instance_lock", take)
+        monkeypatch.setattr(
+            canasta, "build_ansible_args",
+            lambda pb, name, args, data, extra=None: built.append(extra) or [name])
+        monkeypatch.setattr(canasta.subprocess, "call", lambda argv: 0)
+        args = type("A", (), {"dry_run": False, "skip_backup": False})()
+        if ok:
+            assert canasta.before_major_upgrade("ap", "upgrade", args, {}, 6)
+        else:
+            with pytest.raises(SystemExit):
+                canasta.before_major_upgrade("ap", "upgrade", args, {}, 6)
+        assert built[0]["upgrade_busy"] == (
+            {} if ok else {"old": "a backup is running"})
+
+    def test_a_native_dry_run_leaves_them_out_of_its_report(
+            self, harness, monkeypatch, tmp_path):
+        _register(tmp_path, new="6.0.0", old="5.0.0")
+        extras = []
+
+        def build(playbook, name, args, data, extra=None):
+            extras.append(extra)
+            return [playbook]
+
+        monkeypatch.setattr(canasta, "build_ansible_args", build)
+        monkeypatch.setattr(canasta, "before_major_upgrade", lambda *a: True)
+        monkeypatch.setattr(canasta, "self_update_cli",
+                            lambda **kw: kw["before_major"](6))
+        assert _run(monkeypatch,
+                    ["upgrade", "--allow-major", "--dry-run"]) == "exec"
+        assert extras[-1] == {"upgrade_skip_instances": ["new"]}
+
+    def test_a_plain_upgrade_still_refuses_them(
+            self, harness, monkeypatch, tmp_path):
+        _register(tmp_path, new="6.0.0", old="5.0.0")
+        assert _run(monkeypatch, ["upgrade"]) == 1
 
     @pytest.mark.parametrize("passed,code", [(True, 0), (False, 1)])
     def test_the_docker_step_only_checks_and_backs_up(

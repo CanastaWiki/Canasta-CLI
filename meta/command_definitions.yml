@@ -1012,6 +1012,9 @@ commands:
       `--dry-run --allow-major` runs the checks of the installed version and
       changes nothing.
 
+      An instance already on a release of the new major is left as it is:
+      this release neither upgrades, checks nor backs it up.
+
       Once nothing stops the move, every instance is backed up with
       `canasta backup create`, tagged `before-<major>.x`, and the CLI moves
       only if every backup succeeds. An instance with no backup repository

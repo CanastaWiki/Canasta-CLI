@@ -89,3 +89,25 @@ def test_without_canasta_version_the_cli_version_is_the_target(
     cli(VERSION="5.0.0")
     register(site=image)
     assert _check() == code
+
+
+def test_before_a_major_move_an_instance_already_there_is_left_alone(setup):
+    cli, register = setup
+    cli(VERSION="5.2.0")
+    register(new="ghcr.io/canastawiki/canasta:6.0.0",
+             rc="ghcr.io/canastawiki/canasta:6.0.0-rc.1",
+             old="ghcr.io/canastawiki/canasta:5.1.0",
+             custom="example.com/mywiki:6.0.0")
+    assert canasta.check_newer_instances(6) == ["new", "rc"]
+
+
+def test_before_a_major_move_a_newer_release_of_this_line_still_stops_it(
+        setup, capsys):
+    cli, register = setup
+    cli(VERSION="5.2.0")
+    register(new="ghcr.io/canastawiki/canasta:6.0.0",
+             ahead="ghcr.io/canastawiki/canasta:5.2.1")
+    with pytest.raises(SystemExit):
+        canasta.check_newer_instances(6)
+    err = capsys.readouterr().err
+    assert "ahead:" in err and "new:" not in err
