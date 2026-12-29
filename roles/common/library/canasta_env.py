@@ -128,7 +128,7 @@ def run_module():
 
     # Read existing content
     if os.path.exists(path):
-        with open(path, "r") as f:
+        with open(path, "r", encoding="utf-8") as f:
             content = f.read()
     else:
         content = ""

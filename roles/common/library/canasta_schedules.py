@@ -91,7 +91,7 @@ def _read_schedules(module, instance_path):
     path = _schedules_path(instance_path)
     if not os.path.exists(path):
         return {}
-    with open(path) as handle:
+    with open(path, encoding="utf-8") as handle:
         text = handle.read()
     try:
         return parse(text)
@@ -121,7 +121,7 @@ def _read_crontab(module, crontab_file, required):
     if crontab_file:
         if not os.path.exists(crontab_file):
             return "", True
-        with open(crontab_file) as handle:
+        with open(crontab_file, encoding="utf-8") as handle:
             return handle.read(), True
     binary = module.get_bin_path("crontab")
     if not binary:

@@ -202,7 +202,7 @@ def _read_instance_file(path, host, relpath):
     file_path = os.path.join(path, relpath)
     if _is_localhost(host):
         try:
-            with open(file_path) as f:
+            with open(file_path, encoding="utf-8") as f:
                 return f.read()
         except OSError:
             return ""
