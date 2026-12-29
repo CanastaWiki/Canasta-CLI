@@ -166,13 +166,13 @@
 # rate keeps a multi-hour run's log small; one line per 20 seconds is
 # enough to tell a working backup from a stalled one.
 #
-# Only backup and restore get a log: they are the long ones, and a
-# snapshot listing in backup.log buries what the file is read for.
+# Only backup, restore and a full read get a log: they are the long ones,
+# and a snapshot listing in backup.log buries what the file is read for.
 - name: Decide where this restic run is logged
   ansible.builtin.set_fact:
     _backup_tee: >-
       {{ ('| tee -a ' + instance_path + '/backup.log')
-         if (backup_args | intersect(['backup', 'restore'])) else '' }}
+         if (backup_args | intersect(['backup', 'restore', '--read-data'])) else '' }}
 
 - name: Run restic and hand the repo back to its owner
   block:

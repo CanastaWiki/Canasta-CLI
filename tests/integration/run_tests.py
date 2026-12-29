@@ -2838,7 +2838,25 @@ def test_backup_advanced(inst):
     assert "snap2" in output, "snap2 not found in list output"
 
     print("Checking repository integrity...")
-    inst.run_ok("backup", "check", "-i", inst.id)
+    inst.run_ok("backup", "check", "-i", inst.id, "--read-data")
+
+    def on_largest_data_file(script):
+        subprocess.run(
+            [container_runtime(), "run", "--rm", "-v", "%s:/repo" % backup_dir,
+             "--entrypoint", "sh", restic_image(), "-ec",
+             "f=$(find /repo/data -type f -exec ls -S {} + | head -n 1); "
+             + script],
+            check=True)
+
+    print("Checking it with a damaged data file...")
+    on_largest_data_file(
+        "cp $f /repo/intact; "
+        "printf damaged | dd of=$f bs=1 seek=1000 conv=notrunc")
+    output = inst.run_quiet("backup", "check", "-i", inst.id)
+    assert "stored data was not read" in output, output
+    output, rc = inst.run("backup", "check", "-i", inst.id, "--read-data")
+    assert rc != 0 and "repository contains errors" in output, output
+    on_largest_data_file("mv /repo/intact $f")
 
     print("Purging older snapshots (keep last 1)...")
     inst.run_ok(

@@ -48,3 +48,9 @@ What Canasta guarantees, and why where that is not obvious. A change that breaks
 - A stale lock that a killed restic left in the repository does not stop later runs. A command that finds the repository locked runs `restic unlock`, which removes only locks restic considers stale, and tries once more. A lock that is in use still refuses it.
 - When a stale lock cannot be removed, the error says that the repository's credentials need permission to delete. Backups can go on working without that permission while every purge fails.
 - A restic command that succeeds but writes to standard error, for example because it could not remove its own lock, is shown with a warning and still exits with 0. A lock left behind gets the same note about permission to delete, so the operator learns of it from the backup that left it, not from a later failed purge.
+
+## Check
+
+- `backup check` does not read the stored data unless `--read-data` is given, because that downloads the whole repository, which can take hours and cost money. It says that the data was not read, so that a passing check is not taken for proof that a backup can be restored.
+- Either form exits non-zero and shows restic's explanation when restic finds an error.
+- It takes no instance lock, but restic locks the repository exclusively for as long as it runs. A backup, purge, restore or listing that starts meanwhile fails, naming that lock. Nothing in the CLI limits how long a check may run.
