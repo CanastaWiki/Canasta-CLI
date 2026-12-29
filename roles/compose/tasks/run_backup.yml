@@ -230,6 +230,7 @@
               "to remove locks and to purge." >&2
             exit 11
           }
+          echo "A stale lock was removed, and restic ran again." >&2
           restic {{ backup_args | map('quote') | join(' ') }} {{ _backup_tee }}
         chdir: "{{ instance_path }}"
       args:
@@ -249,6 +250,31 @@
           {{ (' restic output: ' ~ (_compose_restic_result.stderr | trim))
              if (_compose_restic_result.stderr | default('') | trim) else '' }}
       when: _compose_restic_result.rc not in (backup_exit_codes | default([0]))
+
+    # restic can exit with 0 and still report a problem on standard
+    # error. The one that matters most is a lock it could not remove
+    # after the run: credentials that cannot delete leave one behind on
+    # every run, and the first sign is a purge that fails on it. A
+    # scheduled backup's output goes to backup.log, so the warning is
+    # there too. Standard output, which callers parse, is not touched.
+    - name: Warn when restic succeeds with warnings
+      ansible.builtin.debug:
+        msg: >-
+          {{ ['Warning: restic ' ~ _restic_command ~ ' succeeded, but reported:']
+             + (_compose_restic_result.stderr | trim).splitlines()
+             + ([_restic_delete_hint] if _restic_lock_left | bool else []) }}
+      vars:
+        _restic_commands: [backup, restore, snapshots, init, forget, prune,
+                           check, diff, ls, unlock, dump, stats, tag, find]
+        _restic_command: "{{ backup_args | select('in', _restic_commands) | first | default('') }}"
+        _restic_lock_left: >-
+          {{ _compose_restic_result.stderr is search('error while unlocking|Remove.<lock/') }}
+        _restic_delete_hint: >-
+          The repository's credentials need permission to delete,
+          to remove locks and to purge.
+      when:
+        - _compose_restic_result.rc == 0
+        - _compose_restic_result.stderr | default('') | trim | length > 0
 
     - name: Set restic result from Compose
       ansible.builtin.set_fact:

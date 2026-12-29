@@ -30,6 +30,15 @@ def _vcl_sub(name):
     return vcl[start:end]
 
 
+def test_a_stopped_web_container_is_given_up_on_quickly():
+    with open(VCL) as f:
+        vcl = f.read()
+    backend = vcl[vcl.index("backend default {"):]
+    backend = backend[:backend.index("}")]
+    assert ".connect_timeout = 5s;" in backend
+    assert ".first_byte_timeout = 120s;" in backend
+
+
 def test_vcl_imports_std():
     with open(VCL) as f:
         vcl = f.read()

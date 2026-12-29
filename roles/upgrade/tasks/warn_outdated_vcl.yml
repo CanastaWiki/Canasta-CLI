@@ -1,0 +1,39 @@
+---
+# Warn when config/default.vcl does not serve the maintenance pages. The
+# file is the operator's, so the upgrade never changes it, and creating
+# hold.html would then leave the wikis open without any sign of it.
+#
+# Looks for the page paths rather than comparing with the template, so a
+# customized file that serves the pages gives no warning.
+# Input: instance_id, instance_path
+
+- name: Read the Varnish flag for the default.vcl check
+  canasta_env:
+    path: "{{ instance_path }}/.env"
+    state: read
+    key: CANASTA_ENABLE_VARNISH
+  register: _vcl_varnish_flag
+
+- name: Read config/default.vcl
+  ansible.builtin.slurp:
+    src: "{{ instance_path }}/config/default.vcl"
+  register: _vcl_file
+  failed_when: false
+
+- name: Warn that config/default.vcl does not serve the maintenance pages
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: config/default.vcl of instance '{{ instance_id }}' predates
+      the maintenance pages, so Varnish ignores config/maintenance/50x.html
+      and hold.html. See what changed with 'canasta config refresh-template
+      config/default.vcl -i {{ instance_id }}'; add --apply to replace the
+      file, including any edits of yours, then run
+      'canasta restart -i {{ instance_id }}'.
+  when:
+    - _vcl_varnish_flag.value | default('true', true) | lower == 'true'
+    - _vcl_file.content is defined
+    - >-
+      _vcl_text is not search('(?m)^[^#\n]*/etc/varnish/maintenance/50x\.html')
+      or _vcl_text is not search('(?m)^[^#\n]*/etc/varnish/maintenance/hold\.html')
+  vars:
+    _vcl_text: "{{ _vcl_file.content | b64decode }}"
