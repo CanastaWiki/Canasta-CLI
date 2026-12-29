@@ -129,7 +129,8 @@ class TestFailedRestoreClearsANoChangeMarker:
             phase_now = _render(report["vars"]["_restore_failed_phase"],
                                 _restore_marker_at_failure=marker)
             msg = _render(report["ansible.builtin.fail"]["msg"],
-                          _restore_failed_phase=phase_now)
+                          _restore_failed_phase=phase_now,
+                          _restore_failed_unchanged=False)
             assert expected in msg, (phase, msg)
 
 

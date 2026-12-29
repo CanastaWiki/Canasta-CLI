@@ -39,6 +39,39 @@
       it completes.
   when: _restore_prior_marker.content is defined
 
+- name: Note how far the interrupted restore got
+  ansible.builtin.set_fact:
+    _restore_prior_phase: >-
+      {{ (_restore_prior_marker.content | default('') | b64decode)
+         | regex_findall('(?m)^phase: (.*)$') | first | default('') }}
+    _restore_prior_wiki: >-
+      {{ (_restore_prior_marker.content | default('') | b64decode)
+         | regex_findall('(?m)^wiki: (.*)$') | first | default('') }}
+    _restore_prior_snapshot: >-
+      {{ (_restore_prior_marker.content | default('') | b64decode)
+         | regex_findall('(?m)^snapshot: (.*)$') | first | default('') }}
+
+# It would clear the marker when it completes, and the rest of the instance
+# would still be half restored.
+- name: Refuse a single-wiki restore that would not complete the interrupted one
+  ansible.builtin.fail:
+    msg: >-
+      The interrupted restore covered {{ _covered }}, so restoring only wiki
+      '{{ wiki }}' would not complete it. Nothing was changed. Complete it
+      first with '{{ _complete_command }}'.
+  vars:
+    _prior_was_full: "{{ _restore_prior_wiki == '(all wikis)' }}"
+    _covered: >-
+      {{ 'all wikis' if _prior_was_full | bool
+         else "wiki '" ~ _restore_prior_wiki ~ "'" }}
+    _complete_command: >-
+      {{ 'canasta backup restore -i ' ~ instance_id ~ ' -s ' ~ _restore_prior_snapshot
+         ~ ('' if _prior_was_full | bool else ' -w ' ~ _restore_prior_wiki) }}
+  when:
+    - wiki is defined
+    - _restore_prior_phase in ['files', 'databases']
+    - _restore_prior_wiki != wiki
+
 # MariaDB only applies the root password when the data directory is first
 # initialized, so the volume keeps this host's. A restore killed between
 # replacing .env with the snapshot's and writing that password back leaves
@@ -292,10 +325,14 @@
   ansible.builtin.set_fact:
     _restore_started_at: "{{ now(utc=true).strftime('%Y-%m-%dT%H:%M:%SZ') }}"
 
+# The marker of an interrupted restore stays until this one changes something.
+# Until then the instance is still what that restore left, and a marker
+# that says "starting" would be removed if this one fails.
 - name: Mark the restore as in flight
   ansible.builtin.include_tasks: _restore_marker.yml
   vars:
     restore_marker_phase: starting
+  when: _restore_prior_phase in ['', 'starting']
 
 # Outside config/, which the restore replaces wholesale, and outside the set
 # of names the snapshot carries — so the copy that overwrites .env cannot
@@ -371,6 +408,15 @@
           {% if _restore_failed_phase == 'starting' -%}
           The restore failed before changing anything (see the error above);
           this instance is as it was.
+          {%- elif _restore_failed_unchanged -%}
+          The restore failed before changing anything (see the error above).
+          This instance is still as the earlier, interrupted restore left it.
+          {% if _restore_failed_phase in ['restart-failed', 'backup-schedule'] -%}
+          Its data is in place: finish it with
+          'canasta start -i {{ instance_id }}'.
+          {%- else -%}
+          Run the restore again to complete it.
+          {%- endif %}
           {%- elif _restore_failed_phase -%}
           The restore failed partway through, in its {{ _restore_failed_phase }}
           phase (see the error above). Run the restore again to complete it.
@@ -381,6 +427,10 @@
         _restore_failed_phase: >-
           {{ (_restore_marker_at_failure.content | default('') | b64decode)
              | regex_findall('(?m)^phase: (.*)$') | first | default('') }}
+        _restore_failed_unchanged: >-
+          {{ _restore_marker_at_failure.content is defined
+             and _restore_marker_at_failure.content
+                 == _restore_prior_marker.content | default('') }}
 
 # Everything above this point is the restore proper: the snapshot's files
 # and databases are already in place once it completes. A failure in the

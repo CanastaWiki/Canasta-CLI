@@ -24,6 +24,7 @@ What Canasta guarantees, and why where that is not obvious. A change that breaks
 
 - A restore that is refused, or that fails before it starts copying files, leaves the instance as it was.
 - An interrupted restore shows in `canasta list` and `canasta status`. Running the restore again completes it. Once the files and databases are in place, `canasta start` does.
+- An interrupted restore stays on record until another one completes it. One that fails or is killed before it changes anything leaves the earlier record, and the backup schedule and database password that were set aside, as they are. A `-w` restore is refused when the interrupted one covered other wikis and had begun to replace files or databases, because it would leave those half restored and clear the record.
 - The host keeps its own database passwords and accounts, because they belong to its database server, which a restore does not replace. It keeps its own backup schedule. It keeps its `my.cnf` when the snapshot comes from another host, because that file is sized for the host's memory.
 - `-w` changes only that wiki's databases, settings, images and public assets.
 - A full restore refuses to remove wikis without `--allow-wiki-removal`. It compares the wiki IDs in the instance's `config/wikis.yaml` with the snapshot's, before the safety snapshot is taken, and names the wikis the snapshot lacks. With the flag it names their databases, which it leaves on the server.

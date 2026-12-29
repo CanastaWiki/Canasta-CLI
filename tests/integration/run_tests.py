@@ -1620,6 +1620,22 @@ def test_backup_overlap(inst):
     refused("did not finish", 2,
             "backup", "create", "-i", inst.id, "-t", "half")
 
+    print("Retrying it with a restore that fails before changing anything...")
+    # Its safety snapshot cannot hold this file (see test_backup_incomplete).
+    unreadable = os.path.join(path, "sidecars")
+    assert not os.path.lexists(unreadable)
+    os.symlink("/sys/module/printk", unreadable)
+    output, rc = inst.run("backup", "restore", "-i", inst.id, "-s", good)
+    os.remove(unreadable)
+    assert rc != 0 and "interrupted restore left it" in " ".join(
+        output.split()), output
+    status = inst.run_quiet("status", "-i", inst.id)
+    assert "INTERRUPTED" in status and "phase: databases" in status, status
+    refused("did not finish", 2,
+            "backup", "create", "-i", inst.id, "-t", "half")
+    refused("would not complete it", 2, "backup", "restore", "-i", inst.id,
+            "-s", good, "-w", "main", "--skip-safety-backup")
+
     print("Finishing it with a second restore...")
     inst.run_ok("backup", "restore", "-i", inst.id, "-s", good,
                 "--skip-safety-backup")
