@@ -6,6 +6,7 @@ native self-update's major cap and the checks and backups of
 """
 
 import os
+import shutil
 import subprocess
 from urllib.parse import urlparse
 
@@ -187,3 +188,33 @@ class TestDevStaysWithinTheMajor:
         assert "stays within the installed major" in err
         assert not any(urlparse(u).path.endswith("/canasta-docker")
                        for u in urls)
+
+
+@pytest.mark.parametrize("args", [
+    [], ["--allow-major"], ["--allow-major", "--skip-backup"], ["--dev"]])
+def test_after_updating_itself_the_wrapper_names_the_same_command(
+        stubs, tmp_path, args):
+    """The run after it needs the same options: without --allow-major it
+    stays on this major, and without --dev it leaves the channel."""
+    bin_dir, _ = stubs
+    with open(os.path.join(bin_dir, "curl"), "w") as f:
+        f.write('#!/bin/sh\n'
+                'case "$*" in *api.github.com*) printf \'%s\' "$TAGS_JSON" ;;\n'
+                '  */main/VERSION) echo 4.35.0 ;;\n'
+                '  *) while [ "$1" != -o ]; do shift; done\n'
+                '     echo "# new wrapper" > "$2" ;; esac\n')
+    wrapper = tmp_path / "canasta-docker"
+    shutil.copy(WRAPPER, wrapper)
+    config = tmp_path / "config"
+    config.mkdir()
+    (config / "cli_image_tag").write_text("4.34.1\n")
+    env = dict(os.environ, CANASTA_CONFIG_DIR=str(config), TAGS_JSON=TAGS_JSON,
+               PATH=bin_dir + os.pathsep + os.environ["PATH"])
+    env.pop("CANASTA_DOCKER_DRY_RUN", None)
+    result = subprocess.run([str(wrapper), "upgrade"] + args, env=env,
+                            cwd=str(tmp_path), capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert wrapper.read_text() == "# new wrapper\n"
+    assert result.stdout.splitlines()[-1] == (
+        "Wrapper updated. Run 'canasta %s' again to finish."
+        % " ".join(["upgrade"] + args))
