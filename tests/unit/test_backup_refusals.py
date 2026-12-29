@@ -95,6 +95,7 @@ class TestAnUnfinishedRestore:
         assert rc != 0, out
         assert "a restore of instance 'mysite' did not finish" in out
         assert "canasta backup restore -i mysite -s abc12345'" in out
+        assert "canasta start -i mysite --force'" in out
 
     def test_a_single_wiki_restore_is_repeated_for_that_wiki(self, tmp_path):
         """Without -w it would replace the whole instance."""
@@ -102,7 +103,8 @@ class TestAnUnfinishedRestore:
         assert rc != 0, out
         assert "canasta backup restore -i mysite -s abc12345 -w docs'" in out
 
-    @pytest.mark.parametrize("phase", ["restart-failed", "backup-schedule"])
+    @pytest.mark.parametrize("phase", [
+        "restart-failed", "backup-schedule", "accepted"])
     def test_a_restore_with_its_data_in_place_is_finished_by_start(
             self, tmp_path, phase):
         rc, out = self._run(tmp_path, phase)
@@ -172,8 +174,8 @@ class TestLeftoverWork:
     def test_restore_checks_before_it_changes_anything(self):
         path = os.path.join(BACKUP, "restore.yml")
         assert "_refuse_leftover_work.yml" in _includes(path)
-        refuse = _includes(path).index("_refuse_leftover_work.yml")
-        assert refuse < _names(path).index("Put the parked database password back in .env")
+        assert (_includes(path).index("_refuse_leftover_work.yml")
+                < _includes(path).index("_recover_dbpass.yml"))
 
     def test_dumps_and_imports_hold_the_work_lock(self):
         for name, task_name in (

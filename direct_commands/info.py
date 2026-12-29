@@ -407,8 +407,11 @@ def _print_restore_marker(marker):
     # runs on the next successful start or restart.
     restored = re.search(r"(?m)^phase: (restart-failed|backup-schedule)$",
                          marker)
+    accepted = re.search(r"(?m)^phase: accepted$", marker)
     if restored:
         print("Restore:      UNFINISHED — the snapshot's data is in place")
+    elif accepted:
+        print("Restore:      INTERRUPTED — accepted as it is")
     else:
         print("Restore:      INTERRUPTED — this instance is running on "
               "half-applied configuration")
@@ -416,10 +419,12 @@ def _print_restore_marker(marker):
         if line.startswith("#"):
             continue
         print("  %s" % line)
-    if restored:
+    if restored or accepted:
         print("  Run 'canasta start' to finish it.")
     else:
-        print("  Re-run 'canasta backup restore' to finish it.")
+        print("  Re-run 'canasta backup restore' to finish it. If no restore "
+              "can,")
+        print("  accept the instance as it is with 'canasta start --force'.")
 
 
 def _print_unfinished_pull(inst_id, path, host):

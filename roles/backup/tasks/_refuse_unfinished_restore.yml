@@ -18,10 +18,14 @@
       {% if _unfinished_marker is search('(?m)^phase: (restart-failed|backup-schedule)$') %}
       Its data is in place. Finish it with
       'canasta start -i {{ instance_id }}', then try again.
+      {% elif _unfinished_marker is search('(?m)^phase: accepted$') %}
+      The instance was accepted as it is. Finish that with
+      'canasta start -i {{ instance_id }}', then try again.
       {% else %}
       The instance may be half restored. Run the restore again with
       'canasta backup restore -i {{ instance_id }} -s {{ _unfinished_snapshot }}{{ _unfinished_wiki }}',
-      then try again.
+      then try again. If no restore can complete it, accept the instance as it
+      is with 'canasta start -i {{ instance_id }} --force'.
       {% endif %}
   vars:
     _unfinished_marker: "{{ _unfinished_restore.content | b64decode }}"

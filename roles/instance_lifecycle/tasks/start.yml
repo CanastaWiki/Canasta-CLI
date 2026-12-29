@@ -1,6 +1,8 @@
 ---
 # Start a Canasta instance.
 # Input: id (optional)
+#        start_accepts_restore (bool, optional) - accept an instance as an
+#          unfinished restore left it
 
 # Top-level callers (`playbooks/start.yml`) need this; nested callers
 # already passed through resolve_instance.yml or canasta create's
@@ -9,6 +11,10 @@
 - name: Resolve instance (skip if caller already resolved it)
   ansible.builtin.include_tasks: "{{ canasta_root }}/roles/common/tasks/resolve_instance.yml"
   when: instance_path is not defined
+
+- name: Accept the instance as an unfinished restore left it
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/backup/tasks/_accept_restore.yml"
+  when: start_accepts_restore | default(false) | bool
 
 - name: Start containers
   ansible.builtin.include_role:
