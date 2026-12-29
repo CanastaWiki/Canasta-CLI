@@ -715,8 +715,16 @@ def ensure_certificates(run, inspect, edge_dir, certificates, instances):
         if entry["mode"] != "custom":
             continue
         src = os.path.join(paths[entry["instance"]], "config", "certs")
-        parts = [_read(os.path.join(src, entry["cert"])),
-                 _read(os.path.join(src, entry["key"]))]
+        try:
+            parts = [_read(os.path.join(src, entry["cert"])),
+                     _read(os.path.join(src, entry["key"]))]
+        except NotUtf8Error as exc:
+            raise EdgeError(
+                "Instance '%s': TLS_MODE is 'custom' but %s is not PEM text "
+                "(byte 0x%02x at position %d). The certificate and the key "
+                "must be PEM files; a DER file can be converted with openssl."
+                % (entry["instance"], os.path.relpath(exc.path, paths[entry["instance"]]),
+                   exc.byte, exc.position))
         if None in parts:
             raise EdgeError(
                 "Instance '%s': TLS_MODE is 'custom' but %s or %s is "
@@ -771,7 +779,7 @@ def validate(run, inspect, edge_dir, files):
                 content = re.sub(r"bind fd@(\d+)",
                                  lambda m: "bind 127.0.0.1:%d" % (18000 + int(m.group(1))),
                                  content)
-            with open(os.path.join(stage, name), "w") as handle:
+            with open(os.path.join(stage, name), "w", encoding="utf-8") as handle:
                 handle.write(content)
         # The certificates are mounted over this; Docker cannot create the
         # mount point inside a read-only mount.
@@ -1021,7 +1029,7 @@ def _sync(run, inspect, edge_dir, instance_id, instance_path, member):
     try:
         return _sync_edge(run, inspect, edge_dir, instance_id, instance_path,
                           member, result)
-    except EdgeError as exc:
+    except (EdgeError, NotUtf8Error) as exc:
         # The edge keeps serving its last good configuration, which still
         # routes every instance it did; the caller decides when to fail.
         result.update(error=str(exc), reload=False, acme=False,

@@ -28,8 +28,10 @@ class NotUtf8Error(ValueError):
 
     def __init__(self, path, exc):
         self.path = path
+        self.byte = exc.object[exc.start]
+        self.position = exc.start
         self.problem = "is not valid UTF-8 (byte 0x%02x at position %d). Save it as UTF-8." % (
-            exc.object[exc.start], exc.start)
+            self.byte, self.position)
         super().__init__("%s %s" % (path, self.problem))
 
 
@@ -54,7 +56,7 @@ def write_if_changed(path, content, mode=0o644, make_dirs=False):
     if make_dirs:
         os.makedirs(directory, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=directory, prefix=".tmp-")
-    with os.fdopen(fd, "w") as handle:
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
         handle.write(content)
     os.chmod(tmp, mode)
     os.rename(tmp, path)
@@ -75,7 +77,7 @@ def replace_file(path, content):
 
     fd, tmp = tempfile.mkstemp(dir=directory, prefix=".%s." % os.path.basename(path))
     try:
-        with os.fdopen(fd, "w") as handle:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(content)
             handle.flush()
             os.fsync(handle.fileno())
