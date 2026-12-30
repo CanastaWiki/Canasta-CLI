@@ -16,6 +16,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 
 import pytest
@@ -197,3 +198,43 @@ def test_a_lock_this_user_cannot_open_is_reported_without_a_traceback(registry, 
     err = capsys.readouterr().err
     assert "cannot open the instance lock %s" % lock in err
     assert "sudo chown" in err
+
+
+@pytest.fixture(params=[["delete"], ["remove", "--wiki", "docs"]],
+                ids=["delete", "remove"])
+def waiting(request, registry):
+    """A command that waits at its "Continue?" question."""
+    proc = subprocess.Popen(
+        [sys.executable, os.path.join(REPO_ROOT, "canasta.py")]
+        + request.param + ["--id", "demo"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, env=os.environ.copy())
+    # Ends the read below if the question never comes.
+    timer = threading.Timer(30, proc.kill)
+    timer.start()
+    asked = b""
+    while not asked.endswith(b"[y/N] "):
+        char = proc.stdout.read(1)
+        assert char, (asked + proc.stderr.read()).decode()
+        asked += char
+    timer.cancel()
+    yield proc
+    if proc.poll() is None:
+        proc.kill()
+    proc.communicate()
+
+
+def test_a_command_waiting_for_an_answer_does_not_hold_the_lock(waiting):
+    fd = _acquire("backup_create")
+    assert fd is not None
+    os.close(fd)
+
+
+def test_a_confirmed_command_is_refused_while_another_runs(waiting):
+    fd = _acquire("backup_create")
+    try:
+        _, err = waiting.communicate(b"y\n", timeout=30)
+    finally:
+        os.close(fd)
+    assert waiting.returncode == canasta.EXIT_INSTANCE_BUSY
+    assert b"a backup of instance 'demo' is in progress" in err

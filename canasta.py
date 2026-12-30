@@ -2339,12 +2339,13 @@ def main():
     refuse_kubernetes(command_name, cmd_def, args)
     run_preflight_checks(command_name, args)
 
+    # Before the lock, so that an unanswered question blocks no other command.
+    confirm_destructive_command(cmd_def, command_name, args)
+
     lock_fd = acquire_instance_lock(command_name, args)
 
     command_name, cmd_def = run_direct_path(
         command_name, cmd_def, cmd_index, args, lock_fd)
-
-    confirm_destructive_command(cmd_def, command_name, args)
 
     ansible_playbook = find_ansible_playbook()
     extra = {}
