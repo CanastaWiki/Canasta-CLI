@@ -10,6 +10,7 @@ import argparse
 import fcntl
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -28,7 +29,12 @@ HOLDER = r"""
 import argparse, os, sys
 sys.path.insert(0, %r)
 import canasta
-canasta.acquire_instance_lock(sys.argv[1], argparse.Namespace(id="demo"))
+import canasta_instance_lock
+canasta_instance_lock.HEARTBEAT = 1
+if sys.argv[1] == "upgrade":
+    locks = canasta.lock_for_upgrade(argparse.Namespace())
+else:
+    canasta.acquire_instance_lock(sys.argv[1], argparse.Namespace(id="demo"))
 print("locked", flush=True)
 os.execvp("sleep", ["sleep", "60"])
 """ % REPO_ROOT
@@ -72,9 +78,10 @@ def hold():
     """Start a run of `command` from the controller at `cfg`."""
     procs = []
 
-    def start(cfg, command):
+    def start(cfg, command, code=HOLDER):
         proc = subprocess.Popen(
-            [sys.executable, "-c", HOLDER, command], stdout=subprocess.PIPE,
+            [sys.executable, "-c", code, command], stdout=subprocess.PIPE,
+            stderr=open(str(cfg) + ".err", "w"),
             env=dict(os.environ, CANASTA_CONFIG_DIR=str(cfg),
                      CANASTA_HOST_NAME=cfg.name))
         procs.append(proc)
@@ -169,6 +176,100 @@ class TestARemoteInstance:
         proc.wait()
         assert _wait_free(inst)
 
+    @staticmethod
+    def _holder(inst):
+        """The process that holds the lock on the instance's host."""
+        return json.loads((inst / host_lock.HOST_LOCK).read_text())["pid"]
+
+    def test_a_lost_lock_is_taken_again(self, controllers, inst, hold):
+        proc = hold(controllers[0], "backup_restore")
+        first = self._holder(inst)
+        os.kill(first, signal.SIGKILL)
+        assert _wait_free(inst)
+        assert _wait(lambda: not _free(inst))
+        assert self._holder(inst) != first
+        time.sleep(2.5)
+        assert not _free(inst) and proc.poll() is None
+        proc.kill()
+        proc.wait()
+        assert _wait_free(inst)
+
+    def test_a_run_stops_when_another_command_has_its_lock(
+            self, controllers, inst, hold):
+        laptop, _ = controllers
+        proc = hold(laptop, "backup_restore")
+        fd = self._lose_to_a_backup(inst)
+        try:
+            assert proc.wait(timeout=15) == -signal.SIGTERM
+        finally:
+            os.close(fd)
+        err = (laptop.parent / "laptop.err").read_text()
+        assert "another command (backup, started 12:00 on wikihost)" in err
+        assert "This command stops" in err
+
+    def test_a_command_that_is_already_done_stops_the_run_too(
+            self, controllers, inst, hold):
+        laptop, _ = controllers
+        proc = hold(laptop, "backup_restore")
+        os.close(self._lose_to_a_backup(inst))
+        assert proc.wait(timeout=15) == -signal.SIGTERM
+        assert "another command (backup" in (
+            laptop.parent / "laptop.err").read_text()
+        assert _wait_free(inst)
+
+    def test_a_run_whose_messages_go_nowhere_stops_too(
+            self, controllers, inst, hold):
+        laptop, _ = controllers
+        os.symlink("/dev/full", str(laptop) + ".err")
+        proc = hold(laptop, "backup_restore")
+        fd = self._lose_to_a_backup(inst)
+        try:
+            assert proc.wait(timeout=15) == -signal.SIGTERM
+        finally:
+            os.close(fd)
+
+    def test_what_a_stopped_run_waits_for_stops_too(
+            self, controllers, inst, hold, tmp_path):
+        done = tmp_path / "done"
+        wait = "subprocess.run(['sh', '-c', 'sleep 9; touch %s'])" % done
+        last = 'os.execvp("sleep", ["sleep", "60"])'
+        proc = hold(controllers[0], "backup_restore", code=HOLDER.replace(
+            last, "import subprocess; " + wait))
+        started = time.time()
+        os.close(self._lose_to_a_backup(inst))
+        assert proc.wait(timeout=8) == 143
+        time.sleep(max(0, started + 10 - time.time()))
+        assert not done.exists()
+
+    def test_an_upgrade_goes_on_without_that_instance(
+            self, controllers, inst, hold):
+        laptop, _ = controllers
+        proc = hold(laptop, "upgrade")
+        fd = self._lose_to_a_backup(inst)
+        lost = laptop / "locks" / "demo.lost"
+        try:
+            assert _wait(lost.exists)
+            assert "another command (backup, started 12:00" in lost.read_text()
+            time.sleep(1.5)
+            assert proc.poll() is None
+        finally:
+            os.close(fd)
+        # It may be working on the instance, so it takes the lock once free.
+        assert _wait(lambda: not _free(inst), 30)
+        proc.kill()
+        proc.wait()
+        # The next command starts without it.
+        assert _wait_free(inst)
+        hold(laptop, "restart")
+        assert not lost.exists()
+
+    def _lose_to_a_backup(self, inst):
+        os.kill(self._holder(inst), signal.SIGKILL)
+        fd, holder = host_lock.take(str(inst / host_lock.HOST_LOCK), {
+            "command": "backup", "started": "12:00", "host": "wikihost"})
+        assert holder is None
+        return fd
+
     def test_a_host_only_run_locks_the_one_instance_there(
             self, controllers, inst, monkeypatch):
         fd = _acquire(monkeypatch, controllers[0], "backup_create",
@@ -196,6 +297,69 @@ class TestARemoteInstance:
             self, tmp_path, inst, monkeypatch):
         cfg = _registry(tmp_path, "ctl", {"demo": (inst, "down")})
         assert _acquire(monkeypatch, cfg, "delete") is not None
+
+
+def _wait(condition, seconds=15):
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        if condition():
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def _hold_on_host(inst, record, silence):
+    with open(host_lock.__file__) as f:
+        source = f.read()
+    proc = subprocess.Popen(
+        [sys.executable, "-c", source, str(inst), json.dumps(record), "1",
+         str(silence)], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    return proc, json.loads(
+        proc.stdout.readline()[len(host_lock.ANSWER):])
+
+
+def test_a_run_replaces_its_own_holder_on_a_dead_connection(inst):
+    """The host has not noticed yet that the first connection is gone."""
+    first, answer = _hold_on_host(inst, {"command": "restore", "host": "a"}, 60)
+    second, again = _hold_on_host(inst, {"command": "restore", "host": "a"}, 60)
+    third, other = _hold_on_host(inst, {"command": "restore", "host": "b"}, 60)
+    try:
+        assert answer["held"] and again["held"] and not other["held"]
+        assert first.wait(timeout=5) == -signal.SIGTERM
+        assert second.poll() is None and not _free(inst)
+    finally:
+        for proc in (first, second, third):
+            proc.kill()
+            proc.wait()
+
+
+@pytest.mark.usefixtures("fake_ssh")
+def test_a_run_that_is_heard_from_keeps_its_lock(tmp_path, inst):
+    cfg = _registry(tmp_path, "ctl", {"demo": (inst, "wikihost")})
+    code = HOLDER.replace("HEARTBEAT = 1", "HEARTBEAT = 1\n"
+                          "canasta_instance_lock.SILENCE = 3")
+    proc = subprocess.Popen(
+        [sys.executable, "-c", code, "backup_create"], stdout=subprocess.PIPE,
+        env=dict(os.environ, CANASTA_CONFIG_DIR=str(cfg)))
+    try:
+        assert proc.stdout.readline() == b"locked\n"
+        holder = json.loads((inst / host_lock.HOST_LOCK).read_text())["pid"]
+        time.sleep(5)
+        assert not _free(inst)
+        assert json.loads(
+            (inst / host_lock.HOST_LOCK).read_text())["pid"] == holder
+    finally:
+        proc.kill()
+        proc.stdout.close()
+        proc.wait()
+
+
+def test_the_lock_outlasts_the_runs_own_connections():
+    with open(os.path.join(REPO_ROOT, "canasta.py")) as f:
+        interval, count = re.search(
+            r'"-o ServerAliveInterval=(\d+) -o ServerAliveCountMax=(\d+)"',
+            f.read()).groups()
+    assert host_lock.SILENCE > int(interval) * int(count)
 
 
 def test_a_holder_that_stops_hearing_from_the_controller_lets_go(inst):
@@ -259,6 +423,7 @@ class TestTheBackupBeforeAMajorUpgrade:
         monkeypatch.setattr(
             canasta.subprocess, "call",
             lambda argv: steps.append((argv[0], _wait_free(inst, 2))) or 0)
+        monkeypatch.setattr(canasta, "_call", canasta.subprocess.call)
         args = argparse.Namespace(dry_run=False, skip_backup=False, host=None)
         return lambda: canasta.before_major_upgrade(
             "ap", "upgrade", args, {}, 6), steps
@@ -280,3 +445,20 @@ class TestTheBackupBeforeAMajorUpgrade:
         assert exc.value.code == canasta.EXIT_INSTANCE_BUSY
         assert "did not move to 6.x" in capsys.readouterr().err
         assert "upgrade_backup_major" not in dict(steps)
+
+
+def test_the_backups_of_a_major_move_stop_with_canasta(tmp_path):
+    """canasta.py waits for that playbook instead of becoming it."""
+    done = tmp_path / "done"
+    code = ("import sys; sys.path.insert(0, %r); import canasta\n"
+            "sys.exit(canasta._call([sys.executable, '-c', %r]) != -15)" % (
+                REPO_ROOT, "import time; print('up', flush=True); "
+                "time.sleep(4); open(%r, 'w')" % str(done)))
+    proc = subprocess.Popen([sys.executable, "-c", code],
+                            stdout=subprocess.PIPE)
+    assert proc.stdout.readline() == b"up\n"
+    proc.terminate()
+    assert proc.wait(timeout=3) == 0
+    proc.stdout.close()
+    time.sleep(4)
+    assert not done.exists()

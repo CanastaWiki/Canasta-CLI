@@ -330,6 +330,7 @@ class TestUpgradeSelfUpdate:
             lambda pb, name, args, data, extra=None: built.append(extra) or [name])
         rcs = iter(rcs)
         monkeypatch.setattr(canasta.subprocess, "call", lambda argv: next(rcs))
+        monkeypatch.setattr(canasta, "_call", canasta.subprocess.call)
         args = type("A", (), {"dry_run": dry_run, "skip_backup": skip_backup})()
         assert canasta.before_major_upgrade("ap", "upgrade", args, {}, 5) is ok
         assert built == extras
@@ -349,6 +350,7 @@ class TestUpgradeSelfUpdate:
             canasta, "build_ansible_args",
             lambda pb, name, args, data, extra=None: built.append(extra) or [name])
         monkeypatch.setattr(canasta.subprocess, "call", lambda argv: 0)
+        monkeypatch.setattr(canasta, "_call", canasta.subprocess.call)
         args = type("A", (), {"dry_run": False, "skip_backup": False})()
         assert canasta.before_major_upgrade("ap", "upgrade", args, {}, 6) is True
         assert [e["upgrade_skip_instances"] for e in built] == [["new"]] * 3
@@ -371,6 +373,7 @@ class TestUpgradeSelfUpdate:
             canasta, "build_ansible_args",
             lambda pb, name, args, data, extra=None: built.append(extra) or [name])
         monkeypatch.setattr(canasta.subprocess, "call", lambda argv: 0)
+        monkeypatch.setattr(canasta, "_call", canasta.subprocess.call)
         args = type("A", (), {"dry_run": False, "skip_backup": False})()
         if ok:
             assert canasta.before_major_upgrade("ap", "upgrade", args, {}, 6)

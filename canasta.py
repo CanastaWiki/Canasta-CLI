@@ -14,6 +14,7 @@ import pwd
 import re
 import shlex
 import shutil
+import signal
 import socket
 import stat
 import subprocess
@@ -810,6 +811,13 @@ def _release_file(inst):
     return os.path.join(get_config_dir(), "locks", "%s.release" % inst["id"])
 
 
+def _lost_file(inst):
+    """Where the lock's guard says why it lost the lock of an instance that
+    `upgrade` covers. The upgrade then skips it, rather than stop in the
+    middle of another one."""
+    return os.path.join(get_config_dir(), "locks", "%s.lost" % inst["id"])
+
+
 def take_instance_lock(inst, action, need_host=True):
     """Hold the instance's command lock until this run ends, the returned
     descriptor is closed or its release file appears. Raises LockRefused.
@@ -844,8 +852,9 @@ def take_instance_lock(inst, action, need_host=True):
     if fd is None:
         raise _busy(inst, holder)
     # Left by the last upgrade.
-    if os.path.exists(release):
-        os.remove(release)
+    for left in (release, _lost_file(inst)):
+        if os.path.exists(left):
+            os.remove(left)
 
     host = inst.get("host") or "localhost"
     ssh = None
@@ -854,7 +863,7 @@ def take_instance_lock(inst, action, need_host=True):
         # whichever command opened it.
         ssh = (["ssh", "-o", "ControlMaster=no", "-o", "ControlPath=none",
                 "-o", "ConnectTimeout=10", "-o", "LogLevel=ERROR"]
-               + _ssh_args() + [_resolve_ssh_target(host)])
+               + canasta_instance_lock.KEEPALIVE + _ssh_args() + [_resolve_ssh_target(host)])
     try:
         host_fd, holder = canasta_instance_lock.hold(
             inst.get("path", ""), record, ssh)
@@ -869,8 +878,16 @@ def take_instance_lock(inst, action, need_host=True):
         raise _busy(inst, holder)
     if host_fd is None:
         return canasta_instance_lock.guard([fd], release=release)
+    if ssh is None:
+        return canasta_instance_lock.guard([fd, host_fd], release=release)
+    # The guard may stop this process. An exception, unlike the signal, also
+    # ends the command that subprocess.run() waits for.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     return canasta_instance_lock.guard(
-        [fd, host_fd], feed=None if ssh is None else host_fd, release=release)
+        [fd, host_fd], feed=host_fd, release=release,
+        remote={"instance_path": inst.get("path", ""), "record": record,
+                "ssh": ssh},
+        lost=_lost_file(inst) if action == "upgrade" else "")
 
 
 def _exit_refused(refusal):
@@ -1777,7 +1794,7 @@ def before_major_upgrade(ansible_playbook, command_name, args, data, major):
             print("The instances were not backed up, so the CLI did not move "
                   "to %d.x." % major, file=sys.stderr)
             raise
-        rc = subprocess.call(build_ansible_args(
+        rc = _call(build_ansible_args(
             ansible_playbook, command_name, args, data,
             extra={"upgrade_backup_major": major, **skip}))
         for fd in locks:
@@ -1809,6 +1826,20 @@ def _release_version(image):
     if match.group(1) == "canasta-base" and version < _FIRST_SHARED_BASE_RELEASE:
         return None
     return version
+
+
+def _call(command):
+    """Run `command` as subprocess.call() does, and pass on a SIGTERM, with
+    which the guard of a lost lock stops this process."""
+    proc = subprocess.Popen(command)
+    before = signal.signal(signal.SIGTERM, lambda *_: proc.terminate())
+    try:
+        return proc.wait()
+    except BaseException:
+        proc.kill()
+        raise
+    finally:
+        signal.signal(signal.SIGTERM, before)
 
 
 def _skip_instances(ids):

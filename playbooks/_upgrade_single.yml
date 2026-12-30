@@ -144,6 +144,19 @@
          or (_upgrade_db_password_reason | length > 0)
          or (_upgrade_override_reason | length > 0) }}
 
+# The lock's guard, which canasta.py started, writes the file.
+- name: Skip an instance whose lock another command took
+  ansible.builtin.set_fact:
+    _upgrade_skip: true
+    _upgrade_failures: >-
+      {{ (_upgrade_failures | default([]))
+         + ["'" ~ instance_id ~ "': not upgraded. " ~ lookup('file', _upgrade_lost_file)] }}
+  vars:
+    _upgrade_lost_file: "{{ lookup('env', 'CANASTA_CONFIG_DIR') }}/locks/{{ instance_id }}.lost"
+  when:
+    - not (_upgrade_skip | bool)
+    - _upgrade_lost_file is file
+
 - name: Run upgrade role (migrations + refresh + restart)
   when: not (_upgrade_skip | bool)
   ansible.builtin.include_role:
