@@ -82,13 +82,15 @@ def test_upgrade_leaves_them_out(tmp_path, dry_run):
     reached, stdout = _run(tmp_path, "upgrade.yml", INSTANCES,
                            ["new", "elsewhere"], dry_run=dry_run)
     if dry_run:
-        assert reached == {"_edge_dry_run_host.yml": ["old", "new"],
+        assert reached == {"_check_host.yml": ["localhost"],
+                           "_edge_dry_run_host.yml": ["old", "new"],
                            "_upgrade_dry_run_instance.yml": ["old"]}
         assert "would upgrade 1 instance(s): old" in stdout
     else:
         # The host's edge plan still sees every instance that shares it.
-        assert reached == {"_edge_convert_host.yml": ["old", "new"],
-                           "_upgrade_single.yml": ["old"],
+        assert reached == {"_check_host.yml": ["localhost"],
+                           "_edge_move_host.yml": ["old", "new"],
+                           "_upgrade_instance.yml": ["old"],
                            "_prune_host.yml": ["localhost"]}
         assert "Upgraded 1 instance(s)." in stdout
 
@@ -105,7 +107,7 @@ def test_a_refused_host_does_not_count_them(tmp_path):
 
 def test_without_a_skip_every_instance_upgrades(tmp_path):
     reached, _ = _run(tmp_path, "upgrade.yml", INSTANCES, None)
-    assert sorted(reached["_upgrade_single.yml"]) == ["elsewhere", "new", "old"]
+    assert sorted(reached["_upgrade_instance.yml"]) == ["elsewhere", "new", "old"]
 
 
 def test_the_checks_leave_them_out(tmp_path):

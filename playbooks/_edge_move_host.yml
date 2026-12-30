@@ -1,0 +1,31 @@
+---
+# Move a host's instances behind the HAProxy edge if it still answers.
+# Called once per host from upgrade.yml, where the hosts before this one can
+# take minutes.
+# Input: as for _edge_convert_host.yml
+
+- name: Check that the host still answers
+  ansible.builtin.include_tasks: _check_host.yml
+  vars:
+    _check_host_name: "{{ _edge_host_name }}"
+
+- name: Skip the instances of a host that does not answer
+  ansible.builtin.set_fact:
+    _upgrade_failures: >-
+      {{ _upgrade_failures | default([]) + [
+           'not upgrading ' ~ (_edge_unreached | join(', ')) ~ ', because '
+           ~ _upgrade_unreachable[_edge_host_name]] }}
+    _edge_refused: "{{ _edge_refused | default([]) + _edge_unreached }}"
+    _edge_refusals: "{{ _edge_refusals | default(0) | int + 1 }}"
+  vars:
+    _edge_unreached: >-
+      {{ _edge_host_instances | map(attribute='key') | list
+         | intersect(_upgrade_instances.instances.keys() | list)
+         | difference(_upgrade_busy | list) | sort }}
+  when:
+    - not (_host_answers | bool)
+    - _edge_unreached | length > 0
+
+- name: Move the host's instances behind the edge
+  ansible.builtin.include_tasks: _edge_convert_host.yml
+  when: _host_answers | bool
