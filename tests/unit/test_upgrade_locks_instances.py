@@ -9,6 +9,7 @@ import argparse
 import fcntl
 import json
 import os
+import subprocess
 import sys
 import time
 
@@ -173,3 +174,29 @@ def test_a_host_moves_behind_the_edge_only_when_none_of_its_movers_is_busy(
     move = _named("_edge_convert_host.yml", "Move instances behind the edge")
     assert all(env.compile_expression(c)(**names)
                for c in move["when"]) is moves
+
+
+@pytest.mark.parametrize("lost", [False, True])
+def test_an_instance_whose_lock_was_lost_is_not_upgraded(tmp_path, lost):
+    names = ("Decide whether the instance upgrades",
+             "Skip an instance whose lock another command took")
+    (tmp_path / "locks").mkdir()
+    if lost:
+        (tmp_path / "locks" / "one.lost").write_text("Another command began.")
+    play = tmp_path / "play.yml"
+    play.write_text(yaml.safe_dump([{
+        "hosts": "localhost", "connection": "local", "gather_facts": False,
+        "vars": {"instance_id": "one", "unfinished_pull": False,
+                 "_upgrade_caddy_tls": {}, "_upgrade_space_reason": "",
+                 "_upgrade_db_password_reason": "", "_upgrade_override_reason": ""},
+        "tasks": [_named("_upgrade_single.yml", name) for name in names] + [
+            {"ansible.builtin.debug": {
+                "msg": "skip={{ _upgrade_skip | bool }} "
+                       "{{ _upgrade_failures | default([]) }}"}}]}]))
+    proc = subprocess.run(
+        [os.path.join(os.path.dirname(sys.executable), "ansible-playbook"),
+         "-i", "localhost,", str(play)], capture_output=True, text=True,
+        env=dict(os.environ, CANASTA_CONFIG_DIR=str(tmp_path)))
+    assert proc.returncode == 0, proc.stdout
+    assert "skip=%s" % lost in proc.stdout
+    assert ("'one': not upgraded. Another command began." in proc.stdout) is lost
