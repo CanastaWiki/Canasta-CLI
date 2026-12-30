@@ -114,6 +114,13 @@ def _databases(wiki):
     return [str(n) for n in [wiki["id"], *names] if n]
 
 
+def backup_databases(wikis, wiki=""):
+    """The databases of <wikis>, or of <wiki> alone."""
+    return list(dict.fromkeys(
+        d for w in wikis or [] if wiki in ("", str(w["id"]))
+        for d in _databases(w)))
+
+
 def backup_databases_left(wikis, restored):
     """The databases of <wikis> that no wiki in <restored> uses."""
     used = {d for w in restored for d in _databases(w)}
@@ -127,6 +134,7 @@ class FilterModule:
     def filters(self):
         return {
             "backup_complete": backup_complete,
+            "backup_databases": backup_databases,
             "backup_databases_left": backup_databases_left,
             "backup_find": backup_find,
             "backup_foreign_hosts": backup_foreign_hosts,

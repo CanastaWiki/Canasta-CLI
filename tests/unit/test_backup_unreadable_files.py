@@ -262,7 +262,7 @@ class TestList:
     def test_each_gap_is_named(self):
         lines = backup_cmd.incomplete_warning(
             json.dumps(self.SNAPSHOTS)).splitlines()
-        assert "databases or files" in lines[0]
+        assert lines[0] == "WARNING: 4 INCOMPLETE snapshot(s):"
         assert [line.split("missing: ")[1] for line in lines[1:]] == [
             "files that could not be read",
             "one, files that could not be read", "one", "(unrecorded)"]

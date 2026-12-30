@@ -51,6 +51,21 @@
       {{ (_restore_prior_marker.content | default('') | b64decode)
          | regex_findall('(?m)^snapshot: (.*)$') | first | default('') }}
 
+# Of an interrupted restore that did not get its files and databases in.
+# Older releases did not name the databases in the record.
+- name: Note what the interrupted restore left half done
+  ansible.builtin.set_fact:
+    _restore_half_restored: "{{ _restore_prior_phase in ['files', 'databases'] }}"
+    _restore_begun_dbs: >-
+      {{ _begun_line[0].split()
+         if _begun_line and _restore_prior_phase in ['files', 'databases'] else [] }}
+    _restore_begun_unnamed: >-
+      {{ _restore_prior_phase == 'databases' and not _begun_line }}
+  vars:
+    _begun_line: >-
+      {{ (_restore_prior_marker.content | default('') | b64decode)
+         | regex_findall('(?m)^databases: (.*)$') }}
+
 # It would clear the marker when it completes, and the rest of the instance
 # would still be half restored.
 - name: Refuse a single-wiki restore that would not complete the interrupted one
@@ -245,21 +260,26 @@
       {{ _restore_snapshot_tags | select('match', '^missing-db:')
          | map('regex_replace', '^missing-db:', '') | list }}
     _restore_missing_files: "{{ 'missing-files' in _restore_snapshot_tags }}"
+    _restore_snapshot_half_restored: "{{ 'half-restored' in _restore_snapshot_tags }}"
+    # An INCOMPLETE snapshot that says nothing else lacks unnamed ones.
+    _restore_lacks_databases: >-
+      {{ 'INCOMPLETE' in _restore_snapshot_tags
+         and (_restore_snapshot_tags | select('match', '^missing-db:') | list | length > 0
+              or ['missing-files', 'half-restored']
+                 | intersect(_restore_snapshot_tags) | length == 0) }}
 
 - name: Describe what the snapshot lacks
   ansible.builtin.set_fact:
     _restore_lacks: >-
       {{ ((['database(s) ' ~ (_restore_missing_dbs | join(', ')
                               | default('(unrecorded)', true))]
-           if _restore_missing_dbs or not (_restore_missing_files | bool)
-           else [])
+           if _restore_lacks_databases | bool else [])
           + (['files that could not be read']
              if _restore_missing_files | bool else []))
          | join(' and ') }}
     _restore_lacks_effect: >-
       {{ ((['Those databases are left as they are now.']
-           if _restore_missing_dbs or not (_restore_missing_files | bool)
-           else [])
+           if _restore_lacks_databases | bool else [])
           + (['Files it lacks will also be gone from this instance, because '
               ~ ("the settings, images and public_assets of wiki '" ~ wiki ~ "' are"
                  if wiki is defined else
@@ -271,9 +291,16 @@
 - name: Refuse an INCOMPLETE snapshot
   ansible.builtin.fail:
     msg: >-
-      Snapshot {{ _resolved_snapshot }} is INCOMPLETE: it lacks
-      {{ _restore_lacks }}. A restore brings back everything else.
+      Snapshot {{ _resolved_snapshot }} is INCOMPLETE:
+      {%- if _restore_snapshot_half_restored | bool %}
+      it was taken of a half-restored instance, so its files and databases may
+      be a mix of two states. A restore brings that mix back, and backups taken
+      afterwards are not marked.
+      {%- endif %}
+      {%- if _restore_lacks %}
+      it lacks {{ _restore_lacks }}. A restore brings back everything else.
       {{ _restore_lacks_effect }}
+      {%- endif %}
       To restore it anyway, add --allow-incomplete.
   when:
     - _restore_incomplete | bool
@@ -282,14 +309,23 @@
 - name: Warn that the snapshot is INCOMPLETE
   ansible.builtin.debug:
     msg: >-
-      WARNING: snapshot {{ _resolved_snapshot }} is INCOMPLETE: it lacks
-      {{ _restore_lacks }}. Restoring what it has.
+      WARNING: snapshot {{ _resolved_snapshot }} is INCOMPLETE:
+      {%- if _restore_snapshot_half_restored | bool %}
+      it was taken of a half-restored instance, so its files and databases may
+      be a mix of two states.
+      {%- endif %}
+      {%- if _restore_lacks %}
+      it lacks {{ _restore_lacks }}. Restoring what it has.
       {{ _restore_lacks_effect }}
+      {%- endif %}
   when: _restore_incomplete | bool
 
 - name: Refuse to drop wikis the snapshot lacks
   ansible.builtin.include_tasks: _check_removed_wikis.yml
   when: wiki is not defined
+
+- name: Refuse to leave databases half replaced
+  ansible.builtin.include_tasks: _check_half_replaced.yml
 
 - name: Note when this restore started
   ansible.builtin.set_fact:
@@ -318,8 +354,8 @@
     - (_restore_dbpass.value | default('', true)) != ''
 
 # Each host keeps its own backup schedule, but the snapshot's config/ replaces
-# this host's. Parked here and put back by finish_restore.yml. A stash left by
-# an interrupted restore already holds this host's schedule, and the file in
+# this host's. Parked here and put back by finish_restore.yml. The stash
+# of an interrupted restore already holds this host's schedule, and the file in
 # config/ may by now be the snapshot's, so it is not overwritten.
 - name: Read this host's backup schedule before the restore
   ansible.builtin.slurp:
@@ -335,7 +371,7 @@
          if _restore_schedule.content is defined else '' }}
     dest: "{{ instance_path }}/{{ canasta_restore_schedule_stash }}"
     mode: "0600"
-    force: false
+    force: "{{ _restore_prior_phase in ['', 'starting'] }}"
   when: wiki is not defined
 
 # A restore that fails while still in its "starting" phase has changed
@@ -462,9 +498,9 @@
       Database tables present in the snapshot were replaced; any table
       created since it was taken (a later extension install, a MediaWiki
       upgrade) still exists.
-      {% if _restore_incomplete | bool %}
+      {% if _restore_lacks %}
       The snapshot is INCOMPLETE, so {{ _restore_lacks }} were not restored.
-      {% if _restore_missing_dbs or not (_restore_missing_files | bool) %}
+      {% if _restore_lacks_databases | bool %}
       This instance's copies of those databases, if any, were left as they
       were.
       {% endif %}

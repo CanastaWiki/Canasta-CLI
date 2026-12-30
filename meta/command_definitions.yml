@@ -2628,8 +2628,8 @@ commands:
       List all snapshots stored in the backup repository. Displays
       each snapshot's ID, timestamp, hostname, and tags. Snapshots
       tagged `INCOMPLETE` are also listed in a warning below the table,
-      with the databases each one is missing, and whether it is missing
-      files.
+      with the databases each one is missing, whether it is missing
+      files, and whether it was taken of a half-restored instance.
     examples:
       - "canasta backup list"
     playbook: backup_list.yml
@@ -2718,8 +2718,14 @@ commands:
       the directories they belong in are emptied first. `-s latest` skips
       `INCOMPLETE` snapshots unless `--allow-incomplete` is given.
 
+      An interrupted restore cannot be completed from a snapshot that
+      lacks a database it was replacing. Restore refuses that even with
+      `--allow-incomplete`.
+
       The safety snapshot is tagged `INCOMPLETE` when a declared database
-      does not exist or cannot be dumped, and the restore goes on. If
+      does not exist or cannot be dumped, and the restore goes on. When
+      an interrupted restore had left the instance half restored, it is
+      tagged `INCOMPLETE` and `half-restored`. If
       restic cannot read some of the files for it, the restore stops
       before changing anything.
 
@@ -2762,7 +2768,7 @@ commands:
       - name: allow_incomplete
         type: bool
         default: false
-        description: "Restore a snapshot tagged INCOMPLETE, which is missing databases or files"
+        description: "Restore a snapshot tagged INCOMPLETE, which is missing databases or files or was taken of a half-restored instance"
       - name: allow_wiki_removal
         type: bool
         default: false

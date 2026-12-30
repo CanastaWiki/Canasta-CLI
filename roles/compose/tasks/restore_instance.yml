@@ -116,11 +116,14 @@
         _safety_tag: >-
           {{ (['safety-before-restore']
               + ((['INCOMPLETE']
+                  + (['half-restored']
+                     if _restore_half_restored | default(false) | bool else [])
                   + (_backup_dump_failures
                      | map('regex_replace', ':.*$', '')
                      | map('split') | flatten
                      | map('regex_replace', '^', 'missing-db:') | list))
-                 if _backup_dump_failures | length > 0 else []))
+                 if _backup_dump_failures | length > 0
+                 or (_restore_half_restored | default(false) | bool) else []))
              | join(',') }}
 
     - name: Build safety backup volume map
@@ -456,12 +459,6 @@
   ansible.builtin.debug:
     msg: "Importing the restored databases..."
 
-- name: Mark the databases phase
-  ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/backup/tasks/_restore_marker.yml
-  vars:
-    restore_marker_phase: databases
-
 # The dump carries DROP TABLE + CREATE TABLE per table, so tables it
 # contains are replaced wholesale. Tables created after the snapshot
 # are absent from it and survive the import — a restore rewinds the
@@ -489,6 +486,20 @@
            | map('regex_replace', '^db_', '')
            | map('regex_replace', '[.]sql$', '') | list)
          | list }}
+
+# Before the first one is touched. They stay on the record until a restore
+# completes, also when another one is interrupted before it gets this far.
+- name: Note the databases this restore replaces
+  ansible.builtin.set_fact:
+    _restore_begun_dbs: >-
+      {{ (_restore_begun_dbs | default([])
+          + _restore_snapshot_dbs) | unique | list }}
+
+- name: Mark the databases phase
+  ansible.builtin.include_tasks: >-
+    {{ canasta_root }}/roles/backup/tasks/_restore_marker.yml
+  vars:
+    restore_marker_phase: databases
 
 # The dumps name their databases (CREATE DATABASE / USE), so the import
 # runs with database administration rights, fed from the host copy.

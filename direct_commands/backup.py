@@ -57,7 +57,7 @@ def incomplete_warning(snapshots_json):
     if not snapshots:
         return ""
     lines = [
-        "WARNING: %d INCOMPLETE snapshot(s), missing databases or files:"
+        "WARNING: %d INCOMPLETE snapshot(s):"
         % len(snapshots)
     ]
     for snap in sorted(snapshots, key=lambda s: s.get("time", "")):
@@ -66,10 +66,16 @@ def incomplete_warning(snapshots_json):
                    if t.startswith("missing-db:")]
         if "missing-files" in tags:
             missing.append("files that could not be read")
-        lines.append("  %s  %s  missing: %s" % (
+        half = "half-restored" in tags
+        flaws = []
+        if missing or not half:
+            flaws.append("missing: " + (", ".join(missing) or "(unrecorded)"))
+        if half:
+            flaws.append("taken of a half-restored instance")
+        lines.append("  %s  %s  %s" % (
             snap.get("short_id", snap.get("id", "")[:8]),
             snap.get("time", "")[:19].replace("T", " "),
-            ", ".join(missing) or "(unrecorded)",
+            "; ".join(flaws),
         ))
     return "\n".join(lines)
 
@@ -142,8 +148,8 @@ def cmd_backup_list(args):
         jrc, jout, _ = _run(
             host, restic("snapshots --json --tag INCOMPLETE"))
         warning = incomplete_warning(jout) if jrc == 0 else (
-            "WARNING: snapshots tagged INCOMPLETE are missing databases "
-            "or files.")
+            "WARNING: snapshots tagged INCOMPLETE do not hold a whole "
+            "instance.")
         if warning:
             print()
             print(warning)
