@@ -79,3 +79,4 @@ https://github.com/CanastaWiki/Canasta-Go/blob/main/RELEASE_NOTES.md
 - 4.35.7 - December 16, 2026 - Bump target Canasta version to 3.6.8.
 - 4.35.8 - December 20, 2026 - Bump target Canasta version to 3.6.9.
 - 4.35.9 - December 23, 2026 - Bump target Canasta version to 3.6.10.
+- 4.35.10 - December 29, 2026 - Bump target Canasta version to 3.6.11. Fixes: instances already on 5.x left alone in a major move (#2890); collections installed without Ansible Galaxy (#2894).
