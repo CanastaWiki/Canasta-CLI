@@ -809,7 +809,7 @@ for _arg in "$@"; do
     [[ "$_sched_prev" == "gitops" && "$_arg" == "pull" ]] && _sched_hit=true
     if [[ "$_sched_hit" == "true" ]]; then
         [[ "$HAS_HOST" == "false" ]] \
-            && SCHEDULE_CRONTAB_FILE="$CONFIG_DIR/.host-crontab"
+            && SCHEDULE_CRONTAB_FILE="$CONFIG_DIR/.host-crontab.$$"
         break
     fi
     _sched_pprev="$_sched_prev"
@@ -871,31 +871,108 @@ if [[ -n "${CANASTA_DOCKER_DRY_RUN:-}" ]]; then
     exit 0
 fi
 
+# merge_crontab <handed over> <edited> <current>: print the current crontab
+# with the changes the run made to the one it was handed. A canasta entry and
+# its marker lines count as one, unless its end marker is missing. An entry the
+# run rewrote and something else removed meanwhile stays removed.
+merge_crontab() {
+    # Bytes that are not valid in the user's locale stop some awks.
+    LC_ALL=C awk '
+        function take(entry, first) {
+            # The native CLI and this one mark the same entry differently.
+            managed = sub(/^(# BEGIN|#Ansible:) canasta-/, "", first)
+            if (part == 1) { gone[entry]++; if (managed) had[first] = 1; return }
+            if (part == 3) seen[first] = 1
+            if (gone[entry] > 0) { gone[entry]--; return }
+            if (part == 3) { if (!(first in replaced)) print entry; return }
+            added[++n] = entry
+            name[n] = first
+            if (managed) replaced[first] = 1
+        }
+        function flush(    i) {
+            for (i = 1; i <= k; i++) take(line[i], line[i])
+            k = 0
+        }
+        FILENAME != file {
+            flush()
+            file = FILENAME
+            part = file == ARGV[1] ? 1 : file == ARGV[2] ? 2 : 3
+        }
+        /^# BEGIN canasta-/ { flush() }
+        { line[++k] = $0 }
+        line[1] ~ /^# BEGIN canasta-/ && !/^# END canasta-/ { next }
+        k == 1 && /^#Ansible: / { next }
+        {
+            entry = line[1]
+            for (i = 2; i <= k; i++) entry = entry "\n" line[i]
+            k = 0
+            take(entry, line[1])
+        }
+        END {
+            flush()
+            for (i = 1; i <= n; i++)
+                if (!(name[i] in had) || (name[i] in seen)) print added[i]
+        }
+    ' "$1" "$2" "$3"
+}
+
+same_file() {
+    [[ "$(cksum < "$1")" == "$(cksum < "$2")" ]]
+}
+
+# read_crontab <file>: write the user's crontab to the file. A user without one
+# has an empty one; any other failure is not taken for that.
+read_crontab() {
+    local _err
+    _err="$( { LC_ALL=C crontab -l > "$1"; } 2>&1 )" && return 0
+    : > "$1"
+    grep -qiE 'no crontab|no such file' <<< "$_err"
+}
+
 # Local commands that touch the backup schedule: hand the container a
 # snapshot of the host crontab to edit, then install whatever it wrote
 # back. Bypasses 'exec' so we regain control after the container exits. A
 # run that leaves the file unchanged (such as 'list') installs nothing.
+# The file is this run's own, and only the run's changes are installed when the
+# crontab is no longer the one it was handed, because an upgrade can take hours.
+# Nothing is installed after a step that failed: it would replace the crontab.
 run_with_host_crontab() {
-    local _crontab_before _crontab_after _sched_rc
-    crontab -l > "$SCHEDULE_CRONTAB_FILE" 2>/dev/null || : > "$SCHEDULE_CRONTAB_FILE"
-    _crontab_before="$(cksum < "$SCHEDULE_CRONTAB_FILE")"
-    _sched_rc=0
+    local _file="$SCHEDULE_CRONTAB_FILE" _new="$SCHEDULE_CRONTAB_FILE" _sched_rc=0 _readable=true
+    # shellcheck disable=SC2064
+    trap "rm -f $(printf '%q ' "$_file" "$_file.before" "$_file.now" "$_file.merged")" EXIT
+    (umask 077; : > "$_file"; : > "$_file.before"; : > "$_file.now"; : > "$_file.merged") || return 1
+    read_crontab "$_file" || _readable=false
+    cp "$_file" "$_file.before" || return 1
     "$CONTAINER_ENGINE" run ${ENGINE_OPTS[@]+"${ENGINE_OPTS[@]}"} --rm "${DOCKER_RUN_FLAGS[@]}" \
         "${MOUNTS[@]}" \
         "$IMAGE" "$@" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} || _sched_rc=$?
-    _crontab_after="$(cksum < "$SCHEDULE_CRONTAB_FILE")"
-    if [[ "$_sched_rc" -eq 0 && "$_crontab_before" != "$_crontab_after" ]]; then
-        if command -v crontab >/dev/null 2>&1; then
-            crontab "$SCHEDULE_CRONTAB_FILE"
-        else
-            echo "Error: scheduled backups need the 'crontab' command on" \
-                 "this host. Install the cron package (e.g. 'apt install" \
-                 "cron')." >&2
-            _sched_rc=1
+    if [[ "$_sched_rc" -ne 0 ]] || same_file "$_file.before" "$_file"; then
+        return "$_sched_rc"
+    fi
+    if ! command -v crontab >/dev/null 2>&1; then
+        echo "Error: scheduled backups need the 'crontab' command on" \
+             "this host. Install the cron package (e.g. 'apt install" \
+             "cron')." >&2
+        return 1
+    fi
+    if [[ "$_readable" == "false" ]] || ! read_crontab "$_file.now"; then
+        echo "Error: the crontab could not be read ('crontab -l' failed), so" \
+             "this command's schedule changes were not installed." >&2
+        return 1
+    fi
+    if ! same_file "$_file.before" "$_file.now"; then
+        _new="$_file.merged"
+        if ! merge_crontab "$_file.before" "$_file" "$_file.now" > "$_new"; then
+            echo "Error: the crontab changed while this command ran, and its" \
+                 "schedule changes could not be added." >&2
+            return 1
         fi
     fi
-    rm -f "$SCHEDULE_CRONTAB_FILE"
-    return "$_sched_rc"
+    if ! crontab "$_new"; then
+        echo "Error: this command's schedule changes could not be installed" \
+             "in the crontab." >&2
+        return 1
+    fi
 }
 
 # A move to a higher major has more to do after the run; see below.

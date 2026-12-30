@@ -12,7 +12,8 @@ from urllib.parse import urlparse
 
 import pytest
 
-from test_canasta_docker import WRAPPER, assert_env_var, run_dry
+from test_canasta_docker import (
+    WRAPPER, assert_env_var, assert_host_crontab, run_dry)
 
 REPO = "ghcr.io/canastawiki/canasta-ansible:"
 TAGS_JSON = '[{"name": "v5.0.0"}, {"name": "v5.0.0-rc.1"}, {"name": "v4.34.1"}, {"name": "v4.30.0"}]'
@@ -129,8 +130,7 @@ def test_the_move_follows_the_checks():
 def test_upgrade_gets_the_host_crontab(stubs, tmp_path):
     """`upgrade` re-applies each instance's backup schedule."""
     out, _, _, _ = _upgrade(stubs, tmp_path, "4.34.1")
-    assert_env_var(out, "CANASTA_HOST_CRONTAB",
-                   str(tmp_path / "config" / ".host-crontab"))
+    assert_host_crontab(out, str(tmp_path / "config"))
 
 
 def test_a_remote_upgrade_leaves_the_host_crontab_alone(stubs, tmp_path):
@@ -147,9 +147,9 @@ def test_the_move_also_installs_the_host_crontab(stubs, tmp_path):
     (config / "cli_image_tag").write_text("4.34.1\n")
     installed = tmp_path / "installed-crontab"
     for name, body in (
-            ("docker", '[ "$1" = run ] && echo "0 2 * * * backup" >> "%s"\nexit 0\n'
-             % (config / ".host-crontab")),
-            ("crontab", '[ "$1" = -l ] && exit 1\ncat "$1" > "%s"\n' % installed)):
+            ("docker", 'for a in "$@"; do case "$a" in CANASTA_HOST_CRONTAB=*)\n'
+                       'echo "0 2 * * * backup" >> "${a#*=}" ;; esac; done\n'),
+            ("crontab", '[ "$1" = -l ] && { echo "no crontab for me" >&2; exit 1; }\ncat "$1" > "%s"\n' % installed)):
         path = os.path.join(bin_dir, name)
         with open(path, "w") as f:
             f.write("#!/bin/sh\n" + body)

@@ -689,6 +689,13 @@ class TestCredentialCopiesOwnerOnly:
             self.NAMES, _credential_home())
 
 
+def assert_host_crontab(argv, config_dir):
+    """The run was handed a crontab file of its own in the config directory."""
+    prefix = "CANASTA_HOST_CRONTAB=%s/.host-crontab." % config_dir
+    assert any(a.startswith(prefix) and a[len(prefix):].isdigit()
+               for a in argv), argv
+
+
 def assert_no_env_key(argv, key):
     """Assert no `-e KEY=...` appears in the docker run argv."""
     for i, a in enumerate(argv):
@@ -719,7 +726,7 @@ class TestBackupScheduleCrontabWiring:
             ["backup", "schedule", "set", "0 5 * * *"],
             env={"CANASTA_CONFIG_DIR": config_dir},
         )
-        assert_env_var(argv, "CANASTA_HOST_CRONTAB", config_dir + "/.host-crontab")
+        assert_host_crontab(argv, config_dir)
 
     def test_host_crontab_passed_for_local_schedule_list_and_remove(self):
         for action in ("list", "remove"):
@@ -729,9 +736,7 @@ class TestBackupScheduleCrontabWiring:
                 ["backup", "schedule", action],
                 env={"CANASTA_CONFIG_DIR": config_dir},
             )
-            assert_env_var(
-                argv, "CANASTA_HOST_CRONTAB", config_dir + "/.host-crontab"
-            )
+            assert_host_crontab(argv, config_dir)
 
     def test_host_crontab_not_passed_for_remote_schedule(self):
         # --host targets a remote crontab over SSH; the container handles it.
@@ -754,14 +759,14 @@ class TestRestoreAndGitopsCrontabMediation:
         _run_dry_tmpdirs.append(config_dir)
         argv, _ = run_dry(["backup", "restore", "-i", "x", "-s", "latest"],
                           env={"CANASTA_CONFIG_DIR": config_dir})
-        assert_env_var(argv, "CANASTA_HOST_CRONTAB", config_dir + "/.host-crontab")
+        assert_host_crontab(argv, config_dir)
 
     def test_host_crontab_passed_for_local_gitops_pull(self):
         config_dir = tempfile.mkdtemp(prefix="cd-", dir="/tmp")
         _run_dry_tmpdirs.append(config_dir)
         argv, _ = run_dry(["gitops", "pull", "-i", "x"],
                           env={"CANASTA_CONFIG_DIR": config_dir})
-        assert_env_var(argv, "CANASTA_HOST_CRONTAB", config_dir + "/.host-crontab")
+        assert_host_crontab(argv, config_dir)
 
     def test_host_crontab_not_passed_for_remote_restore(self):
         argv, _ = run_dry(["--host", "prod1", "backup", "restore",
@@ -792,8 +797,7 @@ class TestMaintenanceScheduleCrontabMediation:
                      ["schedule", "remove", "--name", "x"],
                      ["delete", "-i", "x", "--yes"]):
             argv, config_dir = self._local(args)
-            assert_env_var(argv, "CANASTA_HOST_CRONTAB",
-                           config_dir + "/.host-crontab")
+            assert_host_crontab(argv, config_dir)
 
     def test_host_crontab_not_passed_for_schedule_run(self):
         argv, _ = self._local(["schedule", "run", "--name", "x"])
@@ -813,7 +817,7 @@ class TestDeleteCrontabMediation:
         _run_dry_tmpdirs.append(config_dir)
         argv, _ = run_dry(["delete", "-i", "x", "--yes"],
                           env={"CANASTA_CONFIG_DIR": config_dir})
-        assert_env_var(argv, "CANASTA_HOST_CRONTAB", config_dir + "/.host-crontab")
+        assert_host_crontab(argv, config_dir)
 
     def test_host_crontab_not_passed_for_remote_delete(self):
         argv, _ = run_dry(["--host", "prod1", "delete", "-i", "x", "--yes"])
@@ -836,7 +840,7 @@ class TestStartCrontabMediation:
         _run_dry_tmpdirs.append(config_dir)
         argv, _ = run_dry([command, "-i", "x"],
                           env={"CANASTA_CONFIG_DIR": config_dir})
-        assert_env_var(argv, "CANASTA_HOST_CRONTAB", config_dir + "/.host-crontab")
+        assert_host_crontab(argv, config_dir)
 
     @pytest.mark.parametrize("command", ["start", "restart"])
     def test_host_crontab_not_passed_for_remote(self, command):
