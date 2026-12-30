@@ -48,6 +48,9 @@ schedule-*.log
 # Runtime state (e.g. Semantic MediaWiki rebuild status)
 config/persistent/
 
+# Left by an interrupted restore; one of them holds the database password
+.canasta-restore-*
+
 # Left by an upgrade whose restart failed
 .upgrade-incomplete
 
