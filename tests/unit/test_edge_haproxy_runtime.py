@@ -224,6 +224,8 @@ def _request(ports, host, path, method="GET", headers=None, tls=True, sni=None):
      {"Cookie": "wiki_session=abc"}, "be_main_dynamic"),
     ("example.com", "/w/images/a/ab/Logo.png", "POST", {"Cookie": "wiki_session=abc"},
      "be_main_dynamic"),
+    ("example.com", "/w/img_auth.php/a/ab/Logo.png", "GET", {"Cookie": "wiki_session=abc"},
+     "be_main_dynamic"),
     ("EXAMPLE.COM", "/wiki/Main_Page", "GET", {}, "be_main_default"),
     ("example.com:443", "/wiki/Main_Page", "GET", {}, "be_main_default"),
     ("www.example.com", "/docs/wiki/Main_Page", "GET", {}, "be_main_default"),
@@ -390,6 +392,35 @@ def test_resource_loader_under_another_script_path_is_not_rate_limited(edge_port
     pages = [_request(edge_ports, "cdn.example.org", "/wiki/E%d" % n, headers=client)[0]
              for n in range(5)]
     assert pages[:3] == [200] * 3 and pages[-1] == 429
+
+
+def test_private_wiki_images_are_not_rate_limited(edge_ports):
+    """A private wiki serves its images through img_auth.php, one request
+    each; a page of them must not use up a logged-in user's allowance."""
+    client = {"CF-Connecting-IP": "198.51.100.23", "Cookie": "wiki_session=abc"}
+    files = ["%s/w/img_auth.php/thumb/a/ab/P%d.jpg/300px-P%d.jpg" % (path, n, n)
+             for path in ("", "/docs") for n in range(4)]
+    assert [_request(edge_ports, "cdn.example.org", p, headers=client)[:2]
+            for p in files] == [(200, "be_cdn_dynamic")] * len(files)
+    pages = [_request(edge_ports, "cdn.example.org", "/wiki/F%d" % n, headers=client)[0]
+             for n in range(5)]
+    assert pages[:3] == [200] * 3 and pages[-1] == 429
+
+
+@pytest.mark.parametrize("address,path", [
+    ("198.51.100.24", "/w/index.php/w/img_auth.php/a.png?action=history"),
+    ("198.51.100.25", "/w/img_auth.php/../index.php?title=A&action=history"),
+    ("198.51.100.26", "/w/img_auth.php/%2E%2e/index.php?title=A&action=history"),
+    ("198.51.100.27", "/w/img_auth.php/.%2e/index.php?title=A&action=history"),
+    ("198.51.100.28", "/w/index.php?title=/w/img_auth.php/a.png&action=history"),
+    ("198.51.100.29", "/wiki/A/w/img_auth.php/a.png?action=history"),
+    ("198.51.100.30", "/w/img_auth.phpx?title=A&action=history"),
+])
+def test_other_php_naming_img_auth_is_rate_limited(edge_ports, address, path):
+    client = {"CF-Connecting-IP": address}
+    codes = [_request(edge_ports, "cdn.example.org", path, headers=client)[0]
+             for _ in range(5)]
+    assert codes[-1] == 429
 
 
 def test_a_configured_sitemap_path_is_static_for_its_instance_only(edge_ports):

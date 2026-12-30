@@ -832,12 +832,12 @@ def _backend_rules(inst, kind, rootless=False):
     if inst["allow_user_agents"]:
         exempt.append("!{ req.hdr(user-agent) -m sub -i -f %s }"
                       % _list_path("allow-ua-%s.lst" % inst["id"]))
-    # Counter 0 counts requests other than static files and ResourceLoader,
-    # which a page pulls in by the dozen. Counter 1 counts the errors the
-    # instance returns, not the edge's own 429s, which would otherwise keep
-    # a client that is still browsing locked out. Neither counts or denies
-    # static files and ResourceLoader: a page with broken image links draws
-    # a 404 for each, and would otherwise lose its own styles and scripts.
+    # Counter 0 counts requests other than static files, ResourceLoader and
+    # img_auth.php, which a page pulls in by the dozen. Counter 1 counts the
+    # errors the instance returns, not the edge's own 429s, which would
+    # otherwise keep a client that is still browsing locked out. Neither
+    # counts or denies those files: a page with broken image links draws an
+    # error for each, and would otherwise lose its own styles and scripts.
     out += [
         "    stick-table type ipv6 size 100k expire 1m store gpc_rate(2,%s)" % RATE_WINDOW,
         "    http-request track-sc0 src" + (" if " + " ".join(exempt) if exempt else ""),
@@ -898,8 +898,14 @@ _ROUTING = [
     # either; a logged-in user's still reach the dynamic class. Matched
     # under any script path, since a wiki can set its own $wgScriptPath.
     "    acl resource_loader path_end /load.php",
+    # A private wiki's images, one request each. They run PHP, so a logged-in
+    # user's stay in the dynamic class. For these paths Apache runs nothing
+    # but img_auth.php, unless dot segments lead it to another script.
+    "    acl image_auth path_reg ^(/[^/]+)?/w/img_auth[.]php/",
+    "    acl dot_segment path_sub -i /. /%2e",
     "    http-request set-var(txn.static) bool(true) if static_file !php",
     "    http-request set-var(txn.static) bool(true) if resource_loader",
+    "    http-request set-var(txn.static) bool(true) if image_auth !dot_segment",
     "    use_backend be_%[var(txn.inst)]_media if known_site media_host",
     "    use_backend be_%[var(txn.inst)]_dynamic if known_site !media_host dynamic",
     "    use_backend be_%[var(txn.inst)]_dynamic if known_site !media_host credentials !static_file",
