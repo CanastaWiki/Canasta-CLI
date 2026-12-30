@@ -91,6 +91,8 @@ The publisher writes pages under the `CLI:` namespace plus `MediaWiki:Menu-cli-r
 
 ## Documentation
 
-Narrative documentation — user-facing guides, conceptual pages, and design notes — lives on canasta.wiki, not in this repository. See [Help:About the user guide](https://canasta.wiki/wiki/Help:About_the_user_guide) for the structure.
+Narrative documentation — user-facing guides and conceptual pages — lives on canasta.wiki, not in this repository. See [Help:About the user guide](https://canasta.wiki/wiki/Help:About_the_user_guide) for the structure.
+
+The `design/` directory states what an area of the CLI guarantees and why, for example [design/backup.md](design/backup.md). Read the file for the area you are changing. If your change affects a guarantee, update the file in the same PR and say so in the description.
 
 The `docs/` directory holds only the auto-generated CLI command reference (`docs/commands/*.md`, produced by `make docs` from `meta/command_definitions.yml` and git-ignored). Do not add hand-written Markdown there — see [docs/README.md](docs/README.md).
