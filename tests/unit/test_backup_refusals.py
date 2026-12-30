@@ -88,7 +88,7 @@ class TestAnUnfinishedRestore:
                 "snapshot: abc12345\nwiki: %s\nphase: %s\n" % (wiki, phase))
         return _play(tmp_path, [{"ansible.builtin.include_tasks": self.REFUSE}])
 
-    @pytest.mark.parametrize("phase", ["starting", "files", "databases", "restart"])
+    @pytest.mark.parametrize("phase", ["starting", "files", "databases"])
     def test_a_half_restored_instance_is_sent_back_to_the_restore(
             self, tmp_path, phase):
         rc, out = self._run(tmp_path, phase)
@@ -104,7 +104,7 @@ class TestAnUnfinishedRestore:
         assert "canasta backup restore -i mysite -s abc12345 -w docs'" in out
 
     @pytest.mark.parametrize("phase", [
-        "restart-failed", "backup-schedule", "accepted"])
+        "restart", "start", "restart-failed", "backup-schedule", "accepted"])
     def test_a_restore_with_its_data_in_place_is_finished_by_start(
             self, tmp_path, phase):
         rc, out = self._run(tmp_path, phase)
@@ -168,8 +168,30 @@ class TestLeftoverWork:
         rc, out = self._run(tmp_path, runtime)
         assert rc != 0, out
         assert "0123456789ab" in out
-        assert "label=canasta.restic=%s" % (tmp_path / "inst") in \
+        assert "label=canasta.backup=%s" % (tmp_path / "inst") in \
             (tmp_path / "calls").read_text()
+
+    @pytest.mark.parametrize("name, tasks", [
+        ("restore_instance.yml", ["Clear backup volume before restore",
+                                  "Copy files from volume to host",
+                                  "Copy single wiki's files from volume to host"]),
+        ("run_backup.yml", ["Build and run staging container"]),
+    ])
+    def test_the_copies_carry_the_label_too(self, name, tasks):
+        """A killed command does not stop its containers."""
+        found = {}
+
+        def walk(items):
+            for t in items:
+                found[t.get("name")] = t
+                walk(t.get("block", []))
+
+        walk(_tasks(os.path.join(TASKS, name)))
+        for task in tasks:
+            t = found[task]
+            cmd = (t.get("ansible.builtin.shell")
+                   or t["ansible.builtin.command"])["cmd"]
+            assert "--label {{ ('canasta.backup=' ~ instance_path) | quote }}" in cmd, task
 
     def test_restore_checks_before_it_changes_anything(self):
         path = os.path.join(BACKUP, "restore.yml")

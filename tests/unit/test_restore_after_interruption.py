@@ -82,6 +82,8 @@ def _run(tmp_path, prior=None, wiki=None, fails_in="starting", prior_wiki="(all 
 @pytest.mark.parametrize("phase, advice", [
     ("files", "Run the restore again to complete it."),
     ("databases", "Run the restore again to complete it."),
+    ("restart", "finish it with 'canasta start -i mysite'."),
+    ("start", "finish it with 'canasta start -i mysite'."),
     ("restart-failed", "finish it with 'canasta start -i mysite'."),
 ])
 def test_a_retry_that_changes_nothing_keeps_the_record(tmp_path, phase, advice):

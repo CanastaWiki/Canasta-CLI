@@ -182,6 +182,7 @@ class TestWiring:
     def test_start_and_restart_report_after_starting(self):
         for name in ("start.yml", "restart.yml"):
             tasks = _load("roles", "instance_lifecycle", "tasks", name)
+            tasks = tasks[-1].get("block", tasks)
             names = [t.get("name") for t in tasks]
             report = names.index("Report a failed startup composer update")
             assert report > names.index("Start containers"), name

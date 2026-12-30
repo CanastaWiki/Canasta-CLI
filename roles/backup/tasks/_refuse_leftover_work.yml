@@ -1,7 +1,7 @@
 ---
-# Refuse while a dump, an import or a restic run of an earlier, killed
-# backup or restore is still going. Its command lock went with it, but the
-# work goes on in the dump folder this run is about to replace.
+# Refuse while a dump, an import, a restic run or a file copy of an earlier,
+# killed backup or restore is still going. Its command lock went with it, but
+# the work goes on in the files this run is about to replace.
 #
 # Input: instance_id, instance_path
 
@@ -24,18 +24,18 @@
       again.
   when: _leftover_databases.rc != 0
 
-- name: Check for a restic container left running
+- name: Check for a container left running
   ansible.builtin.command:
     argv:
       - "{{ inspect_command }}"
       - ps
       - -q
       - --filter
-      - "label=canasta.restic={{ instance_path }}"
+      - "label=canasta.backup={{ instance_path }}"
   register: _leftover_restic
   changed_when: false
 
-- name: Refuse while a restic container is left running
+- name: Refuse while a container is left running
   ansible.builtin.fail:
     msg: >-
       Container {{ _leftover_restic.stdout_lines | join(', ') }} of an

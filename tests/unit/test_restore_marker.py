@@ -9,15 +9,20 @@ as healthy.
 
 The marker's presence is the record: a restore that finishes removes it.
 """
+import contextlib
 import os
 import re
+import subprocess
 import sys
 
+import jinja2
+import pytest
 import yaml
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO_ROOT)
 
+import canasta_instance_lock
 from direct_commands import _helpers, info
 
 RESTORE = os.path.join(REPO_ROOT, "roles", "backup", "tasks", "restore.yml")
@@ -74,6 +79,11 @@ class TestTheNameIsSharedWithThePythonSide:
             assert yaml.safe_load(fh)["canasta_restore_marker"] == \
                 _helpers.RESTORE_MARKER
 
+    def test_they_agree_on_when_the_data_is_in_place(self):
+        with open(MARKER_VARS) as fh:
+            assert yaml.safe_load(fh)["canasta_restore_data_in_place"] == \
+                _helpers.RESTORE_DATA_IN_PLACE
+
     def test_it_sits_outside_the_directories_a_restore_replaces(self):
         # config/ is removed and recopied wholesale, so a marker there would
         # be destroyed by the very operation it is tracking.
@@ -94,7 +104,7 @@ class TestTheMarkerTracksTheRestore:
 
     def test_it_is_cleared_only_after_the_last_mutating_step(self):
         assert (_index(FINISH, "Clear the restore marker")
-                > _index(FINISH, "Re-materialize the backup schedule from restored state"))
+                > _index(FINISH, "Re-materialize this host's backup schedule") > -1)
         task = _named(FINISH, "Clear the restore marker")
         assert task["vars"]["restore_marker_clear"] is True
 
@@ -120,10 +130,22 @@ class TestTheMarkerTracksTheRestore:
             assert field in content
 
 
-def _finish_due_pattern():
+def _finish_due(phase, **variables):
     task = _named(FINISH, "Decide whether a restore is waiting to finish")
-    expr = task["ansible.builtin.set_fact"]["_finish_restore_due"]
-    return re.search(r"search\('(.*)'\)", expr).group(1)
+    return _template(task["ansible.builtin.set_fact"]["_finish_restore_due"],
+                     _marker(phase), **variables)
+
+
+def _template(expression, marker, **variables):
+    with open(MARKER_VARS) as fh:
+        variables.update(yaml.safe_load(fh))
+    env = jinja2.Environment()
+    env.filters["b64decode"] = lambda value: value
+    env.filters["bool"] = bool
+    env.tests["search"] = lambda value, pattern: bool(re.search(pattern, value))
+    return env.from_string(expression).render(
+        _finish_restore_marker={"content": marker},
+        _start_restore_marker={"content": marker}, **variables).strip() == "True"
 
 
 def _marker(phase):
@@ -146,13 +168,68 @@ class TestAFailedRestartIsFinishedByTheNextStart:
                     < _index(path, "Finish a restore whose own restart failed")), path
 
     def test_it_finishes_only_a_restore_whose_data_is_in_place(self):
-        pattern = _finish_due_pattern()
-        for phase in ("restart-failed", "backup-schedule", "accepted"):
-            assert re.search(pattern, _marker(phase)), phase
-        # The restore's own restart runs restart.yml in this phase; the
-        # restore finishes itself afterwards.
-        for phase in ("starting", "files", "databases", "secrets", "restart"):
-            assert not re.search(pattern, _marker(phase)), phase
+        for phase in ("restart", "start", "restart-failed", "backup-schedule",
+                      "accepted"):
+            assert _finish_due(phase), phase
+        for phase in ("starting", "files", "databases", "secrets"):
+            assert not _finish_due(phase), phase
+
+    @pytest.mark.parametrize("phase, restarts", [
+        ("restart", True), ("start", False), ("restart-failed", False),
+        ("accepted", False),
+        ("backup-schedule", False), ("files", False), ("databases", False),
+        (None, False)])
+    def test_start_restarts_what_the_restore_did_not(self, phase, restarts):
+        """The containers may still be the ones from before the restore, which
+        a plain start leaves running."""
+        due = _named(START, "Decide whether the restore still has to be restarted")
+        due = _template(due["ansible.builtin.set_fact"]["_start_restarts"],
+                        _marker(phase) if phase else "")
+        assert due is restarts
+        restart = _named(START, "Restart the instance with the restored state")
+        assert restart["ansible.builtin.include_tasks"] == "restart.yml"
+        assert restart["when"] == "_start_restarts | bool"
+        plain = _named(START, "Start the instance")
+        assert plain["when"] == "not (_start_restarts | bool)"
+        assert [t["name"] for t in plain["block"]][0] == "Start containers"
+
+    @pytest.mark.parametrize("before, after", [
+        ("restart", "start"), ("restart-failed", "restart-failed"),
+        ("accepted", "accepted"), (None, None)])
+    def test_a_restart_records_that_the_old_containers_are_gone(
+            self, tmp_path, before, after):
+        name = "Record that the containers from before a restore are gone"
+        assert (_index(RESTART, "Stop containers") < _index(RESTART, name)
+                < _index(RESTART, "Start containers"))
+        marker = tmp_path / _helpers.RESTORE_MARKER
+        if before:
+            marker.write_text(_marker(before))
+        play = tmp_path / "play.yml"
+        play.write_text(yaml.safe_dump([{
+            "hosts": "localhost", "connection": "local", "gather_facts": False,
+            "vars": {"ansible_python_interpreter": sys.executable,
+                     "instance_path": str(tmp_path)},
+            "vars_files": [MARKER_VARS], "tasks": [_named(RESTART, name)]}]))
+        proc = subprocess.run(
+            [os.path.join(os.path.dirname(sys.executable), "ansible-playbook"),
+             "-i", "localhost,", str(play)], capture_output=True, text=True,
+            cwd=tmp_path)
+        assert proc.returncode == 0, proc.stdout
+        assert (marker.read_text() if after else marker.exists()) == (
+            _marker(after) if after else False)
+
+    def test_a_restart_that_stopped_nothing_keeps_its_phase(self):
+        failed = _named(RESTORE, "Mark the restart as the phase that failed")
+        assert "_restart_past_old_containers" in failed["when"]
+
+    def test_the_restores_own_restart_does_not_finish_it(self):
+        """It runs restart.yml in the phase `restart` and has steps of its own
+        left."""
+        restart = _named(RESTORE, "Start the instance with the restored state")
+        for phase in ("restart", "start"):
+            assert not _finish_due(phase, **restart["vars"])
+        assert "vars" not in _named(
+            os.path.join(REPO_ROOT, "playbooks", "restart.yml"), "Restart instance")
 
     def test_every_step_waits_on_the_decision(self):
         for name in ("Read the parked backup schedule",
@@ -189,9 +266,15 @@ class TestAnInterruptedRestoreIsReported:
 class TestListAndStatusSurfaceIt:
     def test_list_flags_the_instance(self):
         detail = _helpers._make_detail(
-            "demo", "h", "/p", "Docker", "RUNNING", [], True)
+            "demo", "h", "/p", "Docker", "RUNNING", [],
+            _helpers.RESTORE_INTERRUPTED)
         assert "RESTORE INTERRUPTED" in detail["status"]
         assert "RUNNING" in detail["status"]
+
+    def test_list_tells_a_running_restore_from_an_interrupted_one(self):
+        detail = _helpers._make_detail(
+            "demo", "h", "/p", "Docker", "RUNNING", [], _helpers.RESTORE_RUNNING)
+        assert detail["status"] == "RUNNING  [RESTORE RUNNING]"
 
     def test_an_uninterrupted_instance_reads_exactly_as_before(self):
         detail = _helpers._make_detail("demo", "h", "/p", "Docker", "RUNNING", [])
@@ -203,7 +286,7 @@ class TestListAndStatusSurfaceIt:
         import inspect
         src = inspect.getsource(_helpers._gather_instance_info)
         assert src.count("_ssh_run(") == 1
-        assert "RESTORE_INTERRUPTED" in src
+        assert "_restore_state_script(" in src
 
     def test_status_prints_the_marker_itself(self, capsys):
         info._print_restore_marker(
@@ -215,13 +298,31 @@ class TestListAndStatusSurfaceIt:
         assert "# comment" not in out
         assert "canasta backup restore" in out, "the message must name the way out"
 
-    def test_status_says_start_finishes_a_restore_whose_data_is_in_place(self, capsys):
-        info._print_restore_marker(_marker("restart-failed"))
+    @pytest.mark.parametrize("phase", ["restart", "start", "restart-failed"])
+    def test_status_says_start_finishes_a_restore_whose_data_is_in_place(
+            self, capsys, phase):
+        info._print_restore_marker(_marker(phase))
         out = capsys.readouterr().out
         assert "UNFINISHED" in out
         assert "half-applied" not in out
         assert "canasta start" in out
         assert "canasta backup restore" not in out
+
+    @pytest.mark.parametrize("phase", ["files", "restart"])
+    def test_status_advises_nothing_while_the_restore_runs(self, capsys, phase):
+        info._print_restore_marker(_marker(phase), running=True)
+        out = capsys.readouterr().out
+        assert "Restore:      RUNNING" in out
+        assert "phase: %s" % phase in out
+        assert "canasta start" not in out
+        assert "canasta backup restore" not in out
+
+    def test_status_does_not_show_an_earlier_restore_as_the_running_one(self, capsys):
+        info._print_restore_marker(_marker("databases"), running=True, earlier=True)
+        out = capsys.readouterr().out
+        assert "Restore:      RUNNING" in out
+        assert "has changed nothing yet" in out
+        assert "phase:" not in out and "abc123" not in out
 
     def test_status_says_nothing_without_a_marker(self, capsys):
         info._print_restore_marker(None)
@@ -237,6 +338,62 @@ class TestListAndStatusSurfaceIt:
         (tmp_path / _helpers.RESTORE_MARKER).write_text("phase: files\n")
         assert _helpers._read_restore_marker(
             str(tmp_path), "localhost") == "phase: files"
+
+
+class TestWhetherTheRestoreStillRuns:
+    """A restore holds the instance's command lock until it ends, however it
+    ends."""
+
+    @pytest.fixture(params=["local", "script"])
+    def state(self, request, tmp_path):
+        """What `status` reads here, and what `list` runs on another host."""
+        if request.param == "local":
+            return lambda: _helpers._restore_state(str(tmp_path), "localhost")[0]
+        script = _helpers._restore_state_script(str(tmp_path)).replace(
+            "/usr/bin/python3", sys.executable)
+        return lambda: subprocess.run(
+            ["sh", "-c", script], capture_output=True, text=True,
+            check=True).stdout.partition("\n")[0] or None
+
+    @contextlib.contextmanager
+    def _held_by(self, tmp_path, command):
+        fd, _ = canasta_instance_lock.take(
+            str(tmp_path / canasta_instance_lock.HOST_LOCK), {"command": command})
+        try:
+            yield
+        finally:
+            os.close(fd)
+
+    def test_it_runs_while_it_holds_the_lock(self, tmp_path, state):
+        (tmp_path / _helpers.RESTORE_MARKER).write_text(_marker("files"))
+        with self._held_by(tmp_path, "restore"):
+            assert state() == _helpers.RESTORE_RUNNING
+        assert state() == _helpers.RESTORE_INTERRUPTED
+
+    def test_another_command_is_not_taken_for_it(self, tmp_path, state):
+        (tmp_path / _helpers.RESTORE_MARKER).write_text(_marker("files"))
+        with self._held_by(tmp_path, "start"):
+            assert state() == _helpers.RESTORE_INTERRUPTED
+
+    def test_an_instance_never_locked(self, tmp_path, state):
+        (tmp_path / _helpers.RESTORE_MARKER).write_text(_marker("files"))
+        assert state() == _helpers.RESTORE_INTERRUPTED
+        assert not (tmp_path / canasta_instance_lock.HOST_LOCK).exists()
+
+    def test_nothing_without_a_marker(self, tmp_path, state):
+        with self._held_by(tmp_path, "restore"):
+            assert state() is None
+
+    @pytest.mark.parametrize("earlier", [True, False])
+    def test_it_knows_the_record_of_an_earlier_restore(self, tmp_path, earlier):
+        """A repeated restore leaves it until it changes something."""
+        marker = tmp_path / _helpers.RESTORE_MARKER
+        marker.write_text(_marker("databases"))
+        with self._held_by(tmp_path, "restore"):
+            taken = os.stat(tmp_path / canasta_instance_lock.HOST_LOCK).st_mtime
+            os.utime(marker, (taken, taken + (-5 if earlier else 5)))
+            assert _helpers._restore_state(str(tmp_path), "localhost") == (
+                _helpers.RESTORE_RUNNING, earlier)
 
 
 class TestTheConnectionIsKeptAlive:

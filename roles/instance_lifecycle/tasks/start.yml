@@ -16,27 +16,51 @@
   ansible.builtin.include_tasks: "{{ canasta_root }}/roles/backup/tasks/_accept_restore.yml"
   when: start_accepts_restore | default(false) | bool
 
-- name: Start containers
-  ansible.builtin.include_role:
-    name: compose
-    tasks_from: start.yml
+# A restore killed before its own restart stopped the instance leaves the
+# containers from before it running. Starting those would change nothing: not
+# their environment or image, and no update.php on the restored databases. Past
+# that phase the containers are the restored ones, and update.php may still be
+# running in them, so they are left alone.
+- name: Read how far an unfinished restore got
+  ansible.builtin.slurp:
+    src: "{{ instance_path }}/{{ canasta_restore_marker }}"
+  register: _start_restore_marker
+  failed_when: false
 
-- name: Learn the wikis' localized Special namespace names for the edge
-  ansible.builtin.include_role:
-    name: compose
-    tasks_from: edge_learn.yml
+- name: Decide whether the restore still has to be restarted
+  ansible.builtin.set_fact:
+    _start_restarts: >-
+      {{ (_start_restore_marker.content | default('') | b64decode)
+         is search('(?m)^phase: restart$') }}
 
-- name: Finish a restore whose own restart failed
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/backup/tasks/finish_restore.yml"
+- name: Restart the instance with the restored state
+  ansible.builtin.include_tasks: restart.yml
+  when: _start_restarts | bool
 
-- name: Report started
-  ansible.builtin.debug:
-    msg: "Instance '{{ instance_id }}' started."
+- name: Start the instance
+  when: not (_start_restarts | bool)
+  block:
+    - name: Start containers
+      ansible.builtin.include_role:
+        name: compose
+        tasks_from: start.yml
 
-- name: Report wikis that do not answer through the edge
-  ansible.builtin.include_role:
-    name: compose
-    tasks_from: edge_probe.yml
+    - name: Learn the wikis' localized Special namespace names for the edge
+      ansible.builtin.include_role:
+        name: compose
+        tasks_from: edge_learn.yml
 
-- name: Report a failed startup composer update
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/mediawiki/tasks/report_composer_failure.yml"
+    - name: Finish a restore whose own restart failed
+      ansible.builtin.include_tasks: "{{ canasta_root }}/roles/backup/tasks/finish_restore.yml"
+
+    - name: Report started
+      ansible.builtin.debug:
+        msg: "Instance '{{ instance_id }}' started."
+
+    - name: Report wikis that do not answer through the edge
+      ansible.builtin.include_role:
+        name: compose
+        tasks_from: edge_probe.yml
+
+    - name: Report a failed startup composer update
+      ansible.builtin.include_tasks: "{{ canasta_root }}/roles/mediawiki/tasks/report_composer_failure.yml"

@@ -199,6 +199,7 @@
   ansible.builtin.command:
     cmd: >-
       {{ inspect_command }} run --rm
+      --label {{ ('canasta.backup=' ~ instance_path) | quote }}
       -v "canasta-backup-{{ instance_path | basename }}:/currentsnapshot"
       docker.io/library/alpine sh -c 'rm -rf /currentsnapshot/* /currentsnapshot/.[!.]* 2>/dev/null || true'
   changed_when: true
@@ -313,6 +314,7 @@
   ansible.builtin.shell:
     cmd: |
       {{ inspect_command }} run --rm \
+        --label {{ ('canasta.backup=' ~ instance_path) | quote }} \
         -v "canasta-backup-{{ instance_path | basename }}:/currentsnapshot:ro" \
         -v "{{ instance_path }}:/install" \
         docker.io/library/alpine sh -c '
@@ -368,6 +370,7 @@
   ansible.builtin.shell:
     cmd: |
       {{ inspect_command }} run --rm \
+        --label {{ ('canasta.backup=' ~ instance_path) | quote }} \
         -e W={{ wiki | quote }} \
         -v "canasta-backup-{{ instance_path | basename }}:/currentsnapshot:ro" \
         -v "{{ instance_path }}:/install" \
