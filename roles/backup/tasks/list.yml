@@ -29,13 +29,17 @@
 - name: Warn about INCOMPLETE snapshots
   ansible.builtin.debug:
     msg: |-
-      WARNING: {{ _incomplete | length }} INCOMPLETE snapshot(s), missing databases or files:
+      WARNING: {{ _incomplete | length }} INCOMPLETE snapshot(s):
       {% for snap in _incomplete %}
       {%   set missing = (snap.tags | select('match', '^missing-db:')
                           | map('regex_replace', '^missing-db:', '') | list
                           + (['files that could not be read']
                              if 'missing-files' in snap.tags else [])) | join(', ') %}
-        {{ snap.short_id }}  {{ snap.time[:19] | replace('T', ' ') }}  missing: {{ missing | default('(unrecorded)', true) }}
+      {%   set half = 'half-restored' in snap.tags %}
+      {%   set flaws = (['missing: ' ~ (missing | default('(unrecorded)', true))]
+                        if missing or not half else [])
+                       + (['taken of a half-restored instance'] if half else []) %}
+        {{ snap.short_id }}  {{ snap.time[:19] | replace('T', ' ') }}  {{ flaws | join('; ') }}
       {% endfor %}
   vars:
     _incomplete: "{{ _restic_result.stdout | from_json | sort(attribute='time') }}"

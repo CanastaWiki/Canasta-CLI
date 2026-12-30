@@ -10,6 +10,20 @@
     path: "{{ instance_path }}/config/backup-schedule.yml"
     state: absent
 
+# An interrupted restore set the schedule aside, and puts it back when it is
+# finished. Empty stands for none.
+- name: Check for a schedule set aside by a restore
+  ansible.builtin.stat:
+    path: "{{ instance_path }}/{{ canasta_restore_schedule_stash }}"
+  register: _schedule_stash
+
+- name: Empty the schedule set aside by a restore
+  ansible.builtin.copy:
+    content: ""
+    dest: "{{ instance_path }}/{{ canasta_restore_schedule_stash }}"
+    mode: "0600"
+  when: _schedule_stash.stat.exists
+
 - name: Remove the schedule's crontab entry
   ansible.builtin.include_tasks: >-
     {{ canasta_root }}/roles/compose/tasks/backup_schedule_unapply.yml

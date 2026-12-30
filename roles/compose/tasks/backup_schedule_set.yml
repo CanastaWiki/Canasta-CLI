@@ -30,6 +30,21 @@
          | to_nice_yaml }}
     mode: "0644"
 
+# An interrupted restore set the schedule before it aside, and puts that back
+# when it is finished.
+- name: Check for a schedule set aside by a restore
+  ansible.builtin.stat:
+    path: "{{ instance_path }}/{{ canasta_restore_schedule_stash }}"
+  register: _schedule_stash
+
+- name: Replace the schedule set aside by a restore
+  ansible.builtin.copy:
+    src: "{{ instance_path }}/config/backup-schedule.yml"
+    dest: "{{ instance_path }}/{{ canasta_restore_schedule_stash }}"
+    remote_src: true
+    mode: "0600"
+  when: _schedule_stash.stat.exists
+
 - name: Materialize the schedule as a crontab entry
   ansible.builtin.include_tasks: >-
     {{ canasta_root }}/roles/compose/tasks/backup_schedule_apply.yml

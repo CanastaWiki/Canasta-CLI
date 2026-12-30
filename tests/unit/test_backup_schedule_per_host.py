@@ -191,9 +191,10 @@ class TestRestore:
     PARK = ["Read this host's backup schedule before the restore",
             "Park this host's backup schedule"]
 
-    def _park(self, tmp_path, inst, **variables):
+    def _park(self, tmp_path, inst, phase="", **variables):
         return _play(tmp_path, [_named(RESTORE, n) for n in self.PARK],
-                     instance_path=str(inst), **variables)
+                     instance_path=str(inst), _restore_prior_phase=phase,
+                     **variables)
 
     def _finish(self, tmp_path, inst):
         return _play(tmp_path, [
@@ -220,7 +221,7 @@ class TestRestore:
         """By now config/ may hold the snapshot's schedule."""
         inst = _instance(tmp_path, SNAPSHOT)
         (inst / STASH).write_text(HOST)
-        self._park(tmp_path, inst)
+        self._park(tmp_path, inst, phase="files")
         assert (inst / STASH).read_text() == HOST
 
     def test_a_single_wiki_restore_parks_nothing(self, tmp_path):
