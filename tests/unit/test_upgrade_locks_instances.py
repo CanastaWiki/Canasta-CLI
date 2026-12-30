@@ -144,7 +144,7 @@ def test_a_busy_instance_is_not_upgraded():
     loop = _named("upgrade.yml", "Upgrade instances")["loop"]
     assert "rejectattr('key', 'in', _upgrade_busy)" in loop
     tasks = [t["name"] for t in _flat(_tasks("upgrade.yml"))]
-    assert tasks.index("Skip the instances another command is working on") < \
+    assert tasks.index("Skip the instances that are busy or cannot be reached") < \
         tasks.index("Move each host's instances behind the edge")
 
 

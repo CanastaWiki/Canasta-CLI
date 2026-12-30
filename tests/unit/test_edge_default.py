@@ -66,7 +66,7 @@ def test_upgrade_moves_hosts_before_instances_upgrade():
     assert names.index("Move each host's instances behind the edge") < \
         names.index("Upgrade instances")
     move = tasks[names.index("Move each host's instances behind the edge")]
-    assert move["ansible.builtin.include_tasks"] == "_edge_convert_host.yml"
+    assert move["ansible.builtin.include_tasks"] == "_edge_move_host.yml"
 
 
 def test_instances_get_the_snippet_file_without_clobbering():

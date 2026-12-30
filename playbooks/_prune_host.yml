@@ -7,15 +7,14 @@
   ansible.builtin.debug:
     msg: "Reclaiming images superseded by the upgrade on {{ _prune_host_name }}..."
 
-- name: Point the connection at the host
-  ansible.builtin.set_fact:
-    _instance_host: "{{ _prune_host_name }}"
-
-- name: Switch connection to the host
-  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/common/tasks/switch_connection.yml"
+- name: Check that the host still answers
+  ansible.builtin.include_tasks: _check_host.yml
+  vars:
+    _check_host_name: "{{ _prune_host_name }}"
 
 - name: Reclaim image storage on the host
   ansible.builtin.include_tasks: >-
     {{ canasta_root }}/roles/compose/tasks/image_reclaim.yml
   vars:
     _reclaim_host_name: "{{ _prune_host_name }}"
+  when: _host_answers | bool

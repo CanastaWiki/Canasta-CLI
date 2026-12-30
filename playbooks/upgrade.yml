@@ -66,9 +66,38 @@
     (_upgrade_instances.instances.values() | map(attribute='host', default='localhost')
      | map('default', 'localhost', true) | list)
 
+- name: Check that each host answers
+  ansible.builtin.include_tasks: _check_host.yml
+  loop: "{{ _edge_hosts | default({}) | list }}"
+  loop_control:
+    loop_var: _check_host_name
+
+- name: Leave out the hosts that do not answer
+  ansible.builtin.set_fact:
+    _edge_hosts: >-
+      {{ _edge_hosts | default({}) | dict2items
+         | rejectattr('key', 'in', _upgrade_unreachable | default({})) | items2dict }}
+    _upgrade_unreached: "{{ dict(_unreached_ids | zip(_unreached_reasons)) }}"
+  vars:
+    _unreached: >-
+      {{ _upgrade_instances.instances | dict2items
+         | selectattr('value.host', 'defined')
+         | selectattr('value.host', 'in', _upgrade_unreachable | default({})) | list }}
+    _unreached_ids: "{{ _unreached | map(attribute='key') | list }}"
+    _unreached_reasons: >-
+      {{ _unreached | map(attribute='value.host')
+         | map('extract', _upgrade_unreachable | default({})) | list }}
+
 - name: Report dry run
   when: dry_run | default(false) | bool
   block:
+    - name: Report instances whose host does not answer
+      ansible.builtin.debug:
+        msg: "Dry run - would not upgrade {{ item.key }}: {{ item.value }}"
+      loop: "{{ _upgrade_unreached | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+
     - name: Report how each host would move behind the edge
       ansible.builtin.include_tasks: _edge_dry_run_host.yml
       loop: "{{ _edge_hosts | default({}) | dict2items }}"
@@ -87,13 +116,15 @@
       vars:
         _upgrade_dry_ids: >-
           {{ _upgrade_instances.instances.keys() | list
-             | reject('in', _edge_refused | default([])) | list }}
+             | reject('in', _edge_refused | default([]))
+             | reject('in', _upgrade_unreached) | list }}
 
     - name: Report each instance's database account move
       ansible.builtin.include_tasks: _upgrade_dry_run_instance.yml
       loop: >-
         {{ _upgrade_instances.instances | dict2items
-           | rejectattr('key', 'in', _edge_refused | default([])) | list }}
+           | rejectattr('key', 'in', _edge_refused | default([]))
+           | rejectattr('key', 'in', _upgrade_unreached) | list }}
       loop_control:
         loop_var: _inst
         label: "{{ _inst.key }}"
@@ -102,19 +133,23 @@
       ansible.builtin.debug:
         msg: >-
           Dry run - would then prune images superseded by the upgrade on:
+          {{ _upgrade_prune_hosts | join(', ') | default('no host', true) }}
+      vars:
+        _upgrade_prune_hosts: >-
           {{ _upgrade_instances.instances.values()
              | map(attribute='host') | map('default', 'localhost')
-             | unique | list | join(', ') }}
+             | unique | reject('in', _upgrade_unreachable | default({})) | list }}
       when: not (keep_images | default(false) | bool)
 
 - name: Upgrade each instance
   when: not (dry_run | default(false) | bool)
   vars:
-    # Why canasta.py could not lock an instance, by its ID.
-    _upgrade_busy: "{{ upgrade_busy | default({}) }}"
+    # Why an instance cannot be upgraded now, by its ID: canasta.py could not
+    # lock it, or its host does not answer.
+    _upgrade_busy: "{{ _upgrade_unreached | combine(upgrade_busy | default({})) }}"
   block:
     # Recorded rather than failed, so the other instances still upgrade.
-    - name: Skip the instances another command is working on
+    - name: Skip the instances that are busy or cannot be reached
       ansible.builtin.set_fact:
         _upgrade_failures: >-
           {{ (_upgrade_failures | default([]))
@@ -124,7 +159,7 @@
         label: "{{ item.key }}"
 
     - name: Move each host's instances behind the edge
-      ansible.builtin.include_tasks: _edge_convert_host.yml
+      ansible.builtin.include_tasks: _edge_move_host.yml
       loop: "{{ _edge_hosts | default({}) | dict2items }}"
       loop_control:
         loop_var: _edge_host
@@ -134,7 +169,7 @@
         _edge_host_instances: "{{ _edge_host.value }}"
 
     - name: Upgrade instances
-      ansible.builtin.include_tasks: _upgrade_single.yml
+      ansible.builtin.include_tasks: _upgrade_instance.yml
       loop: >-
         {{ _upgrade_instances.instances | dict2items
            | rejectattr('key', 'in', _edge_refused | default([]))
@@ -173,7 +208,7 @@
       loop: >-
         {{ _upgrade_instances.instances.values()
            | map(attribute='host') | map('default', 'localhost')
-           | unique | list }}
+           | unique | reject('in', _upgrade_unreachable | default({})) | list }}
       loop_control:
         loop_var: _prune_host_name
       when: not (keep_images | default(false) | bool)

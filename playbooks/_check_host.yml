@@ -1,0 +1,34 @@
+---
+# Switch the connection to a host and see whether it answers.
+#
+# Ansible ends the whole run at the first task that cannot connect, and a
+# rescue does not catch that, so an upgrade of several hosts asks first.
+# Input: _check_host_name (registry host string: 'localhost' or 'user@host')
+# Output: _host_answers (bool), and _upgrade_unreachable (why each host that
+#         did not answer did not, by its name)
+
+- name: Point the connection at the host
+  ansible.builtin.set_fact:
+    _instance_host: "{{ _check_host_name }}"
+
+- name: Switch connection to the host
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/common/tasks/switch_connection.yml"
+
+- name: Check that the host answers
+  ansible.builtin.ping:
+  register: _check_host_ping
+  ignore_unreachable: true
+  failed_when: false
+
+- name: Note whether the host answers
+  ansible.builtin.set_fact:
+    _host_answers: "{{ not (_check_host_ping.unreachable | default(false)) }}"
+
+- name: Note why the host does not answer
+  ansible.builtin.set_fact:
+    _upgrade_unreachable: >-
+      {{ _upgrade_unreachable | default({}) | dict2items
+         | rejectattr('key', 'equalto', _check_host_name) | items2dict
+         | combine({} if _host_answers | bool else {
+             _check_host_name: 'its host ' ~ _check_host_name
+             ~ ' cannot be reached: ' ~ (_check_host_ping.msg | default('') | trim)}) }}
