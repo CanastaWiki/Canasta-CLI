@@ -4563,6 +4563,13 @@ def test_upgrade_refreshes_gitignore(inst):
         "upgrade must preserve user-added .gitignore lines:\n%s"
         % "\n".join(result)
     )
+    status = subprocess.run(
+        ["git", "status", "--porcelain", "--", ".gitignore"],
+        cwd=inst.instance_path(), capture_output=True, text=True, check=True,
+    ).stdout
+    assert status == "M  .gitignore\n", (
+        "upgrade should stage the refreshed .gitignore: %r" % status
+    )
 
 
 def test_upgrade_backfills_wikis_template(inst):

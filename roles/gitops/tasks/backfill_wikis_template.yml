@@ -10,7 +10,7 @@
 # hand-customized one). Gitops-only — no-ops when the marker is absent.
 # Does not stage it; the next 'canasta gitops add config/wikis.yaml' /
 # 'gitops push' captures it (it is intentionally left for the user to
-# review, like the .gitignore refresh).
+# review).
 #
 # Input: instance_path, canasta_root.
 
