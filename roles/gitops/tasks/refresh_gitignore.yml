@@ -3,7 +3,8 @@
 # (roles/gitops/files/gitignore.default plus gitignore.compose). New rules
 # added in later releases are appended; user-added lines and existing
 # ordering are preserved (idempotent). Only the rule lines are reconciled — comments
-# and blank lines in gitignore.default are layout, not rules.
+# and blank lines in gitignore.default are layout, not rules. The result is
+# staged, so the next 'canasta gitops push' commits it.
 #
 # Gitops-only: .gitignore is written by 'gitops init', so this no-ops when
 # the gitops marker or the .gitignore is absent.
@@ -65,6 +66,31 @@
         regexp: "^images/$"
         state: absent
 
+    # Compared with the index, not with what this run changed, so rules an
+    # earlier upgrade left unstaged are staged too. A conflicted .gitignore
+    # is left alone, because staging it would mark the conflict resolved.
+    - name: Check whether .gitignore has unstaged changes
+      ansible.builtin.command:
+        cmd: "git status --porcelain -- .gitignore"
+        chdir: "{{ instance_path }}"
+      register: _gi_status
+      changed_when: false
+
+    - name: Stage the updated .gitignore
+      when: _gi_status.stdout is match('.M|[?][?]')
+      block:
+        - name: Stage .gitignore for the next gitops push
+          ansible.builtin.command:
+            cmd: "git add -- .gitignore"
+            chdir: "{{ instance_path }}"
+          changed_when: true
+
+        - name: Report .gitignore staged
+          ansible.builtin.debug:
+            msg: >-
+              .gitignore is staged in the gitops repo; publish it with
+              'canasta gitops push'.
+
     # A file that is tracked stays tracked after it is ignored. Untrack the
     # files each host renders for itself; --cached keeps this host's copies.
     # Staged with the new rules so one push publishes both.
@@ -84,12 +110,6 @@
             cmd: >-
               git rm --cached -q --
               {{ _gi_renders_tracked.stdout_lines | map('quote') | join(' ') }}
-            chdir: "{{ instance_path }}"
-          changed_when: true
-
-        - name: Stage the updated .gitignore
-          ansible.builtin.command:
-            cmd: "git add -- .gitignore"
             chdir: "{{ instance_path }}"
           changed_when: true
 
@@ -117,12 +137,6 @@
         - name: Remove the backup schedule from the index
           ansible.builtin.command:
             cmd: "git rm --cached -q -- config/backup-schedule.yml"
-            chdir: "{{ instance_path }}"
-          changed_when: true
-
-        - name: Stage the updated .gitignore with the untracked schedule
-          ansible.builtin.command:
-            cmd: "git add -- .gitignore"
             chdir: "{{ instance_path }}"
           changed_when: true
 

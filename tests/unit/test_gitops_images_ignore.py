@@ -54,6 +54,17 @@ def _refresh(tmp_path, inst):
     proc = subprocess.run([playbook, "-i", "localhost,", str(play)],
                           capture_output=True, text=True, env=env, cwd=tmp_path)
     assert proc.returncode == 0, proc.stdout + proc.stderr
+    return proc.stdout
+
+
+def _git(inst, *args):
+    return subprocess.run(["git", "-C", str(inst), *args], check=True,
+                          capture_output=True, text=True).stdout
+
+
+def _commit(inst):
+    _git(inst, "-c", "user.name=t", "-c", "user.email=t@example.com",
+         "-c", "commit.gpgsign=false", "commit", "-q", "-m", "c")
 
 
 def test_default_ignores_uploads_but_not_shipped_images(tmp_path):
@@ -77,3 +88,48 @@ def test_refresh_replaces_the_unanchored_rule(tmp_path):
     before = (inst / ".gitignore").read_text()
     _refresh(tmp_path, inst)
     assert (inst / ".gitignore").read_text() == before
+
+
+def test_refresh_stages_only_the_updated_gitignore(tmp_path):
+    inst = _instance(tmp_path, ".env\n.gitops-host\nmy-own-rule\n")
+    (inst / "notes.txt").write_text("a\n")
+    _git(inst, "add", ".gitignore", "notes.txt")
+    _commit(inst)
+    (inst / "notes.txt").write_text("b\n")
+    out = _refresh(tmp_path, inst)
+    assert _git(inst, "diff", "--cached", "--name-only") == ".gitignore\n"
+    assert _git(inst, "diff", "--name-only") == "notes.txt\n"
+    assert "canasta gitops push" in out
+    _commit(inst)
+    out = _refresh(tmp_path, inst)
+    assert _git(inst, "diff", "--cached", "--name-only") == ""
+    assert "canasta gitops push" not in out
+
+
+def test_refresh_stages_rules_an_earlier_upgrade_left_unstaged(tmp_path):
+    inst = _instance(tmp_path, ".env\n")
+    _git(inst, "add", ".gitignore")
+    _commit(inst)
+    _refresh(tmp_path, inst)
+    _git(inst, "reset", "-q")
+    _refresh(tmp_path, inst)
+    assert _git(inst, "diff", "--cached", "--name-only") == ".gitignore\n"
+
+
+def test_refresh_leaves_a_conflicted_gitignore_unresolved(tmp_path):
+    inst = _instance(tmp_path, "base\n")
+    _git(inst, "add", ".gitignore")
+    _commit(inst)
+    _git(inst, "checkout", "-q", "-b", "other")
+    (inst / ".gitignore").write_text("theirs\n")
+    _git(inst, "add", ".gitignore")
+    _commit(inst)
+    _git(inst, "checkout", "-q", "-")
+    (inst / ".gitignore").write_text("ours\n")
+    _git(inst, "add", ".gitignore")
+    _commit(inst)
+    subprocess.run(["git", "-C", str(inst), "-c", "user.name=t",
+                    "-c", "user.email=t@example.com", "merge", "other"],
+                   capture_output=True, check=False)
+    _refresh(tmp_path, inst)
+    assert _git(inst, "ls-files", "--unmerged", "--", ".gitignore") != ""
