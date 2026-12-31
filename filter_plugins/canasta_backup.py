@@ -9,6 +9,7 @@
 # Loaded via the `filter_plugins` path in ansible.cfg (see canasta_crowdsec.py).
 
 import re
+from collections import Counter
 
 import yaml
 
@@ -53,14 +54,20 @@ def _is_own(snapshot, instance_id, former_ids=()):
             or CONTAINER_ID.fullmatch(host) is not None)
 
 
-def backup_foreign_hosts(snapshots, instance_id, former_ids=""):
-    """The hosts of the snapshots that are not <instance_id>'s own.
+def backup_own(snapshots, instance_id, former_ids=""):
+    """The snapshots that are <instance_id>'s own.
 
     <former_ids> is a comma-separated list of IDs the instance had before.
     """
     former = {i.strip() for i in former_ids.split(",")}
-    return sorted({_host(s) for s in snapshots
-                   if not _is_own(s, instance_id, former)})
+    return [s for s in snapshots if _is_own(s, instance_id, former)]
+
+
+def backup_host_counts(snapshots):
+    """Each host of <snapshots> with how many it has, for a message."""
+    counts = Counter(_host(s) for s in snapshots)
+    return ["%s (%d snapshot%s)" % (host, n, "" if n == 1 else "s")
+            for host, n in sorted(counts.items())]
 
 
 def backup_find(snapshots, spec):
@@ -137,8 +144,9 @@ class FilterModule:
             "backup_databases": backup_databases,
             "backup_databases_left": backup_databases_left,
             "backup_find": backup_find,
-            "backup_foreign_hosts": backup_foreign_hosts,
+            "backup_host_counts": backup_host_counts,
             "backup_only_complete_of": backup_only_complete_of,
+            "backup_own": backup_own,
             "backup_stored_tag": backup_stored_tag,
             "backup_tag_match": backup_tag_match,
             "backup_wiki_ids": backup_wiki_ids,

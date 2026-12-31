@@ -107,6 +107,12 @@ class TestTagHost:
         assert _tag_host(tmp_path, "docker", "") == TARGET
 
 
+# Not a complete one, so purge does not ask for a preview of the policy.
+SNAPSHOT = {"id": "aaaa0001" * 8, "short_id": "aaaa0001",
+            "time": "2026-12-01T03:00:00Z", "hostname": "mysite",
+            "tags": ["INCOMPLETE"]}
+
+
 def test_purge_maps_keep_tag_to_the_docker_host_name(tmp_path):
     root = tmp_path / "root"
     (root / "roles" / "common" / "tasks").mkdir(parents=True)
@@ -118,14 +124,16 @@ def test_purge_maps_keep_tag_to_the_docker_host_name(tmp_path):
         yaml.safe_dump([
             {"ansible.builtin.copy": {
                 "content": "{{ backup_args | to_json }}", "dest": str(out)}},
-            {"ansible.builtin.set_fact": {"_restic_result": {"stdout": "[]"}}},
+            {"ansible.builtin.set_fact": {"_restic_result": {
+                "stdout": json.dumps([SNAPSHOT])}}},
         ]))
     _run(tmp_path, [{"ansible.builtin.include_tasks": PURGE}],
          {"canasta_root": str(root), "instance_id": "mysite",
           "keep_tag": "keepme"},
          _env(tmp_path, "docker", DOCKER_HOST_NAME))
     assert json.loads(out.read_text()) == [
-        "forget", "--prune", "--keep-tag", "keepme__on__" + DOCKER_HOST_NAME]
+        "forget", "--prune", "--keep-tag", "keepme__on__" + DOCKER_HOST_NAME,
+        "--host", "mysite"]
 
 
 def test_create_builds_the_tag_from_the_shared_host_name():

@@ -55,6 +55,12 @@ def test_create_uses_the_shared_filter():
     assert "backup_stored_tag" in _create_tag_expr()
 
 
+# Not a complete one, so purge does not ask for a preview of the policy.
+SNAPSHOT = {"id": "aaaa0001" * 8, "short_id": "aaaa0001",
+            "time": "2026-12-01T03:00:00Z", "hostname": "mysite",
+            "tags": ["INCOMPLETE"]}
+
+
 def _run_purge(tmp_path, extra_vars):
     """Run purge.yml with resolve_instance and run_backup stubbed out."""
     root = tmp_path / "root"
@@ -67,7 +73,8 @@ def _run_purge(tmp_path, extra_vars):
         yaml.safe_dump([
             {"ansible.builtin.copy": {
                 "content": "{{ backup_args | to_json }}", "dest": str(out)}},
-            {"ansible.builtin.set_fact": {"_restic_result": {"stdout": "[]"}}},
+            {"ansible.builtin.set_fact": {"_restic_result": {
+                "stdout": json.dumps([SNAPSHOT])}}},
         ]))
     play = tmp_path / "play.yml"
     play.write_text(yaml.safe_dump([{
@@ -97,15 +104,18 @@ class TestPurgeArguments:
     def test_plain_keep_tag_is_mapped(self, tmp_path):
         args = _run_purge(tmp_path, {"keep_tag": "keepme"})
         assert args == ["forget", "--prune",
-                        "--keep-tag", "keepme__on__" + _hostname()]
+                        "--keep-tag", "keepme__on__" + _hostname(),
+                        "--host", "mysite"]
 
     def test_stored_keep_tag_is_unchanged(self, tmp_path):
         args = _run_purge(tmp_path, {"keep_tag": "keepme__on__other",
                                      "keep_last": "3"})
         assert args == ["forget", "--prune", "--keep-last", "3",
-                        "--keep-tag", "keepme__on__other"]
+                        "--keep-tag", "keepme__on__other",
+                        "--host", "mysite"]
 
     @pytest.mark.parametrize("extra", [{}, {"keep_tag": ""}])
     def test_no_keep_tag_adds_nothing(self, tmp_path, extra):
         args = _run_purge(tmp_path, dict({"keep_last": "5"}, **extra))
-        assert args == ["forget", "--prune", "--keep-last", "5"]
+        assert args == ["forget", "--prune", "--keep-last", "5",
+                        "--host", "mysite"]

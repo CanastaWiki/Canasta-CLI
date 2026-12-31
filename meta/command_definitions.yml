@@ -2902,20 +2902,23 @@ commands:
       (e.g. `--keep-within` or `--keep-last`) is required. The
       retention flags mirror restic's `forget` options.
 
-      The newest snapshot that is not tagged `INCOMPLETE`, apart from
-      safety snapshots, is always kept, even when the policy would remove
+      The instance's newest snapshot that is not tagged `INCOMPLETE`, apart
+      from safety snapshots, is always kept, even when the policy would remove
       it, because without it nothing in the repository can restore
       everything. When there are `INCOMPLETE` snapshots newer than that
       one, purge warns and lists them.
 
-      Each instance needs a repository of its own. When the repository
-      holds snapshots taken under another instance ID, purge names those
-      IDs and removes nothing. If the instance itself had one of them
-      before, for example because it was moved by restoring it under a new
-      ID, name it with `--former-id`. The retention policy then applies to
-      the snapshots of each ID separately. Don't name an instance that
-      still backs up to the repository. Snapshots that older releases took
-      under a random container ID count as the instance's own.
+      Only the instance's own snapshots are purged. When the repository
+      holds snapshots taken under another instance ID, purge leaves them
+      alone and warns, naming each ID and how many snapshots it has. If the
+      instance itself had one of those IDs before, for example because it
+      was moved by restoring it under a new ID, name it with `--former-id`
+      to include its snapshots. The retention policy applies to the
+      snapshots of each ID separately. Don't name an instance that still
+      backs up to the repository. Snapshots that older releases took under
+      a random container ID count as the instance's own, but each has an
+      ID of its own, so the policy keeps them. Remove them with
+      `canasta backup delete`.
 
       Deleting snapshots cannot be undone, so preview the effect of a
       retention policy with `--dry-run` before running it for real.
@@ -2981,8 +2984,10 @@ commands:
       after each backup, so old snapshots are pruned without a separate
       maintenance run. They are the flags `canasta backup purge` accepts
       and mean the same thing, so a policy that can be purged by hand can
-      be scheduled, including `--former-id`. With no retention flag,
-      nothing is purged and snapshots accumulate.
+      be scheduled. The purge leaves snapshots taken under another instance
+      ID alone; if the instance had that ID before, include them with
+      `--former-id`. With no retention flag, nothing is purged and
+      snapshots accumulate.
 
       The schedule is persisted to `config/backup-schedule.yml`, which
       belongs to this host: gitops does not share it, and a restore keeps

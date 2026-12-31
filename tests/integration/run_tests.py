@@ -3064,39 +3064,57 @@ def test_backup_advanced(inst):
     )
 
     print("Sharing the repository with another instance...")
-    subprocess.run(
-        [container_runtime(), "run", "--rm", "-e", "RESTIC_PASSWORD=testpass",
-         "-v", "%s:/repo" % backup_dir, "--entrypoint", "sh", restic_image(),
-         "-ec", "for i in 1 2; do "
-         "restic -r /repo --host othersite backup /etc/hostname; done"],
-        check=True)
+
+    def restic(*args):
+        subprocess.run(
+            [container_runtime(), "run", "--rm",
+             "-e", "RESTIC_PASSWORD=testpass", "-v", "%s:/repo" % backup_dir,
+             restic_image(), "-r", "/repo", *args],
+            check=True)
 
     def snapshots():
         listed = inst.run_quiet("backup", "list", "-i", inst.id)
         return re.findall(r"^([0-9a-f]{8}) ", listed, re.M)
 
-    def refused(expected, *args):
-        output, rc = inst.run(*args)
-        assert rc != 0 and expected in output, (
-            "expected a refusal with %r, got exit %d:\n%s"
-            % (expected, rc, output))
-
+    other = ("--host", "othersite", "backup", "/etc/hostname")
+    restic(*other)
+    restic(*other)
     shared = snapshots()
     assert len(shared) == 3 and shared[0] == snap2_id, shared
+
+    output, rc = inst.run("backup", "delete", "-i", inst.id, "-s", snap2_id[:6])
+    assert rc != 0 and (
+        "only complete snapshot of instance '%s'" % inst.id in output), output
+    assert snapshots() == shared, "a refused delete changed the repository"
+
+    print("Purging only the instance's own snapshots...")
+    inst.run_ok("backup", "create", "-i", inst.id, "-t", "snap3")
+    before = snapshots()
+    snap3_id = before[-1]
     purge = ("backup", "purge", "-i", inst.id, "--keep-last", "1")
-    refused("snapshots of othersite", *purge)
-    refused("snapshots of othersite", *purge, "--dry-run")
-    refused("only complete snapshot of instance '%s'" % inst.id,
-            "backup", "delete", "-i", inst.id, "-s", snap2_id[:6])
-    assert snapshots() == shared, "a refused command changed the repository"
+    output = inst.run_ok(*purge, "--dry-run")
+    assert "othersite (2 snapshots)" in output, output
+    assert snapshots() == before, "a dry run changed the repository"
+    output = inst.run_ok(*purge)
+    assert "othersite (2 snapshots)" in output, output
+    assert snapshots() == [*shared[1:], snap3_id]
 
     print("Purging with the other ID as a former one...")
     inst.run_ok(*purge, "--former-id", "othersite")
-    assert snapshots() == [snap2_id, shared[2]]
+    assert snapshots() == [shared[2], snap3_id]
+
+    print("Keeping the only complete one, although another instance's is newer...")
+    inst.run_ok("backup", "create", "-i", inst.id, "-t", "snap4")
+    restic("tag", "--add", "INCOMPLETE", snapshots()[-1])
+    restic(*other)
+    before = snapshots()
+    output = inst.run_ok(*purge)
+    assert "Keeping %s" % snap3_id in output, output
+    assert snapshots() == before and len(before) == 4, before
 
     print("Deleting the only complete snapshot with --force...")
-    inst.run_ok("backup", "delete", "-i", inst.id, "-s", snap2_id, "--force")
-    assert snapshots() == [shared[2]]
+    inst.run_ok("backup", "delete", "-i", inst.id, "-s", snap3_id, "--force")
+    assert snapshots() == [i for i in before if i != snap3_id]
 
     print("Unlocking the backup repository (no-op when not locked)...")
     inst.run_ok("backup", "unlock", "-i", inst.id)

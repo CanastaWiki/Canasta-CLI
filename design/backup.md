@@ -42,11 +42,12 @@ What Canasta guarantees, and why where that is not obvious. A change that breaks
 ## Purge and delete
 
 - A snapshot is complete when it is neither `INCOMPLETE` nor a safety snapshot. Purge and delete share this rule (`backup_complete` in `filter_plugins/canasta_backup.py`).
-- The newest complete snapshot is never purged, whatever the retention policy says. Without it, nothing in the repository could bring everything back.
+- The instance's newest complete snapshot is never purged, whatever the retention policy says. Without it, nothing in the repository could bring everything back. Another instance's newer one does not take its place.
 - `backup delete` refuses the only complete snapshot of an instance without `--force`, because the command also prunes, and an ID is easy to mistype. Another instance's complete snapshot in the same repository is no substitute, and another instance's only one is refused too. The command deletes by the full ID of the snapshot it checked, so a short ID or `latest` cannot come to mean another one.
-- Each instance has a repository of its own. Purge removes nothing, and names the other IDs, when the repository holds a snapshot whose restic host is not the instance's ID, a container ID, or an ID given with `--former-id`. A dry run is refused the same way. Creating and restoring are not, so that an instance can be moved by restoring from the source's repository.
-- A container ID (exactly 12 lowercase hexadecimal characters) is what older releases recorded as the host with Docker or Podman. Such snapshots count as the instance's own, so another instance's cannot be told apart, nor can those of an instance whose ID has that form.
-- A schedule can carry `--former-id`, because its purge is refused like any other.
+- Each instance is meant to have a repository of its own, but purge also works in a shared one. It applies the retention policy only to the instance's own snapshots: those whose restic host is the instance's ID, a container ID, or an ID given with `--former-id`. It leaves all others alone, warns with their IDs and how many snapshots each has, and exits with 0. It does not refuse, because one old snapshot under an earlier ID would then stop every scheduled purge, and the repository would grow without anyone noticing. A dry run shows the same warning and result.
+- When the repository holds no snapshot of the instance, purge removes nothing.
+- A container ID (exactly 12 lowercase hexadecimal characters) is what older releases recorded as the host with Docker or Podman. Such snapshots count as the instance's own, so another instance's cannot be told apart, nor can those of an instance whose ID has that form. In a shared repository purge therefore includes them without a warning. A retention policy keeps them all the same: restic applies it to each host separately and keeps the newest snapshot of each, and every container ID is a host with one snapshot. They stay until `backup delete` removes them.
+- A schedule can carry `--former-id`, because its purge leaves the snapshots of an earlier ID alone like any other.
 - A scheduled purge runs only after a backup that exited with 0. A schedule without a retention policy never purges.
 - The safety snapshot a restore takes counts toward retention and expires like any other.
 
