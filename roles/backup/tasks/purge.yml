@@ -69,28 +69,40 @@
 # INCOMPLETE snapshots (they lack databases or files) can push the last
 # complete one out of the window. The newest complete snapshot is kept
 # whatever the policy says: without it, nothing in the repository can
-# bring everything back.
+# bring everything back. Another instance's snapshot is no substitute.
 - name: List all snapshots as JSON
   ansible.builtin.include_tasks: >-
     {{ canasta_root }}/roles/compose/tasks/run_backup.yml
   vars:
     backup_args: ["snapshots", "--json"]
 
-- name: Refuse a repository that holds another instance's snapshots
-  ansible.builtin.fail:
-    msg: >-
-      The repository holds snapshots of {{ _purge_foreign | join(', ') }},
-      not only of '{{ instance_id }}', so nothing was purged: the retention
-      policy would remove theirs too. Give each instance its own
-      repository, and delete the snapshots here that belong to another
-      instance once nobody needs them. If this instance itself used to have
-      {{ 'that ID' if _purge_foreign | length == 1 else 'one of those IDs' }},
-      name it with --former-id.
-  vars:
+- name: Tell the instance's own snapshots from the others
+  ansible.builtin.set_fact:
+    _purge_own: "{{ _purge_listed | backup_own(instance_id, former_id | default('') | string) }}"
     _purge_foreign: >-
-      {{ _restic_result.stdout | from_json
-         | backup_foreign_hosts(instance_id, former_id | default('') | string) }}
+      {{ _purge_listed
+         | difference(_purge_listed | backup_own(instance_id, former_id | default('') | string)) }}
+  vars:
+    _purge_listed: "{{ _restic_result.stdout | from_json }}"
+
+- name: Warn about other instances' snapshots
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: the repository also holds snapshots of
+      {{ _purge_counts | join(', ') }}. Purge leaves
+      them alone. If '{{ instance_id }}' itself used to have
+      {{ 'that ID' if _purge_counts | length == 1 else 'one of those IDs' }},
+      name it with --former-id to include its snapshots.
+  vars:
+    _purge_counts: "{{ _purge_foreign | backup_host_counts }}"
   when: _purge_foreign | length > 0
+
+# Without a --host, restic applies the policy to every host, so nothing
+# may be forgotten when the instance has no snapshots.
+- name: Limit the policy to the instance's own snapshots
+  ansible.builtin.set_fact:
+    _purge_list: "{{ _purge_list + ['--host', item] }}"
+  loop: "{{ _purge_own | map(attribute='hostname') | unique(case_sensitive=true) | sort }}"
 
 - name: Find the newest complete snapshot
   ansible.builtin.set_fact:
@@ -99,7 +111,7 @@
       {{ _purge_all | backup_complete
          | sort(attribute='time') | last | default({}, true) }}
   vars:
-    _purge_all: "{{ (_restic_result.stdout | from_json) | sort(attribute='time') }}"
+    _purge_all: "{{ _purge_own | sort(attribute='time') }}"
 
 - name: Find INCOMPLETE snapshots newer than the newest complete one
   ansible.builtin.set_fact:
@@ -120,7 +132,7 @@
       INCOMPLETE ({{ _purge_newer_incomplete | join(', ') }}), so that is
       the newest complete snapshot.
       {%- else %}
-      no snapshot in the repository is complete.
+      no snapshot of '{{ instance_id }}' in the repository is complete.
       {%- endif %}
       Run 'canasta backup list' to see what each one is missing.
   when: _purge_newer_incomplete | length > 0
@@ -165,11 +177,15 @@
 
 - name: Note whether anything else is due for removal
   ansible.builtin.set_fact:
-    _purge_nothing_left: "{{ _purge_protect | bool and _purge_list | length == 2 }}"
+    _purge_nothing_left: >-
+      {{ _purge_own | length == 0
+         or (_purge_protect | bool and _purge_list | length == 2) }}
 
 - name: Note that nothing else is due for removal
   ansible.builtin.debug:
-    msg: "No other snapshots are due for removal."
+    msg: >-
+      {{ 'No other snapshots are due for removal.' if _purge_own | length > 0
+         else "The repository holds no snapshots of '" ~ instance_id ~ "', so nothing was purged." }}
   when: _purge_nothing_left | bool
 
 # restic reports what forget/prune would remove and exits without

@@ -1,5 +1,5 @@
 """`backup delete` keeps the only complete snapshot, and `backup purge`
-refuses a repository that holds another instance's snapshots.
+leaves another instance's snapshots alone.
 
 delete.yml and purge.yml run through ansible-playbook with a stub in place
 of restic that answers from a sample listing and logs what it was asked.
@@ -29,7 +29,7 @@ def snap(short, host, *tags, day=1):
     return s
 
 
-def _run(tmp_path, command, snapshots, **variables):
+def _run(tmp_path, command, snapshots, policy_removes=(), **variables):
     log = tmp_path / "calls.log"
     root = tmp_path / "root"
     stubs = {
@@ -42,7 +42,7 @@ def _run(tmp_path, command, snapshots, **variables):
                 "line": "{{ backup_args | to_json }}"}},
             {"ansible.builtin.set_fact": {"_restic_result": {
                 "stdout": "{{ listing if backup_args[0] == 'snapshots'"
-                          " else '[]' if '--json' in backup_args"
+                          " else policy if '--json' in backup_args"
                           " else 'restic was here' }}"}}}],
     }
     for rel, tasks in stubs.items():
@@ -51,10 +51,12 @@ def _run(tmp_path, command, snapshots, **variables):
         path.write_text(yaml.safe_dump(tasks))
     # A string that looks like JSON would become a list on the way through -e.
     listing = " " + json.dumps(snapshots)
+    policy = " " + json.dumps([{"keep": [], "remove": list(policy_removes)}])
     play = tmp_path / "play.yml"
     play.write_text(yaml.safe_dump([{
         "hosts": "localhost", "connection": "local", "gather_facts": False,
         "vars": dict(variables, canasta_root=str(root), listing=listing,
+                     policy=policy,
                      ansible_python_interpreter=sys.executable),
         "tasks": [{"ansible.builtin.include_tasks": os.path.join(
             REPO_ROOT, "roles", "backup", "tasks", command + ".yml")}],
@@ -66,8 +68,11 @@ def _run(tmp_path, command, snapshots, **variables):
          "-i", "localhost,", str(play)],
         capture_output=True, text=True, env=env, cwd=tmp_path)
     calls = [json.loads(line) for line in log.read_text().splitlines()]
-    forgets = [c for c in calls
-               if c[0] == "forget" and not ("--dry-run" in c and "--json" in c)]
+    previews = [c for c in calls if "--dry-run" in c and "--json" in c]
+    for preview in previews:
+        # Purge may forget by ID what the preview lists.
+        assert "--host" in preview
+    forgets = [c for c in calls if c[0] == "forget" and c not in previews]
     return proc.returncode, " ".join((proc.stdout + proc.stderr).split()), forgets
 
 
@@ -130,38 +135,76 @@ class TestDelete:
 
 
 class TestPurge:
-    @pytest.mark.parametrize("extra", [{}, {"dry_run": "true"}])
-    def test_another_instances_snapshots_are_refused(self, tmp_path, extra):
-        third = snap("dddd0002", "siteC", "INCOMPLETE")
-        rc, out, forgets = _run(tmp_path, "purge", [GOOD, OTHER, third, OLD],
-                                keep_last="1", **extra)
-        assert rc != 0
-        assert forgets == []
-        assert "siteA, siteC" in out
-        assert CONTAINER_ID not in out
+    THIRD = snap("dddd0002", "siteC", "INCOMPLETE", day=6)
+
+    def test_another_instances_snapshots_are_left_out(self, tmp_path):
+        rc, out, forgets = _run(
+            tmp_path, "purge",
+            [GOOD, OTHER, self.THIRD, snap("dddd0003", "siteA"), OLD],
+            keep_last="1")
+        assert rc == 0, out
+        assert forgets == [["forget", "--prune", "--keep-last", "1",
+                            "--host", CONTAINER_ID, "--host", "siteB"]]
+        assert "siteA (2 snapshots), siteC (1 snapshot)" in out
         assert "--former-id" in out
+
+    def test_ids_that_differ_only_in_case_are_all_purged(self, tmp_path):
+        rc, out, forgets = _run(
+            tmp_path, "purge", [snap("dddd0004", "SITEB"), GOOD],
+            keep_last="1", former_id="SITEB")
+        assert rc == 0, out
+        assert forgets == [["forget", "--prune", "--keep-last", "1",
+                            "--host", "SITEB", "--host", "siteB"]]
+
+    def test_a_dry_run_warns_and_leaves_them_out_too(self, tmp_path):
+        rc, out, forgets = _run(tmp_path, "purge", [GOOD, OTHER],
+                                keep_last="1", dry_run="true")
+        assert rc == 0, out
+        assert forgets == [["forget", "--prune", "--keep-last", "1",
+                            "--host", "siteB", "--dry-run"]]
+        assert "siteA (1 snapshot)" in out
+
+    def test_there_is_no_warning_without_them(self, tmp_path):
+        rc, out, _ = _run(tmp_path, "purge", [GOOD, OLD], keep_last="1")
+        assert rc == 0, out
+        assert "WARNING" not in out
+
+    @pytest.mark.parametrize("snapshots", [[], [OTHER], [OTHER, THIRD]])
+    @pytest.mark.parametrize("extra", [{}, {"dry_run": "true"}])
+    def test_nothing_is_forgotten_without_own_snapshots(
+            self, tmp_path, snapshots, extra):
+        """Without a --host, restic would apply the policy to every host."""
+        rc, out, forgets = _run(tmp_path, "purge", snapshots,
+                                keep_last="1", **extra)
+        assert rc == 0, out
+        assert forgets == []
+        assert "no snapshots of 'siteB'" in out
 
     @pytest.mark.parametrize("former", ["siteA,siteC", "siteC, siteA"])
     def test_former_ids_are_the_instances_own(self, tmp_path, former):
-        third = snap("dddd0002", "siteC")
-        rc, out, forgets = _run(tmp_path, "purge", [GOOD, OTHER, third, OLD],
+        rc, out, forgets = _run(tmp_path, "purge", [GOOD, OTHER, self.THIRD],
                                 keep_last="1", former_id=former)
         assert rc == 0, out
-        assert forgets == [["forget", "--prune", "--keep-last", "1"]]
+        assert forgets == [["forget", "--prune", "--keep-last", "1",
+                            "--host", "siteA", "--host", "siteB",
+                            "--host", "siteC"]]
+        assert "holds snapshots of" not in out
 
-    def test_a_host_no_former_id_names_is_still_refused(self, tmp_path):
-        third = snap("dddd0002", "siteC")
-        rc, out, forgets = _run(tmp_path, "purge", [GOOD, OTHER, third],
-                                keep_last="1", former_id="siteA")
-        assert rc != 0
-        assert forgets == []
-        assert "snapshots of siteC," in out
+    def test_the_own_newest_complete_snapshot_is_protected(self, tmp_path):
+        """Another instance's newer complete one does not take its place."""
+        rc, out, forgets = _run(
+            tmp_path, "purge", [GOOD, GOOD_2, PARTIAL, OTHER],
+            policy_removes=[GOOD, GOOD_2], keep_last="1")
+        assert rc == 0, out
+        assert "Keeping aaaa0002" in out
+        assert forgets == [["forget", "--prune", "aaaa0001"]]
 
 
 class TestOwnership:
     def _foreign(self, *hosts, instance="siteB", former=""):
-        return canasta_backup.backup_foreign_hosts(
-            [snap("aaaa0001", h) for h in hosts], instance, former)
+        snapshots = [snap("aaaa0001", h) for h in hosts]
+        own = canasta_backup.backup_own(snapshots, instance, former)
+        return [s["hostname"] for s in snapshots if s not in own]
 
     def test_the_instance_id_and_container_ids_are_its_own(self):
         assert self._foreign("siteB", CONTAINER_ID, "ffffffffffff") == []
@@ -179,8 +222,9 @@ class TestOwnership:
     def test_a_snapshot_without_a_host_is_not_its_own(self):
         s = snap("aaaa0001", "x")
         del s["hostname"]
-        assert canasta_backup.backup_foreign_hosts([s], "siteB") == [
-            "(no host recorded)"]
+        assert canasta_backup.backup_own([s], "siteB") == []
+        assert canasta_backup.backup_host_counts([s]) == [
+            "(no host recorded) (1 snapshot)"]
 
 
 class TestOnlyComplete:
