@@ -994,7 +994,11 @@ commands:
       tries again on the next upgrade. `canasta config set
       CANASTA_DB_ROOT_ACCOUNT=true` keeps an instance on root. A stopped instance is left
       stopped and on root until an upgrade runs while it is running;
-      `--dry-run` and the end of the upgrade name each such instance.
+      `--dry-run` names each such instance.
+
+      The end of the upgrade names the instances that were left stopped,
+      which are not counted as upgraded, and those of them that are still on
+      root. Start them and upgrade again to finish.
 
       By default the CLI itself updates to the latest released version
       within the current major (the highest vX.Y.Z tag whose major matches

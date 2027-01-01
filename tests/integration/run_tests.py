@@ -479,6 +479,14 @@ def test_import_export(inst):
     wait_for_wiki(inst.http_port, timeout=180)
 
 
+def _assert_not_running(inst):
+    running = subprocess.run(
+        [container_runtime(), "ps", "-q", "--filter",
+         "label=com.docker.compose.project=%s" % inst.id.lower()],
+        capture_output=True, text=True, check=True).stdout
+    assert not running.strip(), "upgrade started an instance that was stopped"
+
+
 def test_upgrade(inst):
     """Remove CANASTA_IMAGE, run upgrade migration, verify backfilled."""
     print("Creating instance...")
@@ -567,12 +575,11 @@ def test_upgrade(inst):
     print("Verifying canasta stop keeps such an instance stopped...")
     open(marker, "w").close()
     inst.run_ok("stop", "-i", inst.id)
-    inst.run_ok("upgrade")
-    running = subprocess.run(
-        [container_runtime(), "ps", "-q", "--filter",
-         "label=com.docker.compose.project=%s" % inst.id.lower()],
-        capture_output=True, text=True, check=True).stdout
-    assert not running.strip(), "upgrade started an instance that was stopped"
+    out = inst.run_ok("upgrade")
+    _assert_not_running(inst)
+    assert "Upgraded 0 instance(s)." in out, out
+    assert "Left stopped: %s." % inst.id in out, out
+    assert "Already up to date" not in out, out
 
 
 def test_upgrade_rebuilds_buildable(inst):
@@ -1015,7 +1022,15 @@ def _seed_mysql8_datadir(inst, volume, password):
 
 
 def _query_canary(inst, password):
-    """Return (rc, stdout) from selecting the canary row out of MariaDB."""
+    """Return (rc, output) from selecting the canary row out of MariaDB.
+
+    Starts only the database: the upgrade leaves the instance stopped, and
+    the wiki has no tables to run on."""
+    start = subprocess.run(
+        ["docker", "compose", "up", "-d", "--wait", "db"],
+        cwd=inst.instance_path(), capture_output=True, text=True)
+    if start.returncode != 0:
+        return start.returncode, start.stderr
     query = subprocess.run(
         ["docker", "compose", "exec", "-T", "db", "sh", "-c",
          "MYSQL_PWD=%s mariadb -u root --skip-column-names -N "
@@ -1081,6 +1096,7 @@ def test_upgrade_mysql_to_mariadb(inst):
 
     print("Running upgrade (must detect MySQL 8 and migrate to MariaDB)...")
     inst.run_ok("upgrade")
+    _assert_not_running(inst)
 
     print("Verifying the sentinel row survived into MariaDB...")
     rc, out = _query_canary(inst, password)
@@ -1094,6 +1110,8 @@ def test_upgrade_mysql_to_mariadb(inst):
 
     print("Verifying the datadir is now MariaDB format...")
     _assert_mariadb_datadir(volume)
+
+    inst.run_ok("stop", "-i", inst.id)
 
     # Idempotent re-run: the datadir is already MariaDB, so detection must not
     # fire and the sentinel row must be untouched (no dump/clear/reimport).
@@ -1148,6 +1166,7 @@ def test_upgrade_mysql_to_mariadb_recovery(inst):
 
     print("Running upgrade (must recover MySQL 8 data despite MariaDB compose)...")
     inst.run_ok("upgrade")
+    _assert_not_running(inst)
 
     print("Verifying the sentinel row was recovered into MariaDB...")
     rc, out = _query_canary(inst, password)

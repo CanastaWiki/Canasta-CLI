@@ -441,12 +441,21 @@
     - _restart_needed | bool
     - not (_was_running | bool)
 
+- name: Report a stopped instance with nothing to apply
+  ansible.builtin.debug:
+    msg: "Instance '{{ instance_id }}' is stopped and was left stopped."
+  when:
+    - not (_restart_needed | bool)
+    - not (_was_running | bool)
+    - (_upgrade_build_failed_services | default([]) | length) == 0
+
 # The database account move restarts or redeploys the instance itself.
 - name: Report already up to date
   ansible.builtin.debug:
     msg: "Already up to date — no restart needed."
   when:
     - not (_restart_needed | bool)
+    - _was_running | bool
     - not (_mig_db_redeployed | default(false) | bool)
     - (_upgrade_build_failed_services | default([]) | length) == 0
 
@@ -461,3 +470,7 @@
             ~ " failed; the instance was left "
             ~ ("on its current containers" if _upgrade_was_up | bool else "down")] }}
   when: (_upgrade_build_failed_services | default([]) | length) > 0
+
+- name: Note whether the instance was left stopped
+  ansible.builtin.set_fact:
+    _upgrade_left_stopped: "{{ not (_was_running | bool) }}"

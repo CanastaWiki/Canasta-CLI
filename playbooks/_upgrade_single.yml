@@ -30,6 +30,7 @@
     # instance it skips or ends early for would otherwise be reported with
     # the previous instance's outcome.
     _was_running: false
+    _upgrade_left_stopped: false
     _upgrade_restart_failed: false
     _composer_update_failure: ""
 
