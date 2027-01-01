@@ -40,12 +40,14 @@ def upgrade(tmp_path):
     config = tmp_path / "config"
     (config / "locks").mkdir(parents=True)
 
-    def run(step=None, edge=None, prune=None, instances=INSTANCES, **extra):
+    def run(step=None, edge=None, prune=None, instances=INSTANCES, steps=(),
+            **extra):
         """`step` runs for the instance 'second', inside a role, as most of an
-        upgrade does; `edge` and `prune` run for every host."""
+        upgrade does; `steps` run for every instance, and `edge` and `prune`
+        for every host."""
         _write(root / "roles" / "work" / "tasks" / "main.yml",
-               [dict(step, when="_inst.key == 'second'")] if step else
-               [{"ansible.builtin.meta": "noop"}])
+               ([dict(step, when="_inst.key == 'second'")] if step else [])
+               + list(steps) + [{"ansible.builtin.meta": "noop"}])
         _write(root / "playbooks" / "_upgrade_single.yml", [
             {"name": "Set the instance", "ansible.builtin.set_fact": {
                 "instance_id": "{{ _inst.key }}"}},

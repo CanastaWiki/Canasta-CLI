@@ -118,8 +118,10 @@ class TestSummary:
         tasks = _load(UPGRADE)
         task = _named(tasks, "Report the database account moves left for stopped instances")
         msg = _render(task["ansible.builtin.debug"]["msg"],
-                      _upgrade_db_move_pending=["one", "two"])
-        assert "Left stopped with the database account move pending: one, two." in msg
-        assert "'canasta upgrade' again after 'canasta start'" in msg
-        assert _truthy(task["when"], _upgrade_db_move_pending=["one"])
+                      _upgrade_db_move_pending=["one", "two"],
+                      _upgrade_stopped=["one", "two", "three"])
+        assert msg == "Database account move pending: one, two."
+        assert _truthy(task["when"], _upgrade_db_move_pending=["one"],
+                       _upgrade_stopped=["one"])
         assert not _truthy(task["when"])
+        assert not _truthy(task["when"], _upgrade_db_move_pending=["failed"])

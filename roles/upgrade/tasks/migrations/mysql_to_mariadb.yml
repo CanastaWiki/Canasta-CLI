@@ -278,6 +278,7 @@
             - name: Note that the migration started the instance
               ansible.builtin.set_fact:
                 _upgrade_was_up: true
+              when: _was_running | bool
 
             - name: Report migration complete
               ansible.builtin.debug:
@@ -307,3 +308,12 @@
                   MySQL 8.0 to MariaDB migration failed; the database dump, if
                   it was written, is preserved at {{ _mig_dump_host }} for
                   manual import.
+
+        # Outside the block above, whose rescue reports a failed migration.
+        # As `canasta stop` does it, since the start also set the instance to
+        # start at boot under rootless Podman.
+        - name: Stop the instance again that was stopped before
+          ansible.builtin.include_role:
+            name: instance_lifecycle
+            tasks_from: stop.yml
+          when: not (_was_running | bool)

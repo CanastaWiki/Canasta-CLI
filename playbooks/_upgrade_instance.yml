@@ -23,6 +23,16 @@
   block:
     - name: Run the upgrade of the instance
       ansible.builtin.include_tasks: _upgrade_single.yml
+
+    # One that also failed is named with the failures only.
+    - name: Add the instance to those left stopped
+      ansible.builtin.set_fact:
+        _upgrade_stopped: "{{ (_upgrade_stopped | default([])) + [_inst.key] }}"
+      when:
+        - _upgrade_left_stopped | default(false) | bool
+        - >-
+          _upgrade_failures | default([])
+          | select('match', "'" ~ _inst.key ~ "': ") | list | length == 0
   rescue:
     - name: Note why the instance failed
       ansible.builtin.set_fact:

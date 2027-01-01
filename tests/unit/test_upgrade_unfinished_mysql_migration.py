@@ -55,6 +55,10 @@ def migrate(tmp_path):
     compose = root / "roles" / "compose" / "tasks"
     _stub(compose / "stop.yml", _note("stopped"))
     _stub(compose / "start.yml", _note("started"))
+    _stub(root / "roles" / "instance_lifecycle" / "tasks" / "stop.yml",
+          _note("stopped_again"),
+          {"name": "Stub failed stop", "ansible.builtin.fail": {"msg": "no stop"},
+           "when": "lookup('env', 'FAIL_STOP') == '1'"})
     _stub(compose / "exec.yml", {
         "name": "Stub import", "ansible.builtin.fail": {"msg": "no import"},
         "when": "lookup('env', 'FAIL_IMPORT') == '1'"
@@ -68,7 +72,7 @@ def migrate(tmp_path):
 
     def run(*, mysql8=False, running=False, unfinished=False, dump=False,
             cleared=False, fail_import=False,
-            fail_cleanup=False):
+            fail_cleanup=False, fail_stop=False):
         if unfinished:
             (inst / ".upgrade-incomplete").touch()
         if cleared:
@@ -102,7 +106,8 @@ def migrate(tmp_path):
                    MARKS=str(marks), INSTANCE=str(inst),
                    MYSQL8="1" if mysql8 else "0",
                    FAIL_IMPORT="1" if fail_import else "0",
-                   FAIL_CLEANUP="1" if fail_cleanup else "0")
+                   FAIL_CLEANUP="1" if fail_cleanup else "0",
+                   FAIL_STOP="1" if fail_stop else "0")
         proc = subprocess.run(
             [os.path.join(os.path.dirname(sys.executable), "ansible-playbook"),
              "-i", "localhost,", str(play)],
@@ -191,3 +196,26 @@ def test_a_stopped_instance_is_not_marked(migrate):
     rc, out = migrate(mysql8=True)
     assert rc == 0, out
     assert (migrate.marks / "stopped").read_text().split() == ["unmarked"]
+
+
+def test_a_stopped_instance_is_stopped_again_after_the_import(migrate):
+    rc, out = migrate(mysql8=True)
+    assert rc == 0, out
+    assert (migrate.marks / "started").exists()
+    assert (migrate.marks / "stopped_again").exists()
+    assert not (migrate.inst / "mysql8_dump.sql").exists()
+    assert out.index("migrated to MariaDB successfully") < out.index("Stub stopped_again")
+
+
+@pytest.mark.parametrize("state", [{"running": True}, {"unfinished": True}])
+def test_an_instance_that_was_up_is_not_stopped_again(migrate, state):
+    rc, out = migrate(mysql8=True, **state)
+    assert rc == 0, out
+    assert not (migrate.marks / "stopped_again").exists()
+
+
+def test_a_failed_second_stop_is_no_failed_migration(migrate):
+    rc, out = migrate(mysql8=True, fail_stop=True)
+    assert rc == 2, out
+    assert "no stop" in out
+    assert "for manual import" not in out

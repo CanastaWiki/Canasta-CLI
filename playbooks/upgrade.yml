@@ -190,15 +190,24 @@
           {{ _upgrade_instances.instances | length
              - (_edge_refused | default([])
                 | intersect(_upgrade_instances.instances.keys() | list) | length)
-             - (_upgrade_failures | default([]) | canasta_failure_count) + (_edge_refusals | default(0) | int) }}
+             - (_upgrade_failures | default([]) | canasta_failure_count) + (_edge_refusals | default(0) | int)
+             - (_upgrade_stopped | default([]) | length) }}
+
+    - name: Report the instances left stopped
+      ansible.builtin.debug:
+        msg: >-
+          Left stopped: {{ _upgrade_stopped | join(', ') }}. Run 'canasta
+          upgrade' again after 'canasta start' to finish upgrading them.
+      when: (_upgrade_stopped | default([]) | length) > 0
 
     - name: Report the database account moves left for stopped instances
       ansible.builtin.debug:
         msg: >-
-          Left stopped with the database account move pending:
-          {{ _upgrade_db_move_pending | join(', ') }}. Run 'canasta upgrade'
-          again after 'canasta start' to complete it.
-      when: (_upgrade_db_move_pending | default([]) | length) > 0
+          Database account move pending:
+          {{ _upgrade_db_move_pending | select('in', _upgrade_stopped) | join(', ') }}.
+      when: >-
+        _upgrade_db_move_pending | default([])
+        | select('in', _upgrade_stopped | default([])) | list | length > 0
 
     # --- Prune superseded images (skipped with --keep-images) ---
     # Runs once per distinct host after all its instances have upgraded, so
