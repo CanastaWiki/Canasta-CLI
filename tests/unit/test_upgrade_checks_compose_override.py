@@ -102,6 +102,7 @@ def _run(tmp_path, override):
         "vars": {"canasta_root": REPO_ROOT, "instance_id": "site",
                  "instance_path": str(site), "unfinished_pull": False,
                  "_upgrade_caddy_tls": {}, "_upgrade_space_reason": "",
+                 "_upgrade_download_reason": "",
                  "_upgrade_db_password_reason": "",
                  "ansible_python_interpreter": sys.executable},
         "tasks": tasks,

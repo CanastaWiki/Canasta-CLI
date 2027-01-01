@@ -188,7 +188,8 @@ def test_an_instance_whose_lock_was_lost_is_not_upgraded(tmp_path, lost):
         "hosts": "localhost", "connection": "local", "gather_facts": False,
         "vars": {"instance_id": "one", "unfinished_pull": False,
                  "_upgrade_caddy_tls": {}, "_upgrade_space_reason": "",
-                 "_upgrade_db_password_reason": "", "_upgrade_override_reason": ""},
+                 "_upgrade_db_password_reason": "", "_upgrade_override_reason": "",
+                 "_upgrade_download_reason": ""},
         "tasks": [_named("_upgrade_single.yml", name) for name in names] + [
             {"ansible.builtin.debug": {
                 "msg": "skip={{ _upgrade_skip | bool }} "

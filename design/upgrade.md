@@ -25,6 +25,16 @@ This file covers failures during `canasta upgrade`. How upgrade locks instances,
 - An instance whose custom image does not build stays down, and keeps the marker.
 - The move from MySQL 8 to MariaDB empties the data volume before it imports the dump. If it ends in between, `mysql8_dump.sql` in the instance directory holds the only complete copy of the databases. `.mysql-migration-incomplete` beside it marks that state, and `canasta stop` keeps it. Until someone removes it, each upgrade neither starts nor stops the instance, does not dump again, and names the dump in the summary. To go on, start the instance, import the dump and delete both files.
 
+## An image that cannot be downloaded
+
+- The images are downloaded before anything of an instance changes, while it keeps running. If one can be neither downloaded nor found on the host, the instance is skipped with its `.env` and `docker-compose.yml` untouched, so it can still be restarted. It counts as failed.
+- Every image counts that the instance's active services use, because any missing one can keep it from starting, and the images of the host's edge, and of its OpenSearch if the instance searches with it. A registry that fails for a small service therefore holds back the whole instance. To go on without that registry, load the image onto the host another way.
+- An image that is on the host is enough, also when its download fails, unless its service has `pull_policy: always`, which Compose does not start without a download.
+- The instances of a host that move behind the HAProxy edge download their images before that move, because it already replaces `docker-compose.yml`. They move together, so one missing image, or one that does not fit on the disk, holds back all of them.
+- The Canasta image is downloaded last, so that a tag that moves, such as `latest`, still names the image the instance runs if another image is missing. When several instances move together, this holds only for each one: an image that one of them downloaded stays when another lacks one.
+- The prune at the end keeps the Canasta images that the run downloaded or found for an instance that was then held back, so that running the upgrade again does not download them again.
+- Not covered: an instance built from source, whose build downloads its base image, and the images that the move from MySQL 8 uses. If Compose cannot list the images, only the Canasta image and those of the edge, its CrowdSec bouncer and OpenSearch are checked. A migration can also bring in a service that the early list does not have.
+
 ## What still ends the run
 
 - Each host is checked just before its move behind the edge, before each of its instances, and before its images are pruned. A host that does not answer is skipped, and the summary names it.

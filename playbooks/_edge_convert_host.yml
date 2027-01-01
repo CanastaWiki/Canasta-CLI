@@ -44,6 +44,61 @@
     - _edge_busy | length > 0
     - _edge_waiting | length > 0
 
+# The move replaces docker-compose.yml, after which an instance whose images
+# are missing could not be restarted.
+- name: Reset what keeps this host's instances from moving
+  ansible.builtin.set_fact:
+    _edge_unready: []
+    # An instance built from source downloads nothing itself.
+    _edge_downloading: >-
+      {{ _edge_host_instances | selectattr('key', 'in', _edge_plan.convert)
+         | rejectattr('value.buildFrom', 'defined') | list }}
+
+# For all of them before the first download, which uses some of the space and
+# often brings the image that the others need too.
+- name: Check that the images fit before the move
+  ansible.builtin.include_tasks: _edge_download.yml
+  vars:
+    _edge_step: space
+  loop: "{{ _edge_downloading }}"
+  loop_control:
+    loop_var: _edge_inst
+    label: "{{ _edge_inst.key }}"
+  when: _edge_busy | length == 0
+
+- name: Download each instance's images before the move
+  ansible.builtin.include_tasks: _edge_download.yml
+  vars:
+    _edge_step: download
+  loop: "{{ _edge_downloading if _edge_unready | length == 0 else [] }}"
+  loop_control:
+    loop_var: _edge_inst
+    label: "{{ _edge_inst.key }}"
+  when: _edge_busy | length == 0
+
+# The downloads can take long. The lock's guard, which canasta.py started,
+# writes the file.
+- name: Check that no other command took an instance meanwhile
+  ansible.builtin.set_fact:
+    _edge_unready: "{{ _edge_unready + [\"'\" ~ item ~ \"': \" ~ lookup('file', _edge_lost_file)] }}"
+  vars:
+    _edge_lost_file: "{{ lookup('env', 'CANASTA_CONFIG_DIR') }}/locks/{{ item }}.lost"
+  loop: "{{ _edge_plan.convert }}"
+  when:
+    - _edge_busy | length == 0
+    - _edge_lost_file is file
+
+- name: Hold a host back while an instance is not ready to move
+  ansible.builtin.set_fact:
+    _upgrade_failures: >-
+      {{ _upgrade_failures | default([]) + [
+           'not upgrading ' ~ (_edge_plan.convert | join(', ')) ~ ' on ' ~ _edge_host_name
+           ~ ': instances move behind the HAProxy edge together, and '
+           ~ (_edge_unready | join('; '))] }}
+    _edge_refused: "{{ _edge_refused | default([]) + _edge_plan.convert }}"
+    _edge_refusals: "{{ _edge_refusals | default(0) | int + 1 }}"
+  when: _edge_unready | length > 0
+
 - name: Warn about instances moving on rootless Docker
   ansible.builtin.debug:
     msg: >-
@@ -59,6 +114,7 @@
   when:
     - _edge_plan.convert | length > 0
     - _edge_busy | length == 0
+    - _edge_unready | length == 0
   block:
     - name: Prepare each instance for the edge
       ansible.builtin.include_tasks: _edge_convert_prepare.yml

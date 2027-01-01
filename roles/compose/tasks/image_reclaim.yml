@@ -4,6 +4,7 @@
 # Inputs:
 #   _reclaim_host_name  registry host string ('localhost' or 'user@host'),
 #                       naming the host whose instances are consulted
+#   _reclaim_keep       more image references to keep (optional)
 #   reclaim_dry_run     report what would be removed and remove nothing
 #
 # Volumes are never touched.
@@ -66,7 +67,7 @@
          | selectattr('key', 'in', _reclaim_image_keys)
          | map(attribute='value')
          | reject('equalto', '')
-         | list | unique }}
+         | list | union(_reclaim_keep | default([])) }}
 
 - name: Probe for a working Docker daemon
   ansible.builtin.command:

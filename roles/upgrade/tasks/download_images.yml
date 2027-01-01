@@ -1,0 +1,149 @@
+---
+# Download the images an instance needs on this release, before the upgrade
+# changes anything of it. If one can be neither downloaded nor found on the
+# host, the instance is not upgraded and keeps running as it is.
+#
+# Compose lists the images itself, from the new docker-compose.yml under a
+# temporary name and the .env values the upgrade is going to set, passed in
+# the environment, which wins over .env.
+#
+# Input: instance_id, instance_path, instance_devmode, compose_command,
+#        inspect_command, canasta_default_image
+# Output: _upgrade_download_reason ('' when the upgrade may go ahead),
+#         _upgrade_image_arrived (gains the ID of an instance whose Canasta
+#         image was not on the host before; the move behind the edge
+#         downloads it ahead of the upgrade),
+#         _upgrade_target_images (gains the Canasta image, for the prune),
+#         _upgrade_images_ready (every image that Compose lists is on the host)
+
+- name: Reset the result of the download
+  ansible.builtin.set_fact:
+    _upgrade_download_reason: ''
+    _upgrade_images_ready: false
+
+- name: Check for the instance's .env
+  ansible.builtin.stat:
+    path: "{{ instance_path }}/.env"
+  register: _download_env_file
+
+- name: Download the images
+  when: _download_env_file.stat.exists
+  block:
+    - name: Read the instance's settings
+      canasta_env:
+        path: "{{ instance_path }}/.env"
+        state: read_all
+      register: _download_env
+      no_log: true  # registers the whole .env, including passwords
+
+    - name: Work out the settings the upgrade gives the instance
+      ansible.builtin.set_fact:
+        _download_image: >-
+          {{ (_download_current | canasta_retarget_release_image(canasta_default_image))
+             or _download_current or canasta_default_image }}
+        _download_caddy: >-
+          {{ _download_env.variables | canasta_caddy_image(canasta_caddy_plugin_image) }}
+        _download_profiles: >-
+          {{ (_download_env.variables.COMPOSE_PROFILES | default(''))
+             | split(',') | map('trim') | reject('equalto', '') | list
+             | canasta_compose_profiles(_download_env.variables, canasta_managed_profiles) }}
+      vars:
+        _download_current: "{{ _download_env.variables.CANASTA_IMAGE | default('', true) }}"
+
+    - name: Build compose file arguments
+      ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/compose_file_args.yml"
+
+    - name: List the images of the new release
+      block:
+        - name: Put the new docker-compose.yml beside the instance's own
+          ansible.builtin.copy:
+            src: "{{ canasta_root }}/roles/compose/files/compose/docker-compose.yml"
+            dest: "{{ instance_path }}/.docker-compose.upgrade.yml"
+            mode: "0644"
+
+        - name: Render the configuration of the new release
+          ansible.builtin.command:
+            cmd: >-
+              {{ compose_command }} -f .docker-compose.upgrade.yml
+              {{ _compose_files[2:] | join(' ') }}
+              {{ _download_profiles | map('regex_replace', '^', '--profile ') | join(' ') }}
+              config
+            chdir: "{{ instance_path }}"
+          environment:
+            CANASTA_IMAGE: "{{ _download_image }}"
+            CANASTA_CADDY_IMAGE: "{{ _download_caddy }}"
+            COMPOSE_PROFILES: "{{ _download_profiles | join(',') }}"
+          register: _download_config
+          changed_when: false
+          failed_when: false
+          no_log: true  # the rendered configuration includes .env's passwords
+      always:
+        - name: Remove the temporary docker-compose.yml
+          ansible.builtin.file:
+            path: "{{ instance_path }}/.docker-compose.upgrade.yml"
+            state: absent
+
+    - name: Get the Canasta image's ID before the download
+      ansible.builtin.command:
+        argv: ["{{ inspect_command }}", image, inspect, "{{ _download_image }}",
+               --format, "{% raw %}{{.Id}}{% endraw %}"]
+      register: _download_id_before
+      changed_when: false
+      failed_when: false
+
+    - name: Report downloading images
+      ansible.builtin.debug:
+        msg: "Downloading the images for the upgrade..."
+
+    # Stops at the first image that is missing: one is enough to skip the
+    # instance. The last line of the runtime's message is the error.
+    - name: Download each image
+      ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/resilient_exec.yml"
+      vars:
+        rx_name: "download the images for the upgrade"
+        rx_fail: false
+        # Every upgrade waits here, mostly for images that are present.
+        rx_delay: 3
+        rx_retries: 600
+        rx_cmd: >-
+          get() { always=$1; image=$2; shift 2;
+          error=$({{ inspect_command }} pull -q "$@" "$image" 2>&1 >/dev/null)
+          || { [ "$always" = False ] && {{ inspect_command }} image inspect "$image" >/dev/null 2>&1; }
+          || { echo "$image could not be downloaded: $(printf '%s' "$error" | tail -n 1)" >&2; exit 1; }; };
+          {% for i in _download_images -%}
+          get {{ i.always }} {{ i.image | quote }}{{ (' --platform ' ~ (i.platform | quote)) if i.platform else '' }};
+          {% endfor -%}
+          true
+        _download_images: >-
+          {{ (_download_config.stdout if _download_config.rc | default(1) == 0 else '')
+             | canasta_upgrade_images(_download_image, _download_search, _download_crowdsec) }}
+        _download_crowdsec: >-
+          {{ _download_env.variables.CANASTA_ENABLE_CROWDSEC | default('') | lower == 'true' }}
+        _download_search: >-
+          {{ 'true' in [_download_env.variables.CANASTA_ENABLE_OPENSEARCH | default('') | lower,
+                        _download_env.variables.CANASTA_ENABLE_ELASTICSEARCH | default('') | lower] }}
+
+    - name: Get the Canasta image's ID after the download
+      ansible.builtin.command:
+        argv: ["{{ inspect_command }}", image, inspect, "{{ _download_image }}",
+               --format, "{% raw %}{{.Id}}{% endraw %}"]
+      register: _download_id_after
+      changed_when: false
+      failed_when: false
+
+    - name: Note the result of the download
+      ansible.builtin.set_fact:
+        _upgrade_download_reason: >-
+          {{ '' if _download_ok
+             else "'" ~ instance_id ~ "': not upgraded, because "
+                  ~ ((rx_result.stderr | default('') | trim)
+                     or 'its images did not finish downloading within 30 minutes') }}
+        _upgrade_image_arrived: >-
+          {{ _upgrade_image_arrived | default([])
+             + ([instance_id] if _download_id_after.stdout | default('')
+                                 != _download_id_before.stdout | default('') else []) }}
+        _upgrade_target_images: >-
+          {{ _upgrade_target_images | default([]) + [_download_image] }}
+        _upgrade_images_ready: "{{ _download_ok and _download_config.rc | default(1) == 0 }}"
+      vars:
+        _download_ok: "{{ rx_result.rc | default(1) == 0 }}"

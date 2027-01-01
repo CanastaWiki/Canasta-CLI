@@ -81,6 +81,8 @@
   ansible.builtin.set_fact:
     _upgrade_space_reason: ''
 
+# Not for an instance whose images were downloaded before it moved behind the
+# edge: they already take the space.
 - name: Check that the image pull fits on the disk
   ansible.builtin.include_tasks: "{{ canasta_root }}/roles/upgrade/tasks/check_image_space.yml"
   vars:
@@ -88,6 +90,7 @@
   when:
     - not (unfinished_pull | bool)
     - _upgrade_caddy_tls.tls_directives | default([]) | length == 0
+    - instance_id not in _edge_downloaded | default({})
 
 - name: Skip an instance whose image would not fit
   ansible.builtin.set_fact:
@@ -136,6 +139,29 @@
     _upgrade_failures: "{{ (_upgrade_failures | default([])) + [_upgrade_override_reason] }}"
   when: _upgrade_override_reason | length > 0
 
+- name: Reset the image download for this instance
+  ansible.builtin.set_fact:
+    _upgrade_download_reason: ''
+    _upgrade_images_ready: "{{ (_edge_downloaded | default({})).get(instance_id, false) }}"
+
+# The last check, since it can take long, and while the instance still runs
+# on its own files. An instance built from source downloads nothing itself.
+- name: Download the images the upgrade needs
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/upgrade/tasks/download_images.yml"
+  when:
+    - not (unfinished_pull | bool)
+    - _upgrade_caddy_tls.tls_directives | default([]) | length == 0
+    - _upgrade_space_reason | length == 0
+    - _upgrade_db_password_reason | length == 0
+    - _upgrade_override_reason | length == 0
+    - _inst.value.buildFrom | default('') == ''
+    - instance_id not in _edge_downloaded | default({})
+
+- name: Skip an instance whose images could not be downloaded
+  ansible.builtin.set_fact:
+    _upgrade_failures: "{{ (_upgrade_failures | default([])) + [_upgrade_download_reason] }}"
+  when: _upgrade_download_reason | length > 0
+
 - name: Decide whether the instance upgrades
   ansible.builtin.set_fact:
     _upgrade_skip: >-
@@ -143,7 +169,8 @@
          or (_upgrade_caddy_tls.tls_directives | default([]) | length > 0)
          or (_upgrade_space_reason | length > 0)
          or (_upgrade_db_password_reason | length > 0)
-         or (_upgrade_override_reason | length > 0) }}
+         or (_upgrade_override_reason | length > 0)
+         or (_upgrade_download_reason | length > 0) }}
 
 # The lock's guard, which canasta.py started, writes the file.
 - name: Skip an instance whose lock another command took

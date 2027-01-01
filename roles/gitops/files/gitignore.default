@@ -54,6 +54,7 @@ config/persistent/
 # Left by an upgrade that did not finish
 .upgrade-incomplete
 .mysql-migration-incomplete
+.docker-compose.upgrade.yml
 
 # Editor / tooling backup files
 *.bak

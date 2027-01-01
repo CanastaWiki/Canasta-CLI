@@ -28,6 +28,8 @@
         {{ canasta_root }}/roles/compose/tasks/image_reclaim.yml
       vars:
         _reclaim_host_name: "{{ _prune_host_name }}"
+        # An instance that was held back still names its old image.
+        _reclaim_keep: "{{ _upgrade_target_images | default([]) }}"
   # Recorded, so the summary of the upgrade still follows.
   rescue:
     - name: Record the failed prune

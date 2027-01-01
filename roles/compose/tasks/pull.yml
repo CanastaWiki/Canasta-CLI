@@ -1,6 +1,8 @@
 ---
 # Pull latest images for an instance.
 # Input: instance_path
+# Optional: pull_may_fail (bool) - go on if an image cannot be pulled,
+#   because the images were looked for before
 # Output: _pull_changed (bool) — whether the Canasta image ID changed.
 
 - name: Read CANASTA_IMAGE from .env
@@ -54,6 +56,7 @@
     rx_name: "pull Compose images"
     rx_chdir: "{{ instance_path }}"
     rx_async: 1800
+    rx_fail: "{{ not (pull_may_fail | default(false) | bool) }}"
     rx_cmd: "{{ compose_command }} {{ _pull_profile_flags | default('') }} pull {{ _pull_compat_flags }}"
 
 - name: Get image ID after pull

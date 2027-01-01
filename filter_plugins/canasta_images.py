@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
     "..", "roles", "common", "module_utils"))
 
+from canasta_edge_render import ACME_IMAGE, HAPROXY_IMAGE, SPOA_IMAGE
 from canasta_image_pin import (
     CANASTA_REPOSITORY,
     base_image_for,
@@ -19,6 +20,7 @@ from canasta_image_pin import (
     release_image,
     retarget_release_image,
 )
+from canasta_opensearch_render import IMAGE as OPENSEARCH_IMAGE
 
 
 def canasta_release_version(image):
@@ -134,9 +136,49 @@ def canasta_override_upgrade_problems(text):
     return problems
 
 
+def canasta_upgrade_images(config, canasta_image, search=False, crowdsec=False):
+    """The images an instance needs to start on this release, as a list of
+    {image, platform, always}. `config` is the text of the merged Compose
+    configuration, or empty when it could not be read.
+
+    An image a service builds, or never pulls, is left out. With `always`,
+    Compose does not start the service unless the download succeeds. The
+    bouncer's image is replaced because its layer is rewritten only when the
+    instance starts; an instance with `crowdsec` may not have that layer yet.
+    That start also brings the host's edge in line, and its OpenSearch for an
+    instance with `search`, and fails without their images.
+
+    The Canasta image comes last, so that a tag that moves, such as latest,
+    still names the image the instance runs if another one is missing. It is
+    added for a web service that builds on it, since no service names it."""
+    services = (yaml.safe_load(config or "") or {}).get("services") or {}
+    web = services.get("web") or {}
+    built = {spec.get("image") for spec in services.values() if "build" in spec}
+    if crowdsec:
+        services = {**services, "crowdsec-spoa": services.get(
+            "crowdsec-spoa") or {"image": SPOA_IMAGE}}
+    images = [(SPOA_IMAGE if name == "crowdsec-spoa" else spec["image"], spec)
+              for name, spec in services.items()
+              if spec.get("image") and "build" not in spec
+              and spec.get("pull_policy") != "never" and spec["image"] not in built]
+    images += [(image, {}) for image in (HAPROXY_IMAGE, ACME_IMAGE)
+               + ((OPENSEARCH_IMAGE,) if search else ())]
+    own = [entry for entry in images if entry[0] == canasta_image]
+    if not own and ("build" not in web or release_image(canasta_image) is not None):
+        own = [(canasta_image, {})]
+    result = []
+    for image, spec in [e for e in images if e[0] != canasta_image] + own:
+        entry = {"image": image, "platform": spec.get("platform") or "",
+                 "always": spec.get("pull_policy") == "always"}
+        if entry not in result:
+            result.append(entry)
+    return result
+
+
 class FilterModule:
     def filters(self):
         return {
+            "canasta_upgrade_images": canasta_upgrade_images,
             "canasta_override_upgrade_problems": canasta_override_upgrade_problems,
             "canasta_retarget_base_image": canasta_retarget_base_image,
             "canasta_retarget_release_image": retarget_release_image,

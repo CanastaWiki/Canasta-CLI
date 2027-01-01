@@ -272,11 +272,16 @@
   ansible.builtin.include_role:
     name: compose
     tasks_from: pull.yml
+  vars:
+    pull_may_fail: "{{ _upgrade_images_ready | default(false) | bool }}"
   when: _upgrade_inst.instance.buildFrom | default('') == ''
 
+# The image is usually here already, from the download before the upgrade.
 - name: Check if new images were pulled
   ansible.builtin.set_fact:
-    _images_updated: "{{ _pull_changed | default(false) | bool }}"
+    _images_updated: >-
+      {{ (_pull_changed | default(false) | bool)
+         or instance_id in _upgrade_image_arrived | default([]) }}
 
 # --- Rebuild buildable services ---
 # Services with a `build:` directive are rebuilt when an image change is
