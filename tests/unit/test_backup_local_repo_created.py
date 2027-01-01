@@ -97,3 +97,34 @@ class TestItDoesNotEscalate:
         # Created as the connecting user so the post-run chown is a no-op
         # rather than a correction; root here would defeat that.
         assert "become" not in _named("Ensure the local repo directory exists")
+
+
+def _detected_repo(value):
+    """Render the detection task the way Ansible does, for one
+    RESTIC_REPOSITORY value."""
+    from ansible.parsing.dataloader import DataLoader
+    from ansible.template import Templar, trust_as_template
+
+    task = _named("Detect local repo (from .env or -r flag)")
+    templar = Templar(loader=DataLoader(), variables={
+        "_backup_repo_env": {"value": value}})
+    path = templar.template(trust_as_template(task["vars"]["_backup_repo_path"]))
+    templar = Templar(loader=DataLoader(), variables={
+        "_backup_repo_path": path})
+    return templar.template(trust_as_template(
+        task["ansible.builtin.set_fact"]["_backup_local_repo"]))
+
+
+class TestWhichRepositoriesAreLocal:
+    def test_a_plain_path(self):
+        assert _detected_repo("/srv/backups/wiki") == "/srv/backups/wiki"
+
+    def test_restic_local_prefix(self):
+        # restic reads local:/path as the folder /path. Without the mount
+        # it writes the repository into the throwaway container.
+        assert _detected_repo("local:/srv/backups/wiki") == "/srv/backups/wiki"
+
+    def test_remote_backends(self):
+        for value in ("s3:s3.amazonaws.com/bucket", "sftp:user@host:/srv/r",
+                      "rest:http://host:8000/", ""):
+            assert _detected_repo(value) == ""

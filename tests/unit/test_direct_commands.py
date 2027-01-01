@@ -3088,6 +3088,17 @@ class TestBackupList:
         assert cmd.startswith("mkdir -p -m 0755 '/backups/repo' || exit; ")
         assert "-v '/backups/repo':'/backups/repo'" in cmd
 
+    def test_local_prefix_repo_is_created_and_mounted(self, monkeypatch):
+        # restic reads local:/path as the folder /path. Without the mount
+        # it writes the repository into the throwaway container.
+        rc, calls = self._list_with_env(
+            monkeypatch,
+            "RESTIC_REPOSITORY=local:/backups/repo\nRESTIC_PASSWORD=pw\n")
+        assert rc == 0
+        cmd = calls[0][0][-1]
+        assert cmd.startswith("mkdir -p -m 0755 '/backups/repo' || exit; ")
+        assert "-v '/backups/repo':'/backups/repo'" in cmd
+
     def test_remote_repo_creates_no_directory(self, monkeypatch):
         rc, calls = self._list_with_env(
             monkeypatch,

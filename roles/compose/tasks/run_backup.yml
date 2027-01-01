@@ -98,12 +98,19 @@
     key: RESTIC_REPOSITORY
   register: _backup_repo_env
 
+# restic reads both /path and local:/path as a folder. Either way the
+# folder is mounted at the same path, so restic finds it inside the
+# container; without the mount restic writes into the container itself,
+# which is removed when it exits.
 - name: Detect local repo (from .env or -r flag)
   ansible.builtin.set_fact:
     _backup_local_repo: >-
-      {{ (_backup_repo_env.value | default('')
-          is match('^/'))
-         | ternary(_backup_repo_env.value, '') }}
+      {{ (_backup_repo_path is match('^/'))
+         | ternary(_backup_repo_path, '') }}
+  vars:
+    _backup_repo_path: >-
+      {{ _backup_repo_env.value | default('')
+         | regex_replace('^local:/', '/') }}
 
 # Docker creates a missing bind-mount source directory; podman fails
 # with "statfs ...: no such file or directory". Create it rather than
