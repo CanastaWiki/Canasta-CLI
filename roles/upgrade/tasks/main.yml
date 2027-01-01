@@ -95,10 +95,10 @@
 
 # A recorded build-from path can go missing (a deleted checkout, or a staging
 # directory under /tmp that its tool cleaned up). Skip this instance's rebuild
-# rather than failing: the upgrade loop has no per-instance rescue, so failing
-# here strands every instance after this one in the registry. The image tag
-# bump and the registry pull stay gated on buildFrom below, so the instance
-# keeps running the image it has instead of being pointed at a stock one.
+# rather than failing, so the rest of the instance is still refreshed. The
+# image tag bump and the registry pull stay gated on buildFrom below, so the
+# instance keeps running the image it has instead of being pointed at a stock
+# one.
 - name: Warn that the recorded build-from source is gone
   ansible.builtin.debug:
     msg: >-

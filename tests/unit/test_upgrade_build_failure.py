@@ -126,6 +126,7 @@ class TestThePlaybookFails:
         fail = _task(UPGRADE_PLAY, "Fail if any instance failed to upgrade")
         assert "_upgrade_failures" in fail["when"]
         msg = _template(fail["ansible.builtin.fail"]["msg"], {
+            "_upgrade_instances": {"instances": {"a": {}, "b": {}}},
             "_upgrade_failures": ["'a': building web failed",
                                   "'b': building web failed"]})
         assert "2 instance(s) failed to upgrade" in msg

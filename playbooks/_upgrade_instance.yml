@@ -16,8 +16,37 @@
             ~ _upgrade_unreachable[_inst.value.host]] }}
   when: not (_host_answers | bool)
 
-# _upgrade_single.yml does this for an instance it was called for.
-- name: Let go of the command lock of an instance that is skipped
+# A rescue does not catch what Ansible reports as an unreachable host: a
+# lost connection, or no room for its temporary directory. That ends the run.
+- name: Upgrade the instance
+  when: _host_answers | bool
+  block:
+    - name: Run the upgrade of the instance
+      ansible.builtin.include_tasks: _upgrade_single.yml
+  rescue:
+    - name: Note why the instance failed
+      ansible.builtin.set_fact:
+        _upgrade_error: >-
+          failed at "{{ ansible_failed_task.name }}":
+          {{ ansible_failed_result
+             | canasta_failure_reason(ansible_failed_task.no_log | default(false)) }}
+
+    - name: Report the failed instance
+      ansible.builtin.debug:
+        msg: >-
+          Upgrading '{{ _inst.key }}' failed; continuing with the remaining
+          instances.
+
+    - name: Add the instance to the upgrade failures
+      ansible.builtin.set_fact:
+        _upgrade_failures: >-
+          {{ (_upgrade_failures | default([]))
+             + ["'" ~ _inst.key ~ "': " ~ _upgrade_error] }}
+
+# A backup of this instance need not wait for the others to upgrade. Without
+# the file the lock only lasts until the run ends, so a failure is no reason
+# to stop.
+- name: Let go of the instance's command lock
   ansible.builtin.file:
     path: "{{ lookup('env', 'CANASTA_CONFIG_DIR') }}/locks/{{ _inst.key }}.release"
     state: touch
@@ -27,8 +56,4 @@
     ansible_connection: local
     ansible_python_interpreter: "{{ ansible_playbook_python }}"
   changed_when: false
-  when: not (_host_answers | bool)
-
-- name: Upgrade the instance
-  ansible.builtin.include_tasks: _upgrade_single.yml
-  when: _host_answers | bool
+  failed_when: false

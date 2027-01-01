@@ -134,9 +134,9 @@ def _env():
 
 
 def test_every_instance_is_let_go_of_at_the_end_of_its_upgrade():
-    last = _tasks("_upgrade_single.yml")[-1]
+    last = _tasks("_upgrade_instance.yml")[-1]
     assert last["ansible.builtin.file"]["path"].endswith(
-        "/locks/{{ instance_id }}.release")
+        "/locks/{{ _inst.key }}.release")
     assert last["delegate_to"] == "canasta_controller"
     assert "when" not in last
 
