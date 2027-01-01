@@ -2022,19 +2022,25 @@ _LIVENESS_LABELS = {
 
 
 def _print_table(details):
+    # Every column is at least as wide as the longest value in it plus a
+    # gap of two, so a long ID never runs into the next column.
+    iw = max([len(str(d["id"])) + 2 for d in details] + [16])
     host_lengths = [len(d["host"]) for d in details] + [16]
     hw = max(host_lengths) + 2
+    sub = [str(d["runtime"]) for d in details] + [
+        str(w.get("id", "?")) for d in details for w in d["wikis"] or []]
+    sw = max([len(s) + 2 for s in sub] + [14])
 
-    print("%-16s%-*s%s" % ("Canasta ID", hw, "Host", "Instance Path"))
-    print("  %-14s%s" % ("Runtime", "Status"))
-    print("  %-14s%s" % ("Wiki ID", "Wiki URL"))
-    print("\u2500" * (16 + hw + 20))
+    print("%-*s%-*s%s" % (iw, "Canasta ID", hw, "Host", "Instance Path"))
+    print("  %-*s%s" % (sw, "Runtime", "Status"))
+    print("  %-*s%s" % (sw, "Wiki ID", "Wiki URL"))
+    print("\u2500" * (iw + hw + 20))
 
     for i, d in enumerate(details):
         print(
-            "%-16s%-*s%s" % (d["id"], hw, d["host"], d["path"])
+            "%-*s%-*s%s" % (iw, d["id"], hw, d["host"], d["path"])
         )
-        print("  %-14s%s" % (d["runtime"], d["status"]))
+        print("  %-*s%s" % (sw, d["runtime"], d["status"]))
         if d["wikis"]:
             for w in d["wikis"]:
                 url = w.get("url") or ""
@@ -2045,7 +2051,7 @@ def _print_table(details):
                     url = "%s  [%s]" % (
                         url, _LIVENESS_LABELS.get(liveness, liveness)
                     )
-                print("  %-14s%s" % (w.get("id", "?"), url))
+                print("  %-*s%s" % (sw, w.get("id", "?"), url))
         else:
             print("  (no wikis)")
         if i < len(details) - 1:

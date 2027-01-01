@@ -582,6 +582,35 @@ class TestPrintTable:
         col_width = path_start - host_start
         assert col_width >= len("very-long-hostname.example.com") + 2
 
+    def test_long_ids_do_not_run_into_the_next_column(self, capsys):
+        details = [{
+            "id": "company-knowledge-base",
+            "host": "localhost",
+            "path": "/srv/company-knowledge-base",
+            "runtime": "Docker",
+            "status": "RUNNING",
+            "wikis": [{"id": "engineering_docs", "url": "kb.example.com/eng"}],
+        }]
+        direct_commands._helpers._print_table(details)
+        lines = capsys.readouterr().out.split("\n")
+        assert lines[4].split() == [
+            "company-knowledge-base", "localhost", "/srv/company-knowledge-base"]
+        assert lines[6].split() == ["engineering_docs", "kb.example.com/eng"]
+        # The headers line up with the values under them.
+        assert lines[0].index("Host") == lines[4].index("localhost")
+        assert lines[2].index("Wiki URL") == lines[6].index("kb.example.com")
+
+    def test_short_ids_keep_the_default_widths(self, capsys):
+        details = [{
+            "id": "mysite", "host": "localhost", "path": "/p",
+            "runtime": "Docker", "status": "RUNNING",
+            "wikis": [{"id": "main", "url": "example.com"}],
+        }]
+        direct_commands._helpers._print_table(details)
+        lines = capsys.readouterr().out.split("\n")
+        assert lines[4] == "%-16s%-18s%s" % ("mysite", "localhost", "/p")
+        assert lines[6] == "  %-14s%s" % ("main", "example.com/")
+
 
 # ---------------------------------------------------------------------------
 # Cleanup tests
