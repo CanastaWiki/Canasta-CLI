@@ -101,8 +101,11 @@ def cmd_backup_list(args):
     local_mount = ""
     # Docker creates a missing bind-mount source; Podman refuses it.
     mkdir_repo = ""
-    if local_repo.startswith("/"):
-        qrepo = _helpers._shell_quote(local_repo)
+    # restic reads local:/path as the folder /path too.
+    repo_dir = local_repo[len("local:"):] if local_repo.startswith(
+        "local:/") else local_repo
+    if repo_dir.startswith("/"):
+        qrepo = _helpers._shell_quote(repo_dir)
         local_mount = "-v %s:%s" % (qrepo, qrepo)
         mkdir_repo = "mkdir -p -m 0755 %s || exit; " % qrepo
 
