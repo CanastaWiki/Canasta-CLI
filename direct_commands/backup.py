@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -13,6 +14,10 @@ from ._helpers import register
 # Pulling the restic image and listing a remote repository can take longer
 # than an ordinary remote command, so local and remote runs share one limit.
 _RESTIC_TIMEOUT = 60
+
+# A repository that restic reads as a folder relative to its working
+# directory. Keep in step with roles/compose/tasks/run_backup.yml.
+_RELATIVE_REPO = re.compile(r"local:(?!/)|[^A-Za-z/]|[A-Za-z]:|(?!/)[^:]+$")
 
 
 def _run(host, cmd):
@@ -94,6 +99,11 @@ def cmd_backup_list(args):
     if not local_repo or not env_vars.get("RESTIC_PASSWORD", ""):
         print("RESTIC_REPOSITORY and RESTIC_PASSWORD must be set in .env.",
               file=sys.stderr)
+        return 1
+    if _RELATIVE_REPO.match(local_repo):
+        print("RESTIC_REPOSITORY is a relative path, which restic cannot "
+              "keep. Set it to an absolute path, such as "
+              "/srv/backups/wiki.", file=sys.stderr)
         return 1
     warning = env_warning(path, env_content)
     if warning:

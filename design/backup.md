@@ -51,6 +51,10 @@ What Canasta guarantees, and why where that is not obvious. A change that breaks
 - A scheduled purge runs only after a backup that exited with 0. A schedule without a retention policy never purges.
 - The safety snapshot a restore takes counts toward retention and expires like any other.
 
+## Repository location
+
+- A local repository must be an absolute path, with or without restic's `local:` prefix. Every command that runs restic refuses a relative one. restic runs in a container that is removed afterward, so `backup init` would report success for a repository that is already gone.
+
 ## Repository locks
 
 - A stale lock that a killed restic left in the repository does not stop later runs. A command that finds the repository locked runs `restic unlock`, which removes only locks restic considers stale, and tries once more. A lock that is in use still refuses it.

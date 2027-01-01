@@ -150,6 +150,18 @@
     (_backup_repo_env.value | default('')) == ''
     or (_backup_pw_env.value | default('')) == ''
 
+# Nothing mounts a relative path, so restic would create the repository
+# inside its own container and report success, and it would be gone when
+# the container exits.
+- name: Fail if the restic repository is a relative path
+  ansible.builtin.fail:
+    msg: >-
+      RESTIC_REPOSITORY is a relative path, which restic cannot keep.
+      Set it to an absolute path, such as /srv/backups/wiki.
+  when: >-
+    (_backup_repo_env.value | default(''))
+    is match('(local:(?!/)|[^A-Za-z/]|[A-Za-z]:|(?!/)[^:]+$)')
+
 # CRLF endings are stripped by canasta_env on read (so `canasta config
 # get` looks fine) but pass through Docker's --env-file literally, a
 # common cause of restic "wrong password". Surface it as an advisory

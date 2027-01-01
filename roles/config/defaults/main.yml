@@ -364,7 +364,7 @@ canasta_known_keys:
 
   - name: RESTIC_REPOSITORY
     group: Backup (Restic)
-    description: Restic repo URL or local path
+    description: Restic repo URL or absolute local path
   - name: RESTIC_PASSWORD
     group: Backup (Restic)
     description: Restic repo password

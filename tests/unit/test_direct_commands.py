@@ -3128,6 +3128,18 @@ class TestBackupList:
         assert cmd.startswith("mkdir -p -m 0755 '/backups/repo' || exit; ")
         assert "-v '/backups/repo':'/backups/repo'" in cmd
 
+    @pytest.mark.parametrize("repo", [
+        "repo", "./repo", "~/repo", "local:repo", "local:"])
+    def test_relative_repo_fails_before_restic(
+            self, monkeypatch, capsys, repo):
+        rc, calls = self._list_with_env(
+            monkeypatch,
+            "RESTIC_REPOSITORY=%s\nRESTIC_PASSWORD=pw\n" % repo)
+        assert rc == 1
+        assert calls == []
+        assert "RESTIC_REPOSITORY is a relative path" in (
+            capsys.readouterr().err)
+
     def test_remote_repo_creates_no_directory(self, monkeypatch):
         rc, calls = self._list_with_env(
             monkeypatch,
