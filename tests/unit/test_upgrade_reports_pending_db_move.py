@@ -73,15 +73,18 @@ class TestDryRun:
         assert task["ansible.builtin.include_tasks"] == "_upgrade_dry_run_instance.yml"
         assert "_edge_refused" in task["loop"]
 
-    @pytest.mark.parametrize("running, external, phrase", [
-        (True, False, "would move MediaWiki of 'mysite' off the database root account"),
-        (True, True, "off the database administrator account"),
-        (False, False, "would leave 'mysite' stopped and skip moving MediaWiki"),
+    @pytest.mark.parametrize("running, unfinished, external, phrase", [
+        (True, False, False, "would move MediaWiki of 'mysite' off the database root account"),
+        (True, False, True, "off the database administrator account"),
+        (False, False, False, "would leave 'mysite' stopped and skip moving MediaWiki"),
+        (False, True, False, "would move MediaWiki of 'mysite' off the database root account"),
     ])
-    def test_the_report_says_whether_the_move_runs(self, running, external, phrase):
+    def test_the_report_says_whether_the_move_runs(
+            self, running, unfinished, external, phrase):
         task = _named(_load(DRY_RUN), "Report the database account move")
         msg = _render(task["ansible.builtin.debug"]["msg"],
                       _container_running=running, instance_id="mysite",
+                      _upgrade_dry_marker={"stat": {"exists": unfinished}},
                       _mig_db_external=external)
         assert phrase in " ".join(msg.split())
 

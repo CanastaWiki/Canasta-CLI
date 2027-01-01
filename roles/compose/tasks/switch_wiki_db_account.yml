@@ -23,6 +23,12 @@
       ansible.builtin.set_fact:
         _mig_db_user: "{{ instance_id | canasta_wiki_db_user(_mig_db_external | bool) }}"
 
+    - name: Mark the upgrade unfinished until the instance is up again
+      ansible.builtin.copy:
+        content: ""
+        dest: "{{ instance_path }}/.upgrade-incomplete"
+        mode: "0644"
+
     # Through config set, so a gitops instance records the keys in its
     # vars and the next pull does not render them away.
     - name: Record the account in .env
@@ -44,6 +50,11 @@
     - name: Record that the move restarted the instance
       ansible.builtin.set_fact:
         _mig_db_redeployed: true
+
+    - name: Clear the unfinished upgrade marker
+      ansible.builtin.file:
+        path: "{{ instance_path }}/.upgrade-incomplete"
+        state: absent
 
     - name: Check that each wiki reaches its database as the new account
       ansible.builtin.include_tasks: >-
@@ -81,6 +92,12 @@
           account failed ({{ ansible_failed_result.msg | default('see the
           error above') }}). Rolling back to the administrator account.
 
+    - name: Mark the upgrade unfinished until the instance is up again
+      ansible.builtin.copy:
+        content: ""
+        dest: "{{ instance_path }}/.upgrade-incomplete"
+        mode: "0644"
+
     - name: Roll back to the administrator account
       ansible.builtin.include_role:
         name: config
@@ -99,3 +116,8 @@
     - name: Record that the move restarted the instance
       ansible.builtin.set_fact:
         _mig_db_redeployed: true
+
+    - name: Clear the unfinished upgrade marker
+      ansible.builtin.file:
+        path: "{{ instance_path }}/.upgrade-incomplete"
+        state: absent

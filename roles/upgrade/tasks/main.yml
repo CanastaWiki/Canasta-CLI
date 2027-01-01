@@ -28,9 +28,23 @@
 - name: Check pre-upgrade running state
   ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/check_running.yml"
 
+# Written before the upgrade stops an instance and removed once it is up
+# again, so it is still there when the restart failed or was interrupted. That
+# run already pointed .env at the new image, so nothing else would show it.
+- name: Check for an upgrade that did not finish
+  ansible.builtin.stat:
+    path: "{{ instance_path }}/.upgrade-incomplete"
+  register: _upgrade_incomplete_marker
+
+# An instance with the marker is down because of an upgrade, not because its
+# operator stopped it: `canasta stop` removes the marker.
 - name: Record pre-upgrade running state
   ansible.builtin.set_fact:
-    _was_running: "{{ _container_running | default(false) | bool }}"
+    _upgrade_incomplete: "{{ _upgrade_incomplete_marker.stat.exists }}"
+    _upgrade_was_up: "{{ _container_running | default(false) | bool }}"
+    _was_running: >-
+      {{ (_container_running | default(false) | bool)
+         or _upgrade_incomplete_marker.stat.exists }}
 
 # Writing the stack files reconciles CANASTA_CADDY_IMAGE in .env, so the
 # Caddy image check needs the value from before it.
@@ -274,19 +288,6 @@
 - name: Check whether the managed Caddy image changes
   ansible.builtin.include_tasks: check_caddy_image.yml
 
-# Left by a run whose restart of this instance failed. That run already
-# pointed .env at the new image, so nothing else here would see a change,
-# and the instance would be reported up to date without ever having come
-# up healthy on it.
-- name: Check for an upgrade whose restart failed
-  ansible.builtin.stat:
-    path: "{{ instance_path }}/.upgrade-incomplete"
-  register: _upgrade_incomplete_marker
-
-- name: Note whether a previous upgrade is unfinished
-  ansible.builtin.set_fact:
-    _upgrade_incomplete: "{{ _upgrade_incomplete_marker.stat.exists }}"
-
 # A compose-only change (e.g. gaining the crowdsec service), a new managed
 # Caddy image, or .env values the
 # migrations quoted, must also trigger a recreate, not just an image bump.
@@ -306,6 +307,14 @@
           or (_mig_requote is defined and _mig_requote is changed))
          and (_upgrade_build_failed_services | default([]) | length) == 0 }}
 
+# It stays down, so the steps for a running instance do not apply.
+- name: Leave an instance down whose image did not build
+  ansible.builtin.set_fact:
+    _was_running: false
+  when:
+    - not (_restart_needed | bool)
+    - not (_upgrade_was_up | bool)
+
 - name: Reset the restart failure signals for this instance
   ansible.builtin.set_fact:
     _upgrade_restart_failed: false
@@ -321,6 +330,12 @@
     - name: Report restarting
       ansible.builtin.debug:
         msg: "Restarting containers..."
+
+    - name: Mark the upgrade unfinished until the instance is up again
+      ansible.builtin.copy:
+        content: ""
+        dest: "{{ instance_path }}/.upgrade-incomplete"
+        mode: "0644"
 
     - name: Stop containers
       ansible.builtin.include_role:
@@ -368,12 +383,6 @@
   rescue:
     - name: Record the failed restart
       ansible.builtin.include_tasks: record_restart_failure.yml
-
-    - name: Mark the upgrade unfinished so the next run restarts the instance
-      ansible.builtin.copy:
-        content: ""
-        dest: "{{ instance_path }}/.upgrade-incomplete"
-        mode: "0644"
 
 # After the restart: the instance must be running on the refreshed compose
 # file, which takes MediaWiki's credentials from WIKI_DB_USER /
@@ -449,5 +458,6 @@
       {{ (_upgrade_failures | default([]))
          + ["'" ~ instance_id ~ "': building "
             ~ (_upgrade_build_failed_services | join(', '))
-            ~ " failed; the instance was left on its current containers"] }}
+            ~ " failed; the instance was left "
+            ~ ("on its current containers" if _upgrade_was_up | bool else "down")] }}
   when: (_upgrade_build_failed_services | default([]) | length) > 0

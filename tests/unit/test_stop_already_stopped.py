@@ -71,6 +71,43 @@ class TestFastPath:
         assert direct_commands.lifecycle.cmd_stop(ARGS) == 0
         assert capsys.readouterr().out.strip() == "Instance 'test' stopped."
 
+    @pytest.mark.parametrize("was_up", [True, False])
+    def test_an_unfinished_upgrade_no_longer_starts_it(
+            self, compose_instance, monkeypatch, tmp_path, was_up):
+        marker = tmp_path / ".upgrade-incomplete"
+        marker.touch()
+        monkeypatch.setattr(_helpers, "_resolve_instance",
+                            lambda args: ("test", {"path": str(tmp_path)}))
+        monkeypatch.setattr(_helpers, "_compose_containers_up",
+                            lambda inst: was_up)
+        assert direct_commands.lifecycle.cmd_stop(ARGS) == 0
+        assert not marker.exists()
+
+    def test_a_failed_stop_keeps_the_marker(
+            self, compose_instance, monkeypatch, tmp_path):
+        marker = tmp_path / ".upgrade-incomplete"
+        marker.touch()
+        monkeypatch.setattr(_helpers, "_resolve_instance",
+                            lambda args: ("test", {"path": str(tmp_path)}))
+        monkeypatch.setattr(_helpers, "_compose_containers_up",
+                            lambda inst: True)
+        monkeypatch.setattr(_helpers, "_run_compose", lambda *a, **kw: 1)
+        assert direct_commands.lifecycle.cmd_stop(ARGS) == 1
+        assert marker.exists()
+
+    def test_a_marker_that_cannot_be_removed_is_reported(
+            self, compose_instance, monkeypatch, tmp_path, capsys):
+        # A directory in its place cannot be unlinked, also not by root.
+        (tmp_path / ".upgrade-incomplete").mkdir()
+        monkeypatch.setattr(_helpers, "_resolve_instance",
+                            lambda args: ("test", {"path": str(tmp_path)}))
+        monkeypatch.setattr(_helpers, "_compose_containers_up",
+                            lambda inst: True)
+        assert direct_commands.lifecycle.cmd_stop(ARGS) == 0
+        out, err = capsys.readouterr()
+        assert "Instance 'test' stopped." in out
+        assert "the next 'canasta upgrade' starts" in err
+
 
 class TestComposeContainersUp:
 
@@ -103,6 +140,16 @@ class TestComposeContainersUp:
 
 
 class TestAnsiblePath:
+
+    def test_an_unfinished_upgrade_no_longer_starts_it(self):
+        with open(LIFECYCLE_STOP) as f:
+            tasks = yaml.safe_load(f)
+        names = [t["name"] for t in tasks]
+        forget = tasks[names.index("Forget an upgrade that did not finish")]
+        assert forget["ansible.builtin.file"] == {
+            "path": "{{ instance_path }}/.upgrade-incomplete",
+            "state": "absent"}
+        assert names.index("Stop containers") < names.index(forget["name"])
 
     def _was_running(self, rc=0, stdout=""):
         task = _task(ORCH_STOP, "Record whether the instance was running")

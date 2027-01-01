@@ -209,6 +209,27 @@ class TestRestoreKeepsThisHostsAccount:
                 < names.index("Restore from snapshot"))
 
 
+class TestAnInterruptedRestart:
+    """The next upgrade starts an instance this one left down."""
+
+    def test_each_restart_is_marked_until_the_instance_is_up(self):
+        switch = _named(_load(SWITCH), "Switch to the wiki account, rolling back on failure")
+        for tasks, record, restart in (
+                (switch["block"], "Record the account in .env",
+                 "Restart onto the new account"),
+                (switch["rescue"], "Roll back to the administrator account",
+                 "Restart on the administrator account")):
+            names = [t["name"] for t in tasks]
+            at = names.index(restart)
+            # Before .env changes, or the change would wait for a restart
+            # that nothing asks for.
+            mark = tasks[names.index(record) - 1]["ansible.builtin.copy"]
+            assert mark["dest"] == "{{ instance_path }}/.upgrade-incomplete"
+            clear = tasks[at + 2]["ansible.builtin.file"]
+            assert clear == {"path": "{{ instance_path }}/.upgrade-incomplete",
+                             "state": "absent"}
+
+
 class TestComposeRestartIsRecorded:
     def test_every_compose_restart_is_followed_by_the_record(self):
         compose = next(t for t in _load(SWITCH)
