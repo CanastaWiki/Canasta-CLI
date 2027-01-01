@@ -555,6 +555,25 @@ def test_upgrade(inst):
     )
     wait_for_wiki(inst.http_port)
 
+    marker = os.path.join(inst.instance_path(), ".upgrade-incomplete")
+
+    print("Verifying upgrade starts an instance that an upgrade left down...")
+    inst.run_ok("stop", "-i", inst.id)
+    open(marker, "w").close()
+    inst.run_ok("upgrade")
+    wait_for_wiki(inst.http_port)
+    assert not os.path.exists(marker), "the marker outlived the upgrade"
+
+    print("Verifying canasta stop keeps such an instance stopped...")
+    open(marker, "w").close()
+    inst.run_ok("stop", "-i", inst.id)
+    inst.run_ok("upgrade")
+    running = subprocess.run(
+        [container_runtime(), "ps", "-q", "--filter",
+         "label=com.docker.compose.project=%s" % inst.id.lower()],
+        capture_output=True, text=True, check=True).stdout
+    assert not running.strip(), "upgrade started an instance that was stopped"
+
 
 def test_upgrade_rebuilds_buildable(inst):
     """Upgrade must actually rebuild services carrying a `build:` directive.

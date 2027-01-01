@@ -188,7 +188,9 @@ class TestOrderingAndRecovery:
 
     def test_failure_preserves_dump_for_manual_recovery(self):
         fail = next(
-            (t for t in _all_tasks() if "ansible.builtin.fail" in t), None
+            (t for t in _all_tasks()
+             if t.get("name") == "Report preserved dump for manual recovery"),
+            None
         )
         assert fail is not None, (
             "a rescue must fail loudly rather than swallowing a partial migration"

@@ -21,6 +21,22 @@
     and (not _mig.env_present.COMPOSE_PROFILES
          or 'internal-db' in _mig.env.COMPOSE_PROFILES)
   block:
+    - name: Check for an earlier move that emptied the data volume
+      ansible.builtin.stat:
+        path: "{{ instance_path }}/.mysql-migration-incomplete"
+      register: _mig_unfinished
+
+    # The dump is the only complete copy of the databases, whatever the
+    # volume holds now, so neither start the instance nor dump again.
+    - name: Check that an earlier move to MariaDB finished
+      ansible.builtin.fail:
+        msg: >-
+          the move from MySQL 8 did not finish, and the databases are in
+          {{ instance_path }}/mysql8_dump.sql; start the instance, import
+          them unless that was done already, delete that file and
+          {{ instance_path }}/.mysql-migration-incomplete, then upgrade again
+      when: _mig_unfinished.stat.exists
+
     # Compose v2 derives the project name by lowercasing the instance
     # directory name and stripping characters outside [a-z0-9_-], then
     # prefixes the volume. Match that exactly or the volume is not found.
@@ -84,6 +100,13 @@
             state: read
             key: MYSQL_USER
           register: _mig_dbuser
+
+        - name: Mark the upgrade unfinished until the instance is up again
+          ansible.builtin.copy:
+            content: ""
+            dest: "{{ instance_path }}/.upgrade-incomplete"
+            mode: "0644"
+          when: _was_running | bool
 
         # Stop the instance so the data volume is released before a second
         # mysqld (the throwaway dump container) opens the same datadir.
@@ -174,6 +197,12 @@
                 cmd: "{{ inspect_command }} rm -f {{ _mig_temp_container }}"
               changed_when: true
 
+            - name: Note that the dump is now the only copy of the databases
+              ansible.builtin.copy:
+                content: ""
+                dest: "{{ instance_path }}/.mysql-migration-incomplete"
+                mode: "0644"
+
             # Empty the datadir so MariaDB initializes a fresh one on start.
             - name: Clear the MySQL data volume
               ansible.builtin.command:
@@ -221,8 +250,17 @@
                   mariadb --no-defaults -u root
                   < /tmp/dump.sql
 
+            - name: Note that the databases are in MariaDB
+              ansible.builtin.file:
+                path: "{{ instance_path }}/.mysql-migration-incomplete"
+                state: absent
+
             - name: Clean up the dump inside the container
-              ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/exec.yml"
+              ansible.builtin.include_tasks:
+                file: "{{ canasta_root }}/roles/compose/tasks/exec.yml"
+                # The databases are imported, so this is no failed migration.
+                apply:
+                  ignore_errors: true
               vars:
                 exec_service: db
                 exec_command: "rm -f /tmp/dump.sql"
@@ -231,6 +269,15 @@
               ansible.builtin.file:
                 path: "{{ _mig_dump_host }}"
                 state: absent
+
+            - name: Clear the unfinished upgrade marker
+              ansible.builtin.file:
+                path: "{{ instance_path }}/.upgrade-incomplete"
+                state: absent
+
+            - name: Note that the migration started the instance
+              ansible.builtin.set_fact:
+                _upgrade_was_up: true
 
             - name: Report migration complete
               ansible.builtin.debug:
@@ -257,6 +304,6 @@
             - name: Report preserved dump for manual recovery
               ansible.builtin.fail:
                 msg: >-
-                  MySQL 8.0 to MariaDB migration failed. The database dump, if
+                  MySQL 8.0 to MariaDB migration failed; the database dump, if
                   it was written, is preserved at {{ _mig_dump_host }} for
                   manual import.

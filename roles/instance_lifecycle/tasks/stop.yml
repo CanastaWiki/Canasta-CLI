@@ -25,6 +25,22 @@
     instance_id: "{{ instance_id }}"
     inspect_command: "{{ inspect_command | default('docker') }}"
 
+# The next upgrade starts an instance that an unfinished one left down.
+- name: Forget an upgrade that did not finish
+  ansible.builtin.file:
+    path: "{{ instance_path }}/.upgrade-incomplete"
+    state: absent
+  register: _stop_forget_upgrade
+  failed_when: false
+
+- name: Warn that the next upgrade starts the instance
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: {{ instance_path }}/.upgrade-incomplete could not be removed,
+      so the next 'canasta upgrade' starts '{{ instance_id }}'. Delete the
+      file to keep it stopped.
+  when: _stop_forget_upgrade.state | default('') != 'absent'
+
 - name: Report stopped
   ansible.builtin.debug:
     msg: >-

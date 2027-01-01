@@ -9,6 +9,7 @@ per-instance rescue), and the playbook fails once the loop is done.
 
 import os
 
+import pytest
 import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
@@ -102,16 +103,19 @@ class TestTheInstanceIsNotReportedUpgraded:
         when = _task(UPGRADE_MAIN, "Report already up to date")["when"]
         assert any("_upgrade_build_failed_services" in w for w in when)
 
-    def test_the_failure_is_recorded_not_raised(self):
+    @pytest.mark.parametrize("up, left", [
+        (True, "left on its current containers"), (False, "left down")])
+    def test_the_failure_is_recorded_not_raised(self, up, left):
         # The upgrade role must not abort the loop over instances.
         record = _task(UPGRADE_MAIN, "Record the failed upgrade")
         assert "ansible.builtin.set_fact" in record
         msg = _template(
             record["ansible.builtin.set_fact"]["_upgrade_failures"],
             {"instance_id": "site", "_upgrade_build_failed_services": ["web"],
-             "_upgrade_failures": []})
+             "_upgrade_was_up": up, "_upgrade_failures": []})
         assert len(msg) == 1
         assert "'site'" in msg[0] and "web" in msg[0]
+        assert msg[0].endswith(left)
 
 
 class TestThePlaybookFails:

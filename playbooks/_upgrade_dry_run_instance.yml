@@ -25,6 +25,13 @@
   ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/check_running.yml"
   when: _upgrade_dry_env.stat.exists
 
+# The upgrade starts an instance that an unfinished one left down.
+- name: Check for an upgrade that did not finish
+  ansible.builtin.stat:
+    path: "{{ instance_path }}/.upgrade-incomplete"
+  register: _upgrade_dry_marker
+  when: _upgrade_dry_env.stat.exists
+
 - name: Check whether MediaWiki waits to move to its own database account
   ansible.builtin.include_tasks: "{{ canasta_root }}/roles/upgrade/tasks/check_wiki_db_account.yml"
   when: _upgrade_dry_env.stat.exists
@@ -32,7 +39,7 @@
 - name: Report the database account move
   ansible.builtin.debug:
     msg: >-
-      {% if _container_running | bool -%}
+      {% if _container_running | bool or _upgrade_dry_marker.stat.exists -%}
       Dry run - would move MediaWiki of '{{ instance_id }}' off the database
       {{ 'administrator' if _mig_db_external | bool else 'root' }} account,
       unless a settings file or an undeclared database stops it.

@@ -51,8 +51,9 @@ config/persistent/
 # Left by an interrupted restore; one of them holds the database password
 .canasta-restore-*
 
-# Left by an upgrade whose restart failed
+# Left by an upgrade that did not finish
 .upgrade-incomplete
+.mysql-migration-incomplete
 
 # Editor / tooling backup files
 *.bak

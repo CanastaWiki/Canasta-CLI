@@ -43,4 +43,19 @@ def cmd_stop(args):
         print("Instance '%s' is already stopped." % inst_id)
     elif rc == 0:
         print("Instance '%s' stopped." % inst_id)
+    if rc == 0:
+        _forget_unfinished_upgrade(inst_id, inst)
     return rc
+
+
+def _forget_unfinished_upgrade(inst_id, inst):
+    """Remove the marker that makes the next upgrade start the instance."""
+    marker = os.path.join(inst.get("path", ""), ".upgrade-incomplete")
+    try:
+        os.remove(marker)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        print("Warning: %s could not be removed (%s), so the next 'canasta "
+              "upgrade' starts '%s'. Delete the file to keep it stopped."
+              % (marker, exc.strerror, inst_id), file=sys.stderr)

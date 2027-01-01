@@ -12,7 +12,17 @@ This file covers failures during `canasta upgrade`. How upgrade locks instances,
 - The run ends with a summary: how many instances were upgraded, and each one that failed or was skipped, with the reason. An instance with more than one failure counts once. The exit code is then 2, which also keeps a major upgrade from moving the CLI.
 - An error while images are pruned, or a host that no longer answers then, is added to the summary and gives exit code 2, but no instance counts as failed for it. An image the runtime refuses to remove, because a container uses it, is left alone without a message.
 - The full error is printed where it happens. The summary gives the step and one line. For a step whose output is hidden because it can hold passwords, it gives only the step: Ansible hands the hidden output to the code that handles the error.
-- An instance that failed may have new files and old containers, or none if its restart failed. The next upgrade goes through its steps again. It restarts the instance only if it is running, and either something changed in that run or its last restart failed.
+- An instance that failed may have new files and old containers, or none if its restart failed. The next upgrade goes through its steps again. It restarts the instance only if something changed in that run, or if an upgrade stopped the instance and did not get it up again.
+
+## An instance that an upgrade left down
+
+- An upgrade that stops a running instance is responsible for starting it again. If that fails or is interrupted, the next upgrade starts the instance and finishes the steps that need it running, except once the move from MySQL 8 has emptied the data volume (see the last point). This covers each restart during an upgrade: the one onto the new images, the move from MySQL 8, and the move of MediaWiki to its own database account. It does not cover the move behind the HAProxy edge, which stops only Caddy.
+- `.upgrade-incomplete` in the instance directory is how the next upgrade knows. It is written before the upgrade stops a running instance and removed once it is up again, so it also survives a killed run.
+- An instance that is down without the marker is taken to have been stopped by its operator. It is left stopped, except that the move from MySQL 8 starts it to import the databases and leaves it running.
+- `canasta stop` removes the marker, also when the instance is already down. Stopping an instance another way, such as with `docker compose down`, does not, so the next upgrade starts it.
+- `canasta start` and `canasta restart` keep the marker. The next upgrade restarts the instance once more, and finishes the steps.
+- An instance whose custom image does not build stays down, and keeps the marker.
+- The move from MySQL 8 to MariaDB empties the data volume before it imports the dump. If it ends in between, `mysql8_dump.sql` in the instance directory holds the only complete copy of the databases. `.mysql-migration-incomplete` beside it marks that state, and `canasta stop` keeps it. Until someone removes it, each upgrade neither starts nor stops the instance, does not dump again, and names the dump in the summary. To go on, start the instance, import the dump and delete both files.
 
 ## What still ends the run
 
