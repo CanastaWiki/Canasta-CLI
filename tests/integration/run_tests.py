@@ -516,6 +516,45 @@ def test_upgrade(inst):
     print("Verifying wiki still accessible...")
     wait_for_wiki(inst.http_port)
 
+    print("Registering an instance whose image does not build, ahead of it...")
+    broken = "a-%s" % inst.id
+    broken_path = os.path.join(inst.work_dir, broken)
+    source = os.path.join(inst.work_dir, "brokensrc")
+    os.makedirs(os.path.join(source, "Canasta"))
+    with open(os.path.join(source, "Canasta", "Dockerfile"), "w") as f:
+        f.write("FROM scratch\nCOPY missing /\n")
+    os.makedirs(os.path.join(broken_path, "config"))
+    for name in (".env", "docker-compose.yml", "docker-compose.edge.yml",
+                 "config/wikis.yaml"):
+        shutil.copy(os.path.join(inst.instance_path(), name),
+                    os.path.join(broken_path, name))
+    conf = os.path.join(inst.config_dir, "conf.json")
+    with open(conf) as f:
+        registry = json.load(f)
+    healthy = registry["Instances"]
+    registry["Instances"] = {
+        broken: dict(healthy[inst.id], path=broken_path, buildFrom=source),
+        **healthy}
+    with open(conf, "w") as f:
+        json.dump(registry, f)
+    with open(inst.env_path(), "w") as f:
+        for k, v in env_after_upgrade.items():
+            if k != "CANASTA_IMAGE":
+                f.write("%s=%s\n" % (k, v))
+
+    print("Verifying upgrade goes on past the instance that fails...")
+    out, rc = inst.run("upgrade")
+    registry["Instances"] = healthy
+    with open(conf, "w") as f:
+        json.dump(registry, f)
+    assert rc == 2, "expected exit code 2, got %s" % rc
+    assert "Upgraded 1 instance(s)." in out, out
+    assert "'%s': failed at" % broken in out, out
+    assert read_env(inst.env_path()).get("CANASTA_IMAGE"), (
+        "the instance after the one that failed was not upgraded"
+    )
+    wait_for_wiki(inst.http_port)
+
 
 def test_upgrade_rebuilds_buildable(inst):
     """Upgrade must actually rebuild services carrying a `build:` directive.

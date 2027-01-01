@@ -139,7 +139,8 @@ def test_a_host_that_goes_away_during_the_upgrade_is_skipped(upgrade):
     assert "'second': not upgraded, because its host wikihost cannot be" in out
     assert "Upgraded 1 instance(s)." in out
     assert rc != 0
-    assert [f.name for f in upgrade.locks.iterdir()] == ["second.release"]
+    assert sorted(f.name for f in upgrade.locks.iterdir()) == [
+        "first.release", "second.release"]
 
 
 def test_a_host_that_goes_away_before_its_move_to_the_edge_is_skipped(upgrade):

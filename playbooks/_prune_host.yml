@@ -12,9 +12,29 @@
   vars:
     _check_host_name: "{{ _prune_host_name }}"
 
+- name: Record a host that does not answer
+  ansible.builtin.set_fact:
+    _upgrade_prune_failures: >-
+      {{ (_upgrade_prune_failures | default([]))
+         + ['Images on ' ~ _prune_host_name ~ ' were not pruned, because '
+            ~ _upgrade_unreachable[_prune_host_name]] }}
+  when: not (_host_answers | bool)
+
 - name: Reclaim image storage on the host
-  ansible.builtin.include_tasks: >-
-    {{ canasta_root }}/roles/compose/tasks/image_reclaim.yml
-  vars:
-    _reclaim_host_name: "{{ _prune_host_name }}"
   when: _host_answers | bool
+  block:
+    - name: Reclaim images
+      ansible.builtin.include_tasks: >-
+        {{ canasta_root }}/roles/compose/tasks/image_reclaim.yml
+      vars:
+        _reclaim_host_name: "{{ _prune_host_name }}"
+  # Recorded, so the summary of the upgrade still follows.
+  rescue:
+    - name: Record the failed prune
+      ansible.builtin.set_fact:
+        _upgrade_prune_failures: >-
+          {{ (_upgrade_prune_failures | default([]))
+             + ['Pruning images on ' ~ _prune_host_name ~ ' failed at "'
+                ~ ansible_failed_task.name ~ '": '
+                ~ (ansible_failed_result
+                   | canasta_failure_reason(ansible_failed_task.no_log | default(false)))] }}

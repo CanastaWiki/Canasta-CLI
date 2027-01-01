@@ -190,7 +190,7 @@
           {{ _upgrade_instances.instances | length
              - (_edge_refused | default([])
                 | intersect(_upgrade_instances.instances.keys() | list) | length)
-             - (_upgrade_failures | default([]) | length) + (_edge_refusals | default(0) | int) }}
+             - (_upgrade_failures | default([]) | canasta_failure_count) + (_edge_refusals | default(0) | int) }}
 
     - name: Report the database account moves left for stopped instances
       ansible.builtin.debug:
@@ -216,8 +216,19 @@
     - name: Fail if any instance failed to upgrade
       ansible.builtin.fail:
         msg: |
-          {{ _upgrade_failures | length }} instance(s) failed to upgrade:
+          {% if _upgrade_failures | default([]) | length > 0 %}
+          {# A refused host is one failure but covers each of its instances. #}
+          {{ (_upgrade_failures | canasta_failure_count)
+             - (_edge_refusals | default(0) | int)
+             + (_edge_refused | default([])
+                | intersect(_upgrade_instances.instances.keys() | list) | length) }} instance(s) failed to upgrade:
           {% for f in _upgrade_failures %}
             {{ f }}
           {% endfor %}
-      when: (_upgrade_failures | default([]) | length) > 0
+          {% endif %}
+          {% for f in _upgrade_prune_failures | default([]) %}
+          {{ f }}
+          {% endfor %}
+      when: >-
+        (_upgrade_failures | default([]) | length) > 0
+        or (_upgrade_prune_failures | default([]) | length) > 0

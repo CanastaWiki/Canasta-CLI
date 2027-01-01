@@ -26,6 +26,35 @@
     - not (_host_answers | bool)
     - _edge_unreached | length > 0
 
+- name: Reset the edge move error for this host
+  ansible.builtin.set_fact:
+    _edge_move_error: ''
+
 - name: Move the host's instances behind the edge
-  ansible.builtin.include_tasks: _edge_convert_host.yml
   when: _host_answers | bool
+  block:
+    - name: Plan and make the move
+      ansible.builtin.include_tasks: _edge_convert_host.yml
+  # _edge_convert_host.yml undoes a failed move itself. What arrives here is
+  # an error before the move began, or one in the undo.
+  rescue:
+    - name: Skip the instances of a host that cannot be prepared
+      ansible.builtin.set_fact:
+        _upgrade_failures: >-
+          {{ _upgrade_failures | default([]) + [
+               'not upgrading ' ~ (_edge_unprepared | join(', ')) ~ ': '
+               ~ ('moving them behind the HAProxy edge failed (' ~ _edge_move_error
+                  ~ '), and their sites may be down, because undoing it' if _edge_move_error
+                  else 'preparing ' ~ _edge_host_name ~ ' for the HAProxy edge')
+               ~ ' failed at "' ~ ansible_failed_task.name ~ '": '
+               ~ (ansible_failed_result
+                  | canasta_failure_reason(ansible_failed_task.no_log | default(false)))] }}
+        _edge_refused: "{{ _edge_refused | default([]) + _edge_unprepared }}"
+        _edge_refusals: "{{ _edge_refusals | default(0) | int + 1 }}"
+      vars:
+        _edge_unprepared: >-
+          {{ _edge_host_instances | map(attribute='key') | list
+             | intersect(_upgrade_instances.instances.keys() | list)
+             | difference(_upgrade_busy | list)
+             | difference(_edge_refused | default([])) | sort }}
+      when: _edge_unprepared | length > 0
