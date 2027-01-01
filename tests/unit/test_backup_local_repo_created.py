@@ -19,7 +19,10 @@ afterwards — not for creating anything.
 
 import os
 
+import pytest
 import yaml
+
+from direct_commands.backup import _RELATIVE_REPO
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
@@ -113,6 +116,45 @@ def _detected_repo(value):
         "_backup_repo_path": path})
     return templar.template(trust_as_template(
         task["ansible.builtin.set_fact"]["_backup_local_repo"]))
+
+
+def _refused_as_relative(value):
+    from ansible.parsing.dataloader import DataLoader
+    from ansible.template import Templar, trust_as_template
+
+    task = _named("Fail if the restic repository is a relative path")
+    templar = Templar(loader=DataLoader(), variables={
+        "_backup_repo_env": {"value": value}})
+    return templar.template(trust_as_template("{{ %s }}" % task["when"]))
+
+
+RELATIVE = [
+    "repo", "backups/wiki", "./repo", "../repo", "~/repo", "local:repo",
+    "local:./repo", "local:",
+    # restic takes these as local paths although they contain a colon.
+    "../a:b", "c:/repo", r"\a:b"]
+ABSOLUTE_OR_REMOTE = [
+    "/srv/backups/wiki", "/srv/a:b", "local:/srv/backups/wiki",
+    "s3:s3.amazonaws.com/bucket", "sftp:user@host:/srv/r",
+    "rest:http://host:8000/", "rclone:remote:path", "b2:bucket:path",
+    "azure:container:/", "gs:bucket:/", "swift:container:/path"]
+
+
+class TestARelativeRepositoryIsRefused:
+    @pytest.mark.parametrize("value", RELATIVE)
+    def test_relative(self, value):
+        assert _refused_as_relative(value) is True
+        assert _RELATIVE_REPO.match(value)
+
+    @pytest.mark.parametrize("value", ABSOLUTE_OR_REMOTE)
+    def test_absolute_or_remote(self, value):
+        assert _refused_as_relative(value) is False
+        assert not _RELATIVE_REPO.match(value)
+
+    def test_it_is_refused_before_restic_runs(self):
+        names = [t.get("name") for t in _tasks()]
+        assert (names.index("Fail if the restic repository is a relative path")
+                < names.index("Run restic container"))
 
 
 class TestWhichRepositoriesAreLocal:
