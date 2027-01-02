@@ -117,6 +117,8 @@
       ansible.builtin.include_role:
         name: instance_lifecycle
         tasks_from: restart.yml
+      vars:
+        restart_unchecked: true
       when: _db_password_rotated | default(false) | bool
 
     # The failed task already printed its own error; repeating

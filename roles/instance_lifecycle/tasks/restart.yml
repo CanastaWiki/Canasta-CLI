@@ -1,6 +1,8 @@
 ---
 # Restart a Canasta instance.
 # Input: id (optional)
+#        restart_unchecked (bool, optional) - skip check_restart.yml,
+#          because what runs now must not go on
 
 # Top-level `canasta restart` needs this; nested callers
 # (config set/unset, add, backup restore) already passed through
@@ -24,6 +26,24 @@
     instance_id: "{{ instance_id }}"
     instance_path: "{{ instance_path }}"
     edge_config: true
+
+# A refusal would leave the containers from before a restore serving the
+# restored databases.
+- name: Read whether a restore is waiting for this restart
+  ansible.builtin.slurp:
+    src: "{{ instance_path }}/{{ canasta_restore_marker }}"
+  register: _restart_restore_marker
+  failed_when: false
+
+- name: Check that the instance can start before stopping
+  ansible.builtin.include_role:
+    name: compose
+    tasks_from: check_restart.yml
+  when:
+    - not (restart_unchecked | default(false) | bool)
+    - >-
+      not ((_restart_restore_marker.content | default('') | b64decode)
+           is search('(?m)^phase: restart$'))
 
 - name: Stop containers
   ansible.builtin.include_role:

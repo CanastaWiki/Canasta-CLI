@@ -165,4 +165,6 @@ def test_config_set_restarts_after_a_failure_once_the_password_changed():
     assert restart["ansible.builtin.include_role"] == {
         "name": "instance_lifecycle", "tasks_from": "restart.yml"}
     assert restart["when"] == "_db_password_rotated | default(false) | bool"
+    # The running wiki has the old password, so a refusal would not help it.
+    assert restart["vars"] == {"restart_unchecked": True}
     assert "see the error above" in report["ansible.builtin.fail"]["msg"]

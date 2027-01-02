@@ -1,0 +1,141 @@
+---
+# Refuse a restart whose start would fail for want of a database password,
+# a valid Compose configuration or an image, while the instance is still
+# running. Images that are not on the host are downloaded here, so the site
+# stays up meanwhile.
+#
+# Input: instance_id, instance_path, instance_devmode, compose_command,
+#        inspect_command
+
+- name: Check whether the instance is running
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/check_running.yml"
+
+- name: Word the refusal
+  ansible.builtin.set_fact:
+    _restart_refused: >-
+      Instance '{{ instance_id }}' was not restarted{{
+      ' and is still running' if _container_running | bool else '' }}.
+
+- name: Check whether a missing database password can be generated
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/check_mysql_password.yml"
+
+- name: Refuse when the database password cannot be generated
+  ansible.builtin.fail:
+    msg: "{{ _mysql_password_refusal }} {{ _restart_refused }}"
+  when: _mysql_password_refusal | length > 0
+
+- name: Read the instance's settings
+  canasta_env:
+    path: "{{ instance_path }}/.env"
+    state: read_all
+  register: _restart_env
+  no_log: true  # registers the whole .env, including passwords
+
+- name: Build compose file arguments
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/compose_file_args.yml"
+
+# The start applies changed feature flags and sidecars. Nothing of them is
+# written to the instance yet: the stop has to find the services that run now.
+- name: List the images the start needs
+  block:
+    - name: Render the sidecars as the start will
+      canasta_render_sidecars:
+        instance_path: "{{ instance_path }}"
+        secret_key_regex: "{{ canasta_secret_key_regex }}"
+        layer_path: "{{ instance_path }}/.docker-compose.restart.yml"
+      register: _restart_sidecars
+
+    - name: Render the configuration the start will use
+      ansible.builtin.command:
+        cmd: >-
+          {{ compose_command }} -f docker-compose.yml
+          {{ '-f .docker-compose.restart.yml' if _restart_sidecars.count else '' }}
+          {{ _compose_files[2:] | reject('equalto', 'docker-compose.sidecars.yml')
+             | reject('equalto', '-f') | map('regex_replace', '^', '-f ') | join(' ') }}
+          {{ _restart_profiles | map('regex_replace', '^', '--profile ') | join(' ') }}
+          config
+        chdir: "{{ instance_path }}"
+      environment:
+        CANASTA_CADDY_IMAGE: >-
+          {{ _restart_env.variables | canasta_caddy_image(canasta_caddy_plugin_image) }}
+        COMPOSE_PROFILES: "{{ _restart_profiles | join(',') }}"
+      vars:
+        _restart_profiles: >-
+          {{ (_restart_env.variables.COMPOSE_PROFILES | default(''))
+             | split(',') | map('trim') | reject('equalto', '') | list
+             | canasta_compose_profiles(_restart_env.variables, canasta_managed_profiles) }}
+      register: _restart_config
+      changed_when: false
+      failed_when: false
+      no_log: true  # the rendered configuration includes .env's passwords
+  always:
+    - name: Remove the temporary compose layer
+      ansible.builtin.file:
+        path: "{{ instance_path }}/.docker-compose.restart.yml"
+        state: absent
+
+# The last line is the error; warnings about unset variables can precede it.
+# An error in .env or in a ${...} quotes the value, which can be a password.
+- name: Refuse when the configuration is not valid
+  ansible.builtin.fail:
+    msg: >-
+      The instance's compose files are not valid:
+      {{ (_error | regex_replace(':?\s*".*$', '')
+          if _error is search('(?i)[.]env|template|interpolat') else _error)
+         | regex_replace('[.]$', '') }}. {{ _restart_refused }}
+  vars:
+    _error: "{{ _restart_config.stderr_lines | default([''], true) | last }}"
+  when: _restart_config.rc | default(1) != 0
+
+- name: Check the images
+  vars:
+    _restart_images: >-
+      {{ _restart_config.stdout | canasta_upgrade_images(none,
+           _restart_env.variables.CANASTA_ENABLE_OPENSEARCH | default('') | lower == 'true',
+           _restart_env.variables.CANASTA_ENABLE_CROWDSEC | default('') | lower == 'true') }}
+  block:
+    - name: Find the images that have to be downloaded
+      ansible.builtin.shell:
+        cmd: >-
+          {% for i in _restart_images -%}
+          {% if not i.always %}{{ inspect_command }} image inspect {{ i.image | quote }} >/dev/null 2>&1 || {% endif -%}
+          echo {{ loop.index0 }};
+          {% endfor -%}
+          true
+      register: _restart_absent
+      changed_when: false
+
+    - name: Download the missing images
+      when: _restart_absent.stdout_lines | length > 0
+      block:
+        - name: Report downloading images
+          ansible.builtin.debug:
+            msg: "Downloading images..."
+
+        # Stops at the first image that fails. The last line of the
+        # runtime's message is the error.
+        - name: Download each missing image
+          ansible.builtin.include_tasks: "{{ canasta_root }}/roles/compose/tasks/resilient_exec.yml"
+          vars:
+            rx_name: "download the images for the restart"
+            rx_fail: false
+            rx_delay: 3
+            rx_retries: 2400
+            rx_async: 7200
+            rx_cmd: >-
+              get() { image=$1; shift;
+              error=$({{ inspect_command }} pull -q "$@" "$image" 2>&1 >/dev/null)
+              || { echo "$image could not be downloaded: $(printf '%s' "$error" | tail -n 1)" >&2; exit 1; }; };
+              {% for n in _restart_absent.stdout_lines -%}
+              {% set i = _restart_images[n | int] -%}
+              get {{ i.image | quote }}{{ (' --platform ' ~ (i.platform | quote)) if i.platform else '' }};
+              {% endfor -%}
+              true
+
+        - name: Refuse when an image cannot be downloaded
+          ansible.builtin.fail:
+            msg: >-
+              {{ ((rx_result.stderr | default('') | trim)
+                  or 'The images did not finish downloading within 2 hours').rstrip('.')
+              }}. {{ _restart_refused }}
+          when: rx_result.rc | default(1) != 0

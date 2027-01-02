@@ -51,6 +51,9 @@ config/persistent/
 # Left by an interrupted restore; one of them holds the database password
 .canasta-restore-*
 
+# Left by a restart that was interrupted
+.docker-compose.restart.yml
+
 # Left by an upgrade that did not finish
 .upgrade-incomplete
 .mysql-migration-incomplete

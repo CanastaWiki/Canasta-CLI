@@ -1657,8 +1657,8 @@ class TestLifecycleCommands:
             tasks = yaml.safe_load(f)
         steps = [t["ansible.builtin.include_role"]["tasks_from"]
                  for t in tasks if "ansible.builtin.include_role" in t]
-        assert steps == ["stop.yml", "update_config.yml", "start.yml", "edge_learn.yml",
-                         "edge_probe.yml"]
+        assert steps == ["check_restart.yml", "stop.yml", "update_config.yml",
+                         "start.yml", "edge_learn.yml", "edge_probe.yml"]
 
     def _compose_inst(self, tmp_path, sidecars_yaml):
         site = tmp_path / "scsite"
