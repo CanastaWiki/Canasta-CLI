@@ -1,9 +1,10 @@
 """create finds and removes exactly its own Compose volumes.
 
 The stale-volume check must match the instance's Compose project, not a
-volume-name substring, and the rescue's `down -v` must name the active
-profiles on podman-compose, which ignores COMPOSE_PROFILES. Both run here
-against stub runtimes.
+volume-name substring. The rescue's `down -v` must name the instance's own
+compose files, or Compose searches the parent directories for a project,
+and the active profiles on podman-compose, which ignores COMPOSE_PROFILES.
+Both run here against stub runtimes.
 """
 
 import os
@@ -34,7 +35,7 @@ done < "$STUB_VOLUMES"
 """
 
 COMPOSE_STUB = r"""#!/bin/bash
-echo "$*" >> "$STUB_LOG"
+echo "$(basename "$PWD"): $*" >> "$STUB_LOG"
 """
 
 
@@ -93,32 +94,50 @@ class TestStaleVolumeCheck:
 
 
 class TestRescueDown:
-    def _rescue(self, tmp_path, compose_name, profiles):
+    def _rescue(self, tmp_path, compose_name, profiles,
+                compose_files=("docker-compose.yml",), **extra_vars):
+        """Run the rescue up to its `down -v`; return the compose calls."""
         with open(CREATE) as f:
             doc = yaml.safe_load(f)
-        rescue = next(t for t in doc if isinstance(t, dict) and "rescue" in t)
-        names = ("Read COMPOSE_PROFILES", "Build compose profile flags",
-                 "destroy Compose containers")
-        tasks = [t for t in rescue["rescue"]
-                 if any(n in str(t.get("name")) for n in names)]
-        assert len(tasks) == 3
+        rescue = next(t for t in doc
+                      if isinstance(t, dict) and "rescue" in t)["rescue"]
+        down = next(i for i, t in enumerate(rescue)
+                    if "destroy Compose containers" in str(t.get("name")))
         inst = tmp_path / "inst"
         inst.mkdir()
         (inst / ".env").write_text("COMPOSE_PROFILES=%s\n" % profiles)
+        for name in compose_files:
+            (inst / name).write_text("services: {}\n")
         log = tmp_path / "compose.log"
+        log.touch()
         stub = _stub(tmp_path, compose_name, COMPOSE_STUB)
-        proc = _run(tmp_path, tasks,
-                    {"instance_path": str(inst), "compose_command": stub},
+        proc = _run(tmp_path, rescue[:down + 1],
+                    {"instance_path": str(inst), "compose_command": stub,
+                     "canasta_root": REPO_ROOT, **extra_vars},
                     {"STUB_LOG": str(log)})
         assert proc.returncode == 0, proc.stdout + proc.stderr
-        return log.read_text().strip()
+        assert "...ignoring" not in proc.stdout, proc.stdout
+        return log.read_text().splitlines()
 
     def test_podman_down_names_each_profile(self, tmp_path):
-        call = self._rescue(tmp_path, "podman-compose",
-                            "web,internal-db, caddy")
-        assert call == ("--profile web --profile internal-db "
-                        "--profile caddy down -v")
+        calls = self._rescue(tmp_path, "podman-compose",
+                             "web,internal-db, caddy")
+        assert calls == ["inst: -f docker-compose.yml --profile web "
+                         "--profile internal-db --profile caddy down -v"]
 
     def test_docker_down_relies_on_compose_profiles(self, tmp_path):
-        call = self._rescue(tmp_path, "docker-compose", "web,internal-db")
-        assert call == "down -v"
+        calls = self._rescue(tmp_path, "docker-compose", "web,internal-db")
+        assert calls == ["inst: -f docker-compose.yml down -v"]
+
+    def test_down_names_the_override(self, tmp_path):
+        calls = self._rescue(tmp_path, "docker-compose", "web", (
+            "docker-compose.yml", "docker-compose.override.yml"))
+        assert calls == ["inst: -f docker-compose.yml "
+                         "-f docker-compose.override.yml down -v"]
+
+    def test_no_down_before_the_compose_file_is_written(self, tmp_path):
+        assert self._rescue(tmp_path, "docker-compose", "web", ()) == []
+
+    def test_no_down_with_keep_config(self, tmp_path):
+        assert self._rescue(tmp_path, "docker-compose", "web",
+                            keep_config=True) == []
