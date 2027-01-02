@@ -1,8 +1,7 @@
 ---
 # Input + stale-state validation for `canasta create`. A bad --id,
-# an instance ID that already exists, or Docker volumes left by a
-# prior failed create are caught here, before anything is pulled or
-# written.
+# an instance ID that already exists, or volumes with the instance's
+# name are caught here, before anything is pulled or written.
 
 - name: Report validating inputs
   ansible.builtin.debug:
@@ -128,16 +127,52 @@
     - (_target_contents.matched | default(0)) > 0
     - not _create_leftover
 
-# --- Stale-state check ---
-# Even when the registry has no entry for this instance, a prior
-# 'canasta create' that failed mid-flight may have left its Docker
-# volumes behind.
-# Re-running create would generate fresh DB passwords that do not match
-# the existing volume contents, producing an unrecoverable auth mismatch.
-# Refuse upfront with a clear recovery hint.
-- name: Check for stale volumes from prior failed create
+# --- Compose project check ---
+# The Compose project is the lowercase ID. New passwords would not match the
+# databases in volumes it already has, and those volumes may hold the only
+# copy of a stopped instance's databases, so the message gives no command to
+# delete them.
+- name: Refuse a Compose project that is in use
   block:
-    - name: Probe for existing docker volumes
+    # On the instance's host, whose own registry also has the instances that
+    # other controllers created there.
+    - name: Read the host's registry
+      canasta_registry:
+        state: query_all
+        filter_host: localhost
+      register: _project_registry
+      failed_when: false
+
+    - name: Find registered instances with the same Compose project
+      ansible.builtin.set_fact:
+        _project_registered: >-
+          {{ _project_registry.instances | default({}) | dict2items
+             | selectattr('key', 'match', '(?i)' ~ id ~ '$')
+             | selectattr('value.path', 'defined') | list }}
+
+    # A create that failed on a remote host leaves its entry in the host's
+    # registry.
+    - name: Check whether their directories exist
+      ansible.builtin.stat:
+        path: "{{ item.value.path }}"
+      loop: "{{ _project_registered | rejectattr('key', 'equalto', id) | list }}"
+      loop_control:
+        label: "{{ item.key }}"
+      register: _project_other_dirs
+
+    - name: Fail if another instance's ID differs only in case
+      ansible.builtin.fail:
+        msg: >-
+          Instance '{{ id }}' cannot be created: instance
+          '{{ _project_others[0].item.key }}' exists on this host (path:
+          {{ _project_others[0].item.value.path }}), and the two IDs differ
+          only in case. Choose another ID.
+      when: _project_others | length > 0
+      vars:
+        _project_others: >-
+          {{ _project_other_dirs.results | selectattr('stat.exists') | list }}
+
+    - name: List the project's volumes
       ansible.builtin.command:
         argv:
           - "{{ inspect_command | default('docker') }}"
@@ -146,22 +181,66 @@
           - --filter
           - "label=com.docker.compose.project={{ id | lower }}"
           - "-q"
-      register: _stale_volumes
+      register: _project_volumes
       changed_when: false
       failed_when: false
 
-    - name: Fail if stale Compose volumes exist
+    - name: Fail if the volumes could not be listed
       ansible.builtin.fail:
         msg: >-
-          Docker volumes for instance '{{ id }}' already exist
-          ({{ _stale_volumes.stdout_lines | join(', ') }}) but the
-          instance is not in the canasta registry. This usually means
-          a previous 'canasta create' failed mid-flight and left state
-          behind. Re-running would generate fresh DB passwords that
-          do not match the existing volumes, producing an unrecoverable
-          auth mismatch. To recover, list and remove the stale volumes
-          ('{{ inspect_command | default("docker") }} volume ls --filter label=com.docker.compose.project={{ id | lower }}' to list, then
-          '{{ inspect_command | default("docker") }} volume rm <name>' for each), then re-run.
-      when:
-        - _stale_volumes.stdout is defined
-        - _stale_volumes.stdout | trim | length > 0
+          Instance '{{ id }}' cannot be created: whether volumes with its
+          name exist could not be checked:
+          {{ (_project_volumes.stderr | default('', true) | trim)
+             or (_project_volumes.msg | default('')) }}
+      when: _project_volumes.rc | default(1) != 0
+
+    - name: Find who the volumes belong to
+      when: _project_volumes.stdout_lines | length > 0
+      block:
+        - name: Read the directories of the project's containers
+          ansible.builtin.command:
+            argv:
+              - "{{ inspect_command | default('docker') }}"
+              - ps
+              - -a
+              - --filter
+              - "label=com.docker.compose.project={{ id | lower }}"
+              - --format
+              - >-
+                {% if 'podman' in (inspect_command | default('docker') | basename) -%}
+                {% raw %}{{index .Labels "com.docker.compose.project.working_dir"}}{% endraw %}
+                {%- else -%}
+                {% raw %}{{.Label "com.docker.compose.project.working_dir"}}{% endraw %}
+                {%- endif %}
+          register: _project_containers
+          changed_when: false
+          failed_when: false
+
+        # It still lists an instance that is stopped or was removed with
+        # --keep-data.
+        - name: Read the instances behind the host's edge
+          canasta_edge:
+            state: members
+          register: _project_edge
+          failed_when: false
+
+        - name: Fail because the volumes exist
+          ansible.builtin.fail:
+            msg: >-
+              Instance '{{ id }}' cannot be created: volumes with its name
+              exist on this host ({{ _project_volumes.stdout_lines | join(', ') }}).
+              They may hold the databases of {{ _project_owner }}. Choose
+              another ID. Remove the volumes only if nobody needs them.
+          vars:
+            _project_paths: >-
+              {{ _project_registered | map(attribute='value.path') | list
+                 + _project_containers.stdout_lines | default([])
+                 + (_project_edge.members | default({}) | dict2items
+                    | selectattr('key', 'match', '(?i)' ~ id ~ '$')
+                    | map(attribute='value') | list) }}
+            _project_owner: >-
+              {{ (_project_paths | select('match', '/') | first
+                  | default('', true)
+                  | regex_replace('^(?=.)', 'the instance that is or was at '))
+                 or ('an instance that is stopped, was removed with'
+                     ~ ' --keep-data or belongs to another user') }}
