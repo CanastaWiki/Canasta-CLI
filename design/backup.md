@@ -1,6 +1,6 @@
 # Backup, restore and purge
 
-What Canasta guarantees, and why where that is not obvious. A change that breaks one of these is a bug, or needs this file changed with it.
+What Canasta guarantees, and why where that is not obvious. A change that breaks one of these is a bug, or needs this file changed with it. It covers the backup commands, restore, and which commands can run at the same time.
 
 ## One command at a time
 
@@ -17,6 +17,11 @@ What Canasta guarantees, and why where that is not obvious. A change that breaks
 
 ## Backup
 
+- When `backup create` succeeds, the repository holds a snapshot of every wiki: its database, the extra databases declared for it, and the instance's `config/`, `extensions/`, `skins/`, `images/`, `public_assets/` and `.env`. Where they exist, `my.cnf`, `docker-compose.override.yml`, `sidecars/` and the build files inside the instance directory that the compose files name are in it too.
+- Not covered: everything else in the instance directory, such as a gitops instance's `.git` and `hosts/`, and data that is only in a container or in a volume other than the bundled database's, such as a sidecar's. Media files that a wiki keeps in object storage are not saved either. When an image is built with the instance directory as its context, only its Dockerfile is saved.
+- The wikis stay up and can be edited meanwhile. The databases of one wiki are dumped in one transaction, so their InnoDB tables match each other. If that dump fails, each is dumped on its own. Different wikis, and the files, are saved at slightly different moments.
+- The instance has to be running. A backup of a stopped one lacks its databases, and is `INCOMPLETE`.
+- restic encrypts the repository with `RESTIC_PASSWORD`. The copy of `.env` in a snapshot cannot be read without that password, so the operator has to keep it somewhere else too. On a gitops instance, its git repository has the password too, encrypted with git-crypt.
 - One database that cannot be dumped does not cost the others. The snapshot is saved, tagged `INCOMPLETE` and `missing-db:<name>`, and the command exits non-zero.
 - A dump that is no longer there when restic is about to start counts as one that failed.
 - A snapshot restic could not read every file for is kept, because the rest of it may be needed, and tagged `INCOMPLETE` and `missing-files`. The command names the files and exits non-zero.
@@ -26,6 +31,11 @@ What Canasta guarantees, and why where that is not obvious. A change that breaks
 
 ## Restore
 
+- When `backup restore` succeeds, the databases and files in the snapshot are in place and the instance has been restarted with them. What the host keeps of its own is below.
+- `config/`, `extensions/`, `skins/`, `images/` and `public_assets/` are replaced as a whole, so files added since the snapshot are gone. Of the rest, what the snapshot has is replaced, and what it lacks stays.
+- Before it changes anything, a restore takes a safety snapshot, which can be restored like any other. `--skip-safety-backup` leaves that out.
+- The instance has to be running. A restore of a stopped one fails before it changes anything. Not covered: with `--skip-safety-backup` it fails only after it has replaced the files. Starting the instance and running the restore again completes it.
+- A snapshot can be restored on another host. After a full restore, the instance has the hostnames and the backup repository of the one that the snapshot was taken of. On a gitops instance they are rendered for this host instead, unless git-crypt is locked. The restore warns when `MW_SITE_FQDN` differs or is not known. Not covered: a repository that differs when `MW_SITE_FQDN` is the same, which is replaced without a warning.
 - A restore that is refused, or that fails before it starts copying files, leaves the instance as it was.
 - A restore does not stop edits, because MediaWiki's read-only mode also prevents login and breaks some extensions, and a wiki's settings can override it. An edit saved meanwhile can be lost, or make a database import fail. The operator closes the site first, at the HAProxy edge. A full restore replaces `config/` before it imports the databases, so a hold page or setting there does not last.
 - `canasta list` and `canasta status` show a restore as running or as interrupted. It is running while it holds the instance's lock. That is looked up each time, because a killed restore could not correct a recorded state.
@@ -41,6 +51,8 @@ What Canasta guarantees, and why where that is not obvious. A change that breaks
 
 ## Purge and delete
 
+- `backup purge` removes the instance's snapshots that the retention policy does not keep, and `backup delete` removes one. Data that another snapshot uses stays. Neither changes the instance, and neither can be undone.
+- `backup purge --dry-run` removes nothing.
 - A snapshot is complete when it is neither `INCOMPLETE` nor a safety snapshot. Purge and delete share this rule (`backup_complete` in `filter_plugins/canasta_backup.py`).
 - The instance's newest complete snapshot is never purged, whatever the retention policy says. Without it, nothing in the repository could bring everything back. Another instance's newer one does not take its place.
 - `backup delete` refuses the only complete snapshot of an instance without `--force`, because the command also prunes, and an ID is easy to mistype. Another instance's complete snapshot in the same repository is no substitute, and another instance's only one is refused too. The command deletes by the full ID of the snapshot it checked, so a short ID or `latest` cannot come to mean another one.
@@ -51,8 +63,16 @@ What Canasta guarantees, and why where that is not obvious. A change that breaks
 - A scheduled purge runs only after a backup that exited with 0. A schedule without a retention policy never purges.
 - The safety snapshot a restore takes counts toward retention and expires like any other.
 
+## Schedule
+
+- After `backup schedule set`, cron on the instance's own host runs `backup create` at the given times, also when the controller is off. With a retention policy, a purge follows.
+- An instance has at most one backup schedule. Setting one replaces the one before it. `delete` removes it together with the containers, so it stays when `delete` only removes the registry entry (see `lifecycle.md`).
+- `backup schedule remove` stops future runs. It keeps the snapshots, and a backup that is already running finishes. Not covered: a schedule that `canasta-docker` set and `canasta-native` removes, or the other way around, which stays in the crontab without a message.
+- A scheduled run writes its output to `backup.log` in the instance directory. When it saves no snapshot, nothing else reports that. An `INCOMPLETE` one is also shown by `backup list`.
+
 ## Repository location
 
+- `backup init` creates the repository that `.env` names. It refuses one that already exists, and leaves it as it is.
 - A local repository must be an absolute path, with or without restic's `local:` prefix. Every command that runs restic refuses a relative one. restic runs in a container that is removed afterward, so `backup init` would report success for a repository that is already gone.
 
 ## Repository locks
