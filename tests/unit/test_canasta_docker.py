@@ -1071,3 +1071,62 @@ class TestTtyAllocation:
     def test_no_tty_when_stdin_not_terminal(self):
         argv = self._run_with_ttys(stdin_tty=False, stdout_tty=True)
         assert "-t" not in self._run_flags(argv)
+
+
+class TestInstancesBesideAMountedDirectory:
+    """An instance whose path merely starts with the text of the current
+    directory or $HOME is not inside it, and needs its own mount."""
+
+    def _mounts(self, tmp, cwd, paths, args, home_suffix=""):
+        home = os.path.join(tmp, "home", "user")
+        config = os.path.join(tmp, "config")
+        for d in [home, config, cwd] + list(paths.values()):
+            os.makedirs(d, exist_ok=True)
+        with open(os.path.join(config, "conf.json"), "w") as f:
+            json.dump({"Instances": {i: {"path": p} for i, p in paths.items()}}, f)
+        argv, _ = run_dry(args, cwd=cwd, env={
+            "HOME": home + home_suffix, "CANASTA_CONFIG_DIR": config})
+        mounts = [argv[i + 1] for i, a in enumerate(argv) if a == "-v"]
+        return [m for m in mounts for p in paths.values()
+                if m.split(":")[0] == p]
+
+    def test_sibling_of_cwd_is_mounted(self, short_tmp):
+        wiki, wiki2 = short_tmp + "/wiki", short_tmp + "/wiki2"
+        mounts = self._mounts(short_tmp, wiki, {"wiki2": wiki2}, ["list"])
+        assert mounts == ["%s:%s:ro" % (wiki2, wiki2)]
+
+    def test_sibling_of_home_is_mounted(self, short_tmp):
+        inst = short_tmp + "/home/user2/wiki"
+        mounts = self._mounts(short_tmp, short_tmp + "/work",
+                              {"wiki": inst}, ["list"])
+        assert mounts == ["%s:%s:ro" % (inst, inst)]
+
+    def test_chosen_sibling_of_cwd_is_mounted_writable(self, short_tmp):
+        wiki, wiki2 = short_tmp + "/wiki", short_tmp + "/wiki2"
+        mounts = self._mounts(short_tmp, wiki, {"wiki2": wiki2},
+                              ["restart", "-i", "wiki2"])
+        assert mounts == ["%s:%s" % (wiki2, wiki2)]
+
+    @pytest.mark.parametrize("home_suffix", ["", "/"])
+    def test_instances_inside_cwd_or_home_get_no_mount_of_their_own(
+            self, short_tmp, home_suffix):
+        work = short_tmp + "/work"
+        mounts = self._mounts(short_tmp, work, {
+            "below": work + "/wiki",
+            "home": short_tmp + "/home/user/wiki",
+        }, ["list"], home_suffix)
+        assert mounts == []
+
+    @pytest.mark.parametrize("args", [["list"], ["restart", "-i", "wiki"]])
+    @pytest.mark.parametrize("where", ["/wiki", "/home/user"])
+    def test_an_instance_that_is_cwd_or_home_is_mounted_once(
+            self, short_tmp, where, args):
+        wiki = short_tmp + where
+        cwd = short_tmp + "/wiki"
+        mounts = self._mounts(short_tmp, cwd, {"wiki": wiki}, args)
+        if where == "/home/user" and "-i" in args:
+            # The chosen instance is mounted again, which Docker accepts
+            # when both mounts are the same.
+            assert set(mounts) == {"%s:%s" % (wiki, wiki)}
+        else:
+            assert mounts == ["%s:%s" % (wiki, wiki)]

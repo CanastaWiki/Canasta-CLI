@@ -364,7 +364,7 @@ except:
         # Skip paths that don't exist locally (e.g., remote instances)
         [[ ! -d "$ipath" ]] && continue
         case "$ipath" in
-            "$CWD"*|"$HOME"*) ;; # Already covered by cwd or $HOME mount
+            "$CWD"|"$CWD"/*|"${HOME%/}"|"${HOME%/}"/*) ;; # Already covered by cwd or $HOME mount
             *)
                 # Skip if this is the active instance (will be mounted rw below)
                 if [[ "$ipath" != "$INSTANCE_PATH" ]]; then
@@ -380,7 +380,7 @@ fi
 if [[ -n "$INSTANCE_PATH" ]] && [[ -d "$INSTANCE_PATH" ]]; then
     CWD="$(pwd)"
     case "$INSTANCE_PATH" in
-        "$CWD"*) ;; # Already covered by cwd mount
+        "$CWD"|"$CWD"/*) ;; # Already covered by cwd mount
         *)
             # Override the ro mount with rw for the active instance
             MOUNTS+=(-v "$INSTANCE_PATH":"$INSTANCE_PATH")
