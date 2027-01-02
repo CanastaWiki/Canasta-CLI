@@ -56,6 +56,7 @@ def _run(tmp_path, tasks, result):
         [playbook, "-i", "localhost,", str(play)], cwd=tmp_path,
         capture_output=True, text=True,
         env=dict(os.environ, ANSIBLE_NOCOLOR="1", ANSIBLE_LOCALHOST_WARNING="0",
+                 ANSIBLE_STDOUT_CALLBACK="default",
                  ANSIBLE_LIBRARY=str(library)))
     return proc, log.read_text().split()
 

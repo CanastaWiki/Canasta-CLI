@@ -78,7 +78,8 @@ def _run(tmp_path, play_vars, drop_fails=False):
             "rescue": _outer_block()["rescue"],
         }],
     }]))
-    env = dict(os.environ, ANSIBLE_NOCOLOR="1", ANSIBLE_LOCALHOST_WARNING="0")
+    env = dict(os.environ, ANSIBLE_NOCOLOR="1", ANSIBLE_LOCALHOST_WARNING="0",
+               ANSIBLE_STDOUT_CALLBACK="default")
     proc = subprocess.run([PLAYBOOK, "-i", "localhost,", str(play)],
                           capture_output=True, text=True, env=env,
                           cwd=tmp_path, stdin=subprocess.DEVNULL)

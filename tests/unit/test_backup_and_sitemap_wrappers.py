@@ -64,6 +64,7 @@ def _run(tmp_path, tasks_file, **variables):
                    os.path.join(REPO_ROOT, tasks_file)}],
     }]))
     env = dict(os.environ, ANSIBLE_NOCOLOR="1", ANSIBLE_LOCALHOST_WARNING="0",
+               ANSIBLE_STDOUT_CALLBACK="default",
                ANSIBLE_LIBRARY=LIBRARY, ANSIBLE_MODULE_UTILS=MODULE_UTILS)
     playbook = os.path.join(os.path.dirname(sys.executable), "ansible-playbook")
     proc = subprocess.run([playbook, "-i", "localhost,", str(play)],
