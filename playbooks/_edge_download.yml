@@ -10,38 +10,30 @@
 - name: Point the facts at the instance
   ansible.builtin.include_tasks: _edge_instance_facts.yml
 
-- name: Prepare the instance's images
-  block:
-    # canasta.yml's play-level DOCKER_HOST reads this.
-    - name: Use the instance's container runtime socket
-      ansible.builtin.set_fact:
-        instance_docker_host: "{{ _edge_inst.value.dockerHost | default('') }}"
-        _upgrade_space_reason: ''
-        _upgrade_download_reason: ''
+- name: Reset the result of the step
+  ansible.builtin.set_fact:
+    _upgrade_space_reason: ''
+    _upgrade_download_reason: ''
 
-    - name: Check that the image fits on the disk
-      ansible.builtin.include_tasks: "{{ canasta_root }}/roles/upgrade/tasks/check_image_space.yml"
-      when: _edge_step == 'space'
+- name: Check that the image fits on the disk
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/upgrade/tasks/check_image_space.yml"
+  when: _edge_step == 'space'
 
-    - name: Download the images the upgrade needs
-      ansible.builtin.include_tasks: "{{ canasta_root }}/roles/upgrade/tasks/download_images.yml"
-      when: _edge_step == 'download'
+- name: Download the images the upgrade needs
+  ansible.builtin.include_tasks: "{{ canasta_root }}/roles/upgrade/tasks/download_images.yml"
+  when: _edge_step == 'download'
 
-    - name: Note the downloaded images
-      ansible.builtin.set_fact:
-        _edge_downloaded: >-
-          {{ _edge_downloaded | default({}) | combine({instance_id: _upgrade_images_ready}) }}
-      when:
-        - _edge_step == 'download'
-        - _upgrade_download_reason | length == 0
+- name: Note the downloaded images
+  ansible.builtin.set_fact:
+    _edge_downloaded: >-
+      {{ _edge_downloaded | default({}) | combine({instance_id: _upgrade_images_ready}) }}
+  when:
+    - _edge_step == 'download'
+    - _upgrade_download_reason | length == 0
 
-    - name: Note why the instance cannot be upgraded
-      ansible.builtin.set_fact:
-        _edge_unready: >-
-          {{ _edge_unready + [(_upgrade_space_reason or _upgrade_download_reason)
-                              | replace("': not upgraded, because ", "': ")] }}
-      when: (_upgrade_space_reason ~ _upgrade_download_reason) | length > 0
-  always:
-    - name: Return to the default container runtime socket
-      ansible.builtin.set_fact:
-        instance_docker_host: ''
+- name: Note why the instance cannot be upgraded
+  ansible.builtin.set_fact:
+    _edge_unready: >-
+      {{ _edge_unready + [(_upgrade_space_reason or _upgrade_download_reason)
+                          | replace("': not upgraded, because ", "': ")] }}
+  when: (_upgrade_space_reason ~ _upgrade_download_reason) | length > 0

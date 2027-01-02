@@ -86,8 +86,7 @@ def move(tmp_path):
                     "content": "{{ {'failures': _upgrade_failures | default([]),"
                                " 'refused': _edge_refused | default([]),"
                                " 'refusals': _edge_refusals | default(0) | int,"
-                               " 'downloaded': _edge_downloaded | default({}),"
-                               " 'socket': instance_docker_host | default('')}"
+                               " 'downloaded': _edge_downloaded | default({})}"
                                " | to_json }}"}}]}])
         proc = subprocess.run(
             [os.path.join(os.path.dirname(sys.executable), "ansible-playbook"),
@@ -108,7 +107,7 @@ def test_every_moving_instance_downloads_before_any_is_prepared(move):
     log, result = move()
     assert log == SPACE + DOWNLOAD + [
         "prepare one", "prepare two", "join one", "join two"]
-    assert result == {"failures": [], "refused": [], "refusals": 0, "socket": "",
+    assert result == {"failures": [], "refused": [], "refusals": 0,
                       "downloaded": {"one": True, "two": True}}
 
 

@@ -1,0 +1,15 @@
+---
+# Stop one instance's Caddy, so that the edge can take its ports.
+# Input: _edge_inst
+
+# Not _edge_instance_facts.yml, whose other steps would lengthen the time
+# the sites are down.
+- name: Use the instance's container runtime socket
+  ansible.builtin.set_fact:
+    instance_docker_host: "{{ _edge_inst.value.dockerHost | default('') }}"
+
+- name: Stop Caddy
+  ansible.builtin.command:
+    cmd: "{{ _edge_inst.value.composeCommand | default(_upgrade_default_compose_command) }} stop caddy"
+    chdir: "{{ _edge_inst.value.path }}"
+  changed_when: true
