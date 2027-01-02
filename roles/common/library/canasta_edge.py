@@ -60,8 +60,10 @@ options:
       through the edge on this host and returns those that do not answer.
       applied records what the edge runs with, once it was started and
       reloaded as sync's result asked; sync asks again until then.
+      members returns the path of each recorded instance, by ID.
     type: str
-    choices: [sync, start, applied, stop, issue, plan, import, prune, current, check, writable, learn, probe]
+    choices: [sync, start, applied, stop, issue, plan, import, prune, current, check, writable, learn, probe,
+              members]
     default: sync
   instance_id:
     description: >-
@@ -1787,7 +1789,8 @@ def run_module():
         argument_spec=dict(
             state=dict(type="str",
                        choices=["sync", "start", "applied", "stop", "issue", "plan", "import", "prune",
-                                "current", "check", "writable", "learn", "probe"],
+                                "current", "check", "writable", "learn", "probe",
+                                "members"],
                        default="sync"),
             allow_pre_edge=dict(type="bool", default=False),
             edge_config=dict(type="bool", default=False),
@@ -1876,6 +1879,8 @@ def run_module():
         elif params["state"] == "writable":
             check_writable(edge_dir, params["instance_path"])
             result = {"changed": False}
+        elif params["state"] == "members":
+            result = {"changed": False, "members": read_members(edge_dir)}
         elif params["state"] == "prune":
             removed = prune_spoa_volumes(run, params["inspect_command"])
             result = {"changed": bool(removed), "removed": removed}

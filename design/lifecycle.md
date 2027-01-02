@@ -6,6 +6,8 @@ What Canasta guarantees, and why where that is not obvious. A change that breaks
 
 - When `create` succeeds, the instance is registered and running, and its wikis are installed. With `--database`, only the wiki named by `--wiki` is imported, and no other is installed. `--skip-install` does neither.
 - `create` refuses an ID that is registered, a directory that is not empty, and an ID whose volumes already exist, before it writes anything. The one exception is a directory that an earlier `create` marked as unfinished, which it replaces.
+- `create` also refuses an ID that differs only in case from another instance registered on the host, because both would be the same Compose project.
+- When `create` refuses existing volumes, it names the directory of the instance they belong to if it can find it, and gives no command to delete them. They can hold the only copy of the databases of an instance that is stopped, was removed with `--keep-data` or belongs to another user.
 - A `create` that fails removes the containers, volumes and registry entry it made, and the directory if it made that. In a directory that was there before, the files stay. `--keep-config` keeps everything except the registry entry. What the cleanup cannot remove does not stop it.
 - Databases on an external server stay when `create` fails.
 - Not covered: a `create` that is killed or loses its connection to the host, which cleans up nothing, and the entry in a remote host's own registry.
