@@ -5,7 +5,7 @@
 #        'download': download the images)
 # Output: _edge_unready (list, gains the reason if the step fails),
 #         _edge_downloaded (gains instance ID -> _upgrade_images_ready, so
-#         that the instance's upgrade does not repeat the steps)
+#         that the instance's upgrade does not repeat a complete download)
 
 - name: Point the facts at the instance
   ansible.builtin.include_tasks: _edge_instance_facts.yml

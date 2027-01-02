@@ -143,7 +143,7 @@ def canasta_upgrade_images(config, canasta_image, search=False, crowdsec=False):
 
     An image a service builds, or never pulls, is left out. With `always`,
     Compose does not start the service unless the download succeeds. The
-    bouncer's image is replaced because its layer is rewritten only when the
+    bouncer's own image is replaced because its layer is rewritten only when the
     instance starts; an instance with `crowdsec` may not have that layer yet.
     That start also brings the host's edge in line, and its OpenSearch for an
     instance with `search`, and fails without their images.
@@ -154,10 +154,11 @@ def canasta_upgrade_images(config, canasta_image, search=False, crowdsec=False):
     services = (yaml.safe_load(config or "") or {}).get("services") or {}
     web = services.get("web") or {}
     built = {spec.get("image") for spec in services.values() if "build" in spec}
+    spoa = SPOA_IMAGE.rpartition(":")[0] + ":"
     if crowdsec:
         services = {**services, "crowdsec-spoa": services.get(
             "crowdsec-spoa") or {"image": SPOA_IMAGE}}
-    images = [(SPOA_IMAGE if name == "crowdsec-spoa" else spec["image"], spec)
+    images = [(SPOA_IMAGE if spec["image"].startswith(spoa) else spec["image"], spec)
               for name, spec in services.items()
               if spec.get("image") and "build" not in spec
               and spec.get("pull_policy") != "never" and spec["image"] not in built]

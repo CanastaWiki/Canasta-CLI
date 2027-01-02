@@ -229,6 +229,12 @@ def test_the_bouncer_moves_to_this_releases_image():
     assert _images({}, crowdsec=True)[0]["image"] == SPOA_IMAGE
 
 
+def test_the_operators_own_bouncer_image_is_kept():
+    mirror = "mirror.example.com/spoa:1"
+    images = [i["image"] for i in _images({"crowdsec-spoa": {"image": mirror}}, crowdsec=True)]
+    assert mirror in images and SPOA_IMAGE not in images
+
+
 def test_an_image_that_is_always_pulled_must_download(download):
     extra = '  extra: {image: "example.com/x:1", pull_policy: %s}'
     args = {"unreachable": ["example.com/x:1"], "present": ["example.com/x:1"]}

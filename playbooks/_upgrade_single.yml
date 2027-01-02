@@ -81,16 +81,17 @@
   ansible.builtin.set_fact:
     _upgrade_space_reason: ''
 
-# Not for an instance whose images were downloaded before it moved behind the
-# edge: they already take the space.
+# Images that were downloaded before the move behind the edge already take
+# their space, so only the minimum is checked then.
 - name: Check that the image pull fits on the disk
   ansible.builtin.include_tasks: "{{ canasta_root }}/roles/upgrade/tasks/check_image_space.yml"
   vars:
-    space_measure_image: "{{ _inst.value.buildFrom | default('') == '' }}"
+    space_measure_image: >-
+      {{ _inst.value.buildFrom | default('') == ''
+         and not (_edge_downloaded | default({})).get(instance_id, false) }}
   when:
     - not (unfinished_pull | bool)
     - _upgrade_caddy_tls.tls_directives | default([]) | length == 0
-    - instance_id not in _edge_downloaded | default({})
 
 - name: Skip an instance whose image would not fit
   ansible.builtin.set_fact:
@@ -155,7 +156,7 @@
     - _upgrade_db_password_reason | length == 0
     - _upgrade_override_reason | length == 0
     - _inst.value.buildFrom | default('') == ''
-    - instance_id not in _edge_downloaded | default({})
+    - not (_edge_downloaded | default({})).get(instance_id, false)
 
 - name: Skip an instance whose images could not be downloaded
   ansible.builtin.set_fact:

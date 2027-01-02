@@ -14,6 +14,8 @@ import sys
 
 import pytest
 import yaml
+from ansible.parsing.dataloader import DataLoader
+from ansible.template import Templar, trust_as_template
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
@@ -143,11 +145,29 @@ def test_nothing_is_downloaded_for_a_host_that_does_not_move(move):
     assert move(busy=["one"])[0] == []
 
 
-def test_the_upgrade_does_not_repeat_the_steps_after_the_move():
+def _single():
     with open(os.path.join(REPO_ROOT, "playbooks", "_upgrade_single.yml")) as f:
-        tasks = {t["name"]: t for t in yaml.safe_load(f)}
-    for name in ("Check that the image pull fits on the disk",
-                 "Download the images the upgrade needs"):
-        assert "instance_id not in _edge_downloaded | default({})" in tasks[name]["when"]
+        return {t["name"]: t for t in yaml.safe_load(f)}
+
+
+def _value(expression, **names):
+    return Templar(loader=DataLoader(), variables={
+        "instance_id": "one", "_inst": {"value": {}}, **names}).template(
+            trust_as_template(expression))
+
+
+@pytest.mark.parametrize("downloaded, repeat", [
+    ({}, True), ({"two": True}, True), ({"one": False}, True), ({"one": True}, False)])
+def test_the_upgrade_repeats_only_an_incomplete_download(downloaded, repeat):
+    tasks = _single()
+    condition = next(c for c in tasks["Download the images the upgrade needs"]["when"]
+                     if "_edge_downloaded" in c)
+    space = tasks["Check that the image pull fits on the disk"]
+    for expression in ("{{ %s }}" % condition, space["vars"]["space_measure_image"]):
+        assert _value(expression, _edge_downloaded=downloaded) is repeat
+        assert _value(expression) is True
+    # The minimum free space is checked either way.
+    assert "_edge_downloaded" not in str(space["when"])
     reset = tasks["Reset the image download for this instance"]
-    assert "_edge_downloaded" in reset["ansible.builtin.set_fact"]["_upgrade_images_ready"]
+    assert _value(reset["ansible.builtin.set_fact"]["_upgrade_images_ready"],
+                  _edge_downloaded=downloaded) is not repeat
