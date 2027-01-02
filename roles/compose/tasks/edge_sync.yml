@@ -21,7 +21,8 @@
 
 # start.yml sets edge_defer_errors: it brings the instance up first, routed
 # by the edge's last good configuration, and fails afterwards. An edge that
-# is not running has no configuration to fall back on.
+# is not running has no configuration to fall back on. destroy.yml sets it
+# too: an instance that leaves the edge needs no configuration.
 - name: Stop on an edge configuration error
   ansible.builtin.fail:
     msg: "{{ _edge.error }}"
@@ -29,7 +30,8 @@
     - _edge.error is defined
     - >-
       not (edge_defer_errors | default(false) | bool)
-      or not (_edge.running | default(false) | bool)
+      or not ((_edge.running | default(false) | bool)
+              or (edge_member | default('present')) == 'absent')
 
 - name: Report an edge network IPv6 setting the host no longer matches
   ansible.builtin.debug:
@@ -70,6 +72,7 @@
   failed_when: false
   when:
     - _edge.members | default([]) | length > 0
+    - _edge.error is not defined
     - not (_edge.running | default(false) | bool)
     # Under rootless Podman the listener on the edge's ports is its own
     # systemd socket.
@@ -102,6 +105,7 @@
   register: _edge_up
   when:
     - _edge.members | default([]) | length > 0
+    - _edge.error is not defined or (_edge.running | default(false) | bool)
     - >-
       not (_edge.running | default(false) | bool)
       or (_edge.compose_changed | default(false) | bool)

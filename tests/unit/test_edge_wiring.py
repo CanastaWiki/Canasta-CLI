@@ -50,8 +50,11 @@ def test_destroy_takes_the_instance_out_of_the_edge():
     tasks = _compose_block("destroy.yml")
     down = _index(tasks, lambda t: t.get("name") == "Destroy containers and volumes")
     leave = _index(tasks, lambda t: t.get("ansible.builtin.include_tasks") == "edge_sync.yml")
-    assert down < leave
-    assert tasks[leave]["vars"] == {"edge_member": "absent"}
+    clean = _index(tasks, lambda t: t.get("name") == "Clean up container-owned files")
+    # Without its wikis.yaml, an instance still in the edge is an error for
+    # every other one.
+    assert down < leave < clean
+    assert tasks[leave]["vars"]["edge_member"] == "absent"
 
 
 def test_python_compose_args_layer_the_edge_file(tmp_path):
