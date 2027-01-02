@@ -83,6 +83,16 @@ def test_the_edge_reloads_after_a_start_that_left_haproxy_running():
     assert "_edge_up is skipped" not in reload["when"]
 
 
+def test_what_the_edge_runs_with_is_recorded_only_once_it_does():
+    tasks = _tasks("edge_sync.yml")
+    names = [t.get("name") for t in tasks]
+    record = tasks[names.index("Record what the edge runs with")]
+    assert names.index("Start the edge") < names.index("Reload the edge") < tasks.index(record)
+    assert record["canasta_edge"]["state"] == "applied"
+    assert record["canasta_edge"]["applied"] == "{{ _edge.applied }}"
+    assert "ignore_errors" not in tasks[names.index("Start the edge")]
+
+
 def test_issuance_retries_on_the_edges_first_account():
     issue = next(t for t in _tasks("edge_sync.yml")
                  if t.get("name") == "Obtain the edge's Let's Encrypt certificates")
