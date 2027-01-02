@@ -23,11 +23,13 @@ class _Harness:
         self.ansible_calls = []
         self.exec_calls = []
         self.direct_result = 0
+        self.exec_cwd = None
 
 
 @pytest.fixture
 def harness(monkeypatch, tmp_path):
     h = _Harness()
+    monkeypatch.chdir(tmp_path)  # puts the directory back after the test
     monkeypatch.setenv("CANASTA_CONFIG_DIR", str(tmp_path))
     monkeypatch.delenv("CANASTA_FORCE_ANSIBLE", raising=False)
     monkeypatch.delenv("CANASTA_CONTAINER_RUNTIME", raising=False)
@@ -52,6 +54,7 @@ def harness(monkeypatch, tmp_path):
     monkeypatch.setattr(canasta, "build_ansible_args", build)
 
     def fake_execvp(path, argv):
+        h.exec_cwd = os.getcwd()
         raise _Execed(argv)
 
     monkeypatch.setattr(canasta.os, "execvp", fake_execvp)
@@ -453,3 +456,39 @@ class TestUpgradeSelfUpdate:
         with open(os.path.join(canasta.SCRIPT_DIR, "VERSION")) as f:
             assert f.read().startswith("5.")
         assert canasta._wrapper_target_major() == target
+
+
+class TestDeleteFromInsideTheInstance:
+    """Ansible fails once its working directory is gone, and delete removes
+    the instance's directory."""
+
+    def test_ansible_does_not_run_in_the_instance_directory(
+            self, harness, monkeypatch, tmp_path):
+        inside = tmp_path / "mysite" / "images" / "sub"
+        inside.mkdir(parents=True)
+        monkeypatch.chdir(inside)
+        monkeypatch.setenv("PWD", str(inside))
+        assert _run(monkeypatch, ["delete", "-y"]) == "exec"
+        assert harness.exec_cwd == "/"
+        # The playbook finds the instance by this.
+        assert os.environ["PWD"] == str(inside)
+
+    def test_the_lock_is_taken_from_the_instance_directory(
+            self, harness, monkeypatch, tmp_path):
+        """Without --id, the working directory names the instance to lock."""
+        locked_from = []
+        monkeypatch.setattr(canasta, "acquire_instance_lock",
+                            lambda *a: locked_from.append(os.getcwd()))
+        assert _run(monkeypatch, ["delete", "-y"]) == "exec"
+        assert locked_from == [str(tmp_path)]
+
+    def test_a_relative_config_directory_still_resolves(
+            self, harness, monkeypatch, tmp_path):
+        monkeypatch.setenv("CANASTA_CONFIG_DIR", "conf")
+        assert _run(monkeypatch, ["delete", "-i", "mysite", "-y"]) == "exec"
+        assert os.environ["CANASTA_CONFIG_DIR"] == str(tmp_path / "conf")
+
+    def test_other_commands_keep_the_working_directory(
+            self, harness, monkeypatch, tmp_path):
+        assert _run(monkeypatch, ["restart", "-i", "mysite"]) == "exec"
+        assert harness.exec_cwd == str(tmp_path)

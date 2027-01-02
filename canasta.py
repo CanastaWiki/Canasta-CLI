@@ -2281,6 +2281,14 @@ def run_direct_path(command_name, cmd_def, cmd_index, args, lock_fd):
     return command_name, cmd_def
 
 
+def leave_working_directory():
+    """Move to / before delete, which can be run from the directory that it
+    removes: Ansible fails once its working directory no longer exists. The
+    playbook finds the instance by $PWD, which this leaves alone."""
+    os.environ["CANASTA_CONFIG_DIR"] = os.path.abspath(get_config_dir())
+    os.chdir("/")
+
+
 def confirm_destructive_command(cmd_def, command_name, args):
     """Ask before running a command that has a --yes parameter without it."""
     # If the command defines a "yes" parameter and the user did not pass it,
@@ -2388,6 +2396,9 @@ def main():
 
     ansible_args = build_ansible_args(
         ansible_playbook, command_name, args, data, extra=extra)
+
+    if command_name == "delete":
+        leave_working_directory()
 
     sys.stdout.flush()
     sys.stderr.flush()
