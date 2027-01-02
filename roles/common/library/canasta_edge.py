@@ -704,8 +704,8 @@ def _openssl_script(entries, ca_missing):
 
 
 def ensure_certificates(run, inspect, edge_dir, certificates, instances):
-    """Create what the crt-list needs and remove what it no longer names.
-    Returns the names of the files written or removed."""
+    """Create what the crt-list needs. Returns the names of the files
+    written."""
     certs = os.path.join(edge_dir, "conf", "certs")
     ca = os.path.join(edge_dir, "ca")
     changed = []
@@ -758,7 +758,15 @@ def ensure_certificates(run, inspect, edge_dir, certificates, instances):
         if rc != 0:
             raise EdgeError("Could not create the edge certificates: %s" % err.strip())
         changed += [name for name, _ in wanted]
+    return changed
 
+
+def remove_certificates(edge_dir, certificates):
+    """Remove what the crt-list no longer names, once it is installed:
+    HAProxy does not start without a certificate that its crt-list names.
+    Returns the names of the files removed."""
+    certs = os.path.join(edge_dir, "conf", "certs")
+    changed = []
     keep = {e["file"] for e in certificates} | {"default.pem"}
     for name in sorted(os.listdir(certs)):
         if name.endswith(".pem") and name not in keep:
@@ -1014,10 +1022,9 @@ def host_has_ipv6():
 def _sync(run, inspect, edge_dir, instance_id, instance_path, member):
     result = {"changed": False, "edge_dir": edge_dir, "reload": False,
               "compose_changed": False, "acme": False}
-    env = read_env(instance_path)
     if member is None:
         member = "present"
-    spoa = member == "present" and crowdsec_enforced(env)
+    spoa = member == "present" and crowdsec_enforced(read_env(instance_path))
     had_spoa = "crowdsec-spoa:" in (_read(os.path.join(instance_path, LAYER_FILE)) or "")
     result["changed"] |= write_layer(instance_path, instance_id, member == "present", spoa)
     if had_spoa and not spoa:
@@ -1032,9 +1039,18 @@ def _sync(run, inspect, edge_dir, instance_id, instance_path, member):
     except (EdgeError, NotUtf8Error) as exc:
         # The edge keeps serving its last good configuration, which still
         # routes every instance it did; the caller decides when to fail.
+        members = read_members(edge_dir)
+        if member == "absent" and members.pop(instance_id, None):
+            # Once delete has removed its files, it would fail every later
+            # sync as a member.
+            result["changed"] |= write_members(edge_dir, members)
+        # The caller stops an edge without members.
+        members.update(discover(run, inspect))
+        if member == "absent":
+            members.pop(instance_id, None)
         result.update(error=str(exc), reload=False, acme=False,
                       compose_changed=False, units_changed=False,
-                      members=sorted(read_members(edge_dir)),
+                      members=sorted(members),
                       running=edge_running(run, inspect),
                       acme_running=acme_running(run, inspect))
         return result
@@ -1134,6 +1150,7 @@ def _sync_edge(run, inspect, edge_dir, instance_id, instance_path, member, resul
         validate(run, inspect, edge_dir, rendered["files"])
         for name, content in pending.items():
             _write_if_changed(os.path.join(conf, name), content)
+    certs_changed += remove_certificates(edge_dir, rendered["certificates"])
     # Lists, maintenance pages and CrowdSec configurations no instance uses
     # any more. A CDN's list is kept: it is the fallback when the CDN's own
     # cannot be fetched.
@@ -1324,6 +1341,7 @@ def _issue(run, inspect, edge_dir, retry=False):
     if result["reload"] and instances:
         ensure_certificates(run, inspect, edge_dir,
                             certificates(instances), instances)
+        remove_certificates(edge_dir, certificates(instances))
     return result
 
 

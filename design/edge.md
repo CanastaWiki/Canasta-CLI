@@ -1,6 +1,12 @@
 # HAProxy edge
 
-What Canasta guarantees, and why where that is not obvious. A change that breaks one of these is a bug, or needs this file changed with it. It covers only the per-client request limits so far.
+What Canasta guarantees, and why where that is not obvious. A change that breaks one of these is a bug, or needs this file changed with it. It covers only deleting an instance and the per-client request limits so far.
+
+## Deleting an instance
+
+- `delete` finishes when the edge's new configuration cannot be made or is refused, and warns with the reason. The cause is not the instance being deleted: usually it is another instance's configuration, which the reason names. Stopping would leave an instance without its containers and volumes.
+- Until the cause is corrected, a running edge keeps serving the other instances with its previous configuration.
+- An instance leaves the edge before `delete` removes its files. Without them it would be an error for every other instance behind the edge.
 
 ## Request limits
 

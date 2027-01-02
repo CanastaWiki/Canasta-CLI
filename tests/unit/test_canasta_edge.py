@@ -342,6 +342,67 @@ def test_a_file_that_is_not_utf8_names_the_instance_and_the_file(tmp_path, name)
     assert (edge / "conf" / "haproxy.cfg").read_text() == before
 
 
+def test_an_instance_leaves_the_edge_despite_another_ones_error(tmp_path):
+    one = _instance(tmp_path, "one")
+    two = _instance(tmp_path, "two", hosts=("two.example.org",))
+    edge = tmp_path / "edge"
+    _sync(FakeRunner(), edge, "one", one)
+    _sync(FakeRunner(), edge, "two", two)
+    before = (edge / "conf" / "haproxy.cfg").read_text()
+    (tmp_path / "one" / "config" / "wikis.yaml").write_text("wikis: [\n")
+    result = _sync(FakeRunner(running=True), edge, "two", two, member="absent")
+    assert "Instance 'one': config/wikis.yaml is not valid YAML" in result["error"]
+    assert result["members"] == ["one"]
+    assert mod.read_members(str(edge)) == {"one": one}
+    assert (edge / "conf" / "haproxy.cfg").read_text() == before
+
+    # A half-deleted instance has no wikis.yaml; it must not fail the others.
+    (tmp_path / "two" / "config" / "wikis.yaml").unlink()
+    (tmp_path / "one" / "config" / "wikis.yaml").write_text(
+        "wikis:\n- id: w0\n  url: example.com\n")
+    assert "error" not in _sync(FakeRunner(running=True), edge, "one", one)
+
+
+def test_an_error_keeps_running_members_that_members_yaml_lacks(tmp_path):
+    """The caller stops the edge when no member is left, so a running
+    instance must count even if the edge's directory was made anew."""
+    one = _instance(tmp_path, "one")
+    two = _instance(tmp_path, "two", hosts=("two.example.org",))
+    (tmp_path / "one" / "config" / "wikis.yaml").write_text("wikis: [\n")
+    (tmp_path / "edge").mkdir()
+    # A forced delete can leave the instance's own container behind.
+    run = FakeRunner(containers={"c1": ("one", one), "c2": ("two", two)}, running=True)
+    result = _sync(run, tmp_path / "edge", "two", two, member="absent")
+    assert "Instance 'one'" in result["error"]
+    assert result["members"] == ["one"]
+
+
+def test_an_instance_leaves_the_edge_whatever_its_env_holds(tmp_path):
+    one = _instance(tmp_path, "one")
+    _sync(FakeRunner(), tmp_path / "edge", "one", one)
+    (tmp_path / "one" / ".env").write_bytes("# café\n".encode("latin-1"))
+    result = _sync(FakeRunner(), tmp_path / "edge", "one", one, member="absent")
+    assert "error" not in result and result["members"] == []
+
+
+def test_a_rejected_configuration_keeps_the_certificates_in_use(tmp_path):
+    one = _instance(tmp_path, "one")
+    two = _instance(tmp_path, "two", hosts=("two.example.org",))
+    edge = tmp_path / "edge"
+    _sync(FakeRunner(), edge, "one", one)
+    _sync(FakeRunner(), edge, "two", two)
+    certs = edge / "conf" / "certs"
+    before = sorted(os.listdir(certs))
+    result = _sync(FakeRunner(running=True, invalid=True), edge, "two", two, member="absent")
+    assert "bad config" in result["error"]
+    # The crt-list in use still names them, and HAProxy does not start
+    # without one that it names.
+    assert sorted(os.listdir(certs)) == before
+    result = _sync(FakeRunner(running=True), edge, "one", one)
+    assert result["reload"]
+    assert len(os.listdir(certs)) == len(before) - 1
+
+
 def test_a_custom_certificate_that_is_not_pem_names_the_instance(tmp_path):
     one = _instance(tmp_path, "one", env={"TLS_MODE": "custom"},
                     certs={"origin.crt": "CERT\n", "origin.key": "KEY\n"})

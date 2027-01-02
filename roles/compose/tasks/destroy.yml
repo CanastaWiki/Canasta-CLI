@@ -2,8 +2,8 @@
 # Destroy containers AND volumes/resources for an instance.
 # Input: instance_path, instance_id
 
-# Before anything is removed: taking the instance out of the edge
-# comes last.
+# Before anything is removed: the instance leaves the edge only after its
+# containers are gone.
 - name: Check that the edge's files are writable
   canasta_edge:
     state: writable
@@ -154,6 +154,24 @@
     - _destroy_down.rc | default(1) != 0
     - force | default(false) | bool
 
+# Before its files go: without its wikis.yaml, an instance still behind the
+# edge is a configuration error for all the others. An error here is not
+# this instance's, whose configuration is no longer read, and does not stop
+# the delete.
+- name: Take the instance out of the edge
+  ansible.builtin.include_tasks: edge_sync.yml
+  vars:
+    edge_member: absent
+    edge_defer_errors: true
+
+- name: Warn that the edge was not updated
+  ansible.builtin.debug:
+    msg: >-
+      Warning: the HAProxy edge was not updated after removing
+      '{{ instance_id }}'. {{ (_edge.error | trim).rstrip('.') }}. Once this is
+      corrected, 'canasta restart' of an instance behind the edge updates it.
+  when: _edge.error | default('') | length > 0
+
 # Only reached once the teardown succeeded or --force was given, so a
 # failed delete leaves the instance's content in place. The files can
 # be owned by the container's www-data, which the operator cannot
@@ -207,11 +225,6 @@
     state: absent
     instance_id: "{{ instance_id }}"
     inspect_command: "{{ inspect_command | default('docker') }}"
-
-- name: Take the instance out of the edge
-  ansible.builtin.include_tasks: edge_sync.yml
-  vars:
-    edge_member: absent
 
 - name: Take the instance out of the host's OpenSearch
   ansible.builtin.include_tasks: opensearch_sync.yml
