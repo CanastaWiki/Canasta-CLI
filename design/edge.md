@@ -1,6 +1,13 @@
 # HAProxy edge
 
-What Canasta guarantees, and why where that is not obvious. A change that breaks one of these is a bug, or needs this file changed with it. It covers only deleting an instance and the per-client request limits so far.
+What Canasta guarantees, and why where that is not obvious. A change that breaks one of these is a bug, or needs this file changed with it. It covers only how settings reach the running edge, deleting an instance and the per-client request limits so far.
+
+## Applying settings
+
+- If a command is interrupted after it wrote the edge's settings, and before the edge runs with them, the next `start` or `restart` of any instance on the host applies them, and so does an `upgrade` that restarts one. The edge's directory records what it last started or reloaded with, because the files alone cannot show that.
+- Not covered: certificates that Canasta or Let's Encrypt issued. While an instance on the host has a configuration error, nothing is applied.
+- A command that changes nothing for the edge does not restart it, also on a host that has no such record yet. Without one, rootless Podman's units count as applied.
+- Under rootless Podman, a changed port restarts the edge's socket unit, because systemd does not open a port that is added to an active one. Every site on the host is unreachable meanwhile.
 
 ## Deleting an instance
 
