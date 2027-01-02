@@ -58,15 +58,32 @@
              | join(' ') }}
       when: _env_profiles_rescue.variables is defined
 
+    - name: Check whether the create got as far as writing docker-compose.yml
+      ansible.builtin.stat:
+        path: "{{ instance_path }}/docker-compose.yml"
+      register: _rescue_compose_file
+      when:
+        - instance_path is defined
+        - not (keep_config | default(false) | bool)
+      ignore_errors: true  # noqa: ignore-errors
+
+    - name: Build compose file arguments for cleanup
+      ansible.builtin.include_tasks:
+        file: "{{ canasta_root }}/roles/compose/tasks/compose_file_args.yml"
+        apply:
+          ignore_errors: true
+      when: _rescue_compose_file.stat.exists | default(false)
+
+    # Without -f, Compose looks for a project in the parent directories, and
+    # `down -v` would delete the volumes of an instance it finds there.
     - name: Clean up on failure (destroy Compose containers)
       ansible.builtin.command:
         cmd: >-
           {{ compose_command | default('docker compose') }}
+          {{ _compose_files | join(' ') }}
           {{ _rescue_profile_flags | default('') }} down -v
-        chdir: "{{ instance_path | default(omit) }}"
-      when:
-        - instance_path is defined
-        - not (keep_config | default(false) | bool)
+        chdir: "{{ instance_path }}"
+      when: _rescue_compose_file.stat.exists | default(false)
       changed_when: true
       # Best-effort cleanup: the create failure is what the rescue reports.
       ignore_errors: true  # noqa: ignore-errors
