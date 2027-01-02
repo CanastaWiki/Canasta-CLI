@@ -58,3 +58,8 @@
              | difference(_upgrade_busy | list)
              | difference(_edge_refused | default([])) | sort }}
       when: _edge_unprepared | length > 0
+
+# The next host is planned with the default socket.
+- name: Return to the default container runtime socket
+  ansible.builtin.set_fact:
+    instance_docker_host: ''
