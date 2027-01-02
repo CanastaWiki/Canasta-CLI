@@ -150,7 +150,8 @@ def canasta_upgrade_images(config, canasta_image, search=False, crowdsec=False):
 
     The Canasta image comes last, so that a tag that moves, such as latest,
     still names the image the instance runs if another one is missing. It is
-    added for a web service that builds on it, since no service names it."""
+    added for a web service that builds on it, since no service names it. It
+    is None for an instance that keeps the images of its configuration."""
     services = (yaml.safe_load(config or "") or {}).get("services") or {}
     web = services.get("web") or {}
     built = {spec.get("image") for spec in services.values() if "build" in spec}
@@ -165,7 +166,8 @@ def canasta_upgrade_images(config, canasta_image, search=False, crowdsec=False):
     images += [(image, {}) for image in (HAPROXY_IMAGE, ACME_IMAGE)
                + ((OPENSEARCH_IMAGE,) if search else ())]
     own = [entry for entry in images if entry[0] == canasta_image]
-    if not own and ("build" not in web or release_image(canasta_image) is not None):
+    if canasta_image and not own and (
+            "build" not in web or release_image(canasta_image) is not None):
         own = [(canasta_image, {})]
     result = []
     for image, spec in [e for e in images if e[0] != canasta_image] + own:

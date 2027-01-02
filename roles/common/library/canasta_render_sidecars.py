@@ -30,6 +30,11 @@ options:
         C(config set --secret), is a secret variable.
     type: str
     required: true
+  layer_path:
+    description:
+      - Write only the Compose layer, to this path, and leave the instance
+        as it is.
+    type: str
 """
 
 RETURN = r"""
@@ -104,6 +109,7 @@ def run_module():
         argument_spec=dict(
             instance_path=dict(type="str", required=True),
             secret_key_regex=dict(type="str", required=True),
+            layer_path=dict(type="str"),
         ),
         supports_check_mode=True,
     )
@@ -120,13 +126,16 @@ def run_module():
     env = read_env(instance_path)
 
     override = render_compose(sidecars)
-    dest = os.path.join(instance_path, "docker-compose.sidecars.yml")
+    layer_path = module.params.get("layer_path")
+    dest = layer_path or os.path.join(instance_path, "docker-compose.sidecars.yml")
     content = None
     if override is not None:
         content = _HEADER + yaml.dump(
             override, allow_unicode=True, default_flow_style=False, sort_keys=False)
 
     changed = write_or_remove(dest, content, module.check_mode)
+    if layer_path:
+        module.exit_json(changed=False, count=len(sidecars), path=dest)
 
     # Bridge referenced .env vars into the web tier's getenv()
     # (config/settings/global/*.php reaches the web container).
