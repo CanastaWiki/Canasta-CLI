@@ -24,7 +24,8 @@ from ansible.module_utils.basic import AnsibleModule
 module = AnsibleModule(argument_spec=dict(
     state=dict(default="sync"), instance_id=dict(), instance_path=dict(),
     member=dict(), inspect_command=dict(), compose_command=dict(),
-    edge_dir=dict(), recreate=dict(), restart=dict(), retry=dict()))
+    edge_dir=dict(), recreate=dict(), restart=dict(), retry=dict(),
+    restart_socket=dict(), applied=dict(type="dict")))
 with open(%(log)r, "a") as f:
     f.write(module.params["state"] + "\\n")
 result = json.loads(%(result)r) if module.params["state"] == "sync" else {}
@@ -55,8 +56,8 @@ def _run(tmp_path, tasks, result):
     proc = subprocess.run(
         [playbook, "-i", "localhost,", str(play)], cwd=tmp_path,
         capture_output=True, text=True,
-        env=dict(os.environ, ANSIBLE_NOCOLOR="1", ANSIBLE_LOCALHOST_WARNING="0",
-                 ANSIBLE_STDOUT_CALLBACK="default",
+        env=dict(os.environ, ANSIBLE_STDOUT_CALLBACK="default",
+                 ANSIBLE_NOCOLOR="1", ANSIBLE_LOCALHOST_WARNING="0",
                  ANSIBLE_LIBRARY=str(library)))
     return proc, log.read_text().split()
 

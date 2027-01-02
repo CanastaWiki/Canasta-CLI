@@ -205,7 +205,7 @@ def test_joining_renders_the_edge(tmp_path):
 def test_a_second_sync_with_nothing_changed_needs_no_reload(tmp_path):
     path = _instance(tmp_path, "one")
     edge = tmp_path / "edge"
-    _sync(FakeRunner(), edge, "one", path)
+    mod.record_applied(str(edge), _sync(FakeRunner(), edge, "one", path)["applied"])
     run = FakeRunner(running=True)
     result = _sync(run, edge, "one", path)
     assert not result["reload"] and not result["changed"]
@@ -263,6 +263,7 @@ def test_a_crlf_maintenance_page_is_normalized_and_does_not_reload(tmp_path):
     assert result["reload"]
     assert (edge / "conf" / "maintenance-one.html").read_text() == (
         "<html>\nmaintenance\n</html>\n")
+    mod.record_applied(str(edge), result["applied"])
     again = _sync(FakeRunner(running=True), edge, "one", path)
     assert not again["reload"] and not again["changed"]
 
@@ -1849,6 +1850,83 @@ def test_a_matching_network_reports_nothing(tmp_path, monkeypatch):
     assert "network_ipv6_pending" not in result
 
 
+# --- what was written but never applied ---------------------------------------- #
+
+@pytest.fixture
+def synced(tmp_path, monkeypatch):
+    """An edge in line with its files. The function returned syncs it again
+    for an instance, as a later command does."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    edge = tmp_path / "edge"
+    paths = {"one": _instance(tmp_path, "one"),
+             "two": _instance(tmp_path, "two", hosts=("example.org:8443",),
+                              env={"HTTP_PORT": "8080", "HTTPS_PORT": "8443"})}
+
+    def again(name="one", inspect="docker", applied=True):
+        result = mod.sync(FakeRunner(running=True), inspect, str(edge), name, paths[name], None)
+        if applied:
+            mod.record_applied(str(edge), result["applied"])
+        return result
+    return again
+
+
+@pytest.mark.parametrize("inspect", ["docker", "podman"])
+def test_a_change_that_was_never_applied_is_applied_by_the_next_sync(synced, inspect):
+    change = "units_changed" if inspect == "podman" else "compose_changed"
+    synced(inspect=inspect)
+    settled = synced(inspect=inspect)
+    assert not settled[change] and not settled["reload"] and not settled["changed"]
+    synced("two", inspect=inspect, applied=False)
+    for name in ("one", "two"):
+        retried = synced(name, inspect=inspect, applied=False)
+        assert retried[change] and retried["reload"], name
+    synced("two", inspect=inspect)
+    settled = synced("two", inspect=inspect)
+    assert not settled[change] and not settled["reload"]
+
+
+def test_a_host_without_a_record_is_brought_in_line_without_a_restart(synced, tmp_path):
+    synced(applied=False)
+    result = synced()
+    assert result["compose_changed"] and result["reload"]
+    synced(inspect="podman")
+    (tmp_path / "edge" / mod.APPLIED_FILE).unlink()
+    result = synced(inspect="podman")
+    assert result["reload"] and not result["units_changed"]
+
+
+def test_a_first_change_to_the_units_is_not_lost_without_a_record(synced, tmp_path):
+    synced(inspect="podman")
+    (tmp_path / "edge" / mod.APPLIED_FILE).unlink()
+    assert synced("two", inspect="podman", applied=False)["units_changed"]
+    assert synced("two", inspect="podman")["units_changed"]
+    assert not synced("two", inspect="podman")["units_changed"]
+
+
+def test_a_replaced_custom_certificate_is_loaded_by_a_later_sync(tmp_path):
+    path = _instance(tmp_path, "one", env={"TLS_MODE": "custom"},
+                     certs={"origin.crt": "OLD\n", "origin.key": "KEY\n"})
+    edge = tmp_path / "edge"
+
+    def again():
+        return _sync(FakeRunner(running=True), edge, "one", path)
+    mod.record_applied(str(edge), again()["applied"])
+    assert not again()["reload"]
+    (tmp_path / "one" / "config" / "certs" / "origin.crt").write_text("NEW\n")
+    assert again()["reload"]
+    retried = again()
+    assert retried["reload"]
+    mod.record_applied(str(edge), retried["applied"])
+    assert not again()["reload"]
+
+
+def test_a_record_that_cannot_be_read_counts_as_none(synced, tmp_path):
+    synced()
+    for content in ("", "{", "[]"):
+        (tmp_path / "edge" / mod.APPLIED_FILE).write_text(content)
+        assert synced(applied=False)["compose_changed"], content
+
+
 # --- rootless Podman: HAProxy from systemd units ------------------------------ #
 
 @pytest.fixture
@@ -1903,13 +1981,47 @@ def test_docker_keeps_haproxy_in_compose(tmp_path, user_units):
 
 def test_starting_under_podman_enables_the_socket_and_starts_haproxy(tmp_path, user_units):
     run = FakeRunner(running=True)
-    mod.start_edge(run, "podman", "podman-compose", str(tmp_path), restart=True)
+    mod.start_edge(run, "podman", "podman-compose", str(tmp_path))
     assert ["podman-compose", "-p", "canasta-edge", "up", "-d"] in run.calls
     systemctl = [c[2:] for c in run.calls if c[:2] == ["systemctl", "--user"]]
     assert ["enable", "--now", mod.SOCKET_UNIT] in systemctl
-    assert ["restart", mod.SERVICE_UNIT] in systemctl
+    assert ["start", mod.SERVICE_UNIT] in systemctl
     assert all(e.get("XDG_RUNTIME_DIR") for c, e in zip(run.calls, run.envs)
                if c[:2] == ["systemctl", "--user"])
+
+
+def test_changed_units_restart_the_socket_before_haproxy_starts(tmp_path, user_units):
+    def units(**kw):
+        run = FakeRunner(running=True)
+        mod.start_edge(run, "podman", "podman-compose", str(tmp_path), **kw)
+        return [c[2:] for c in run.calls if c[:2] == ["systemctl", "--user"]]
+    steps = units(restart=True, restart_socket=True)
+    assert steps.index(["daemon-reload"]) < steps.index(["restart", mod.SOCKET_UNIT]) \
+        < steps.index(["start", mod.SERVICE_UNIT])
+    for kw in ({"restart": True}, {"recreate": True}):
+        assert ["restart", mod.SOCKET_UNIT] not in units(**kw)
+        assert ["restart", mod.SERVICE_UNIT] in units(**kw)
+
+
+def test_only_a_changed_socket_unit_closes_the_ports(synced, monkeypatch):
+    synced(inspect="podman")
+    monkeypatch.setattr(mod, "HAPROXY_IMAGE", "docker.io/library/haproxy:next")
+    result = synced(inspect="podman")
+    assert result["units_changed"] and not result["socket_changed"]
+    assert synced("two", inspect="podman", applied=False)["socket_changed"]
+    assert synced("two", inspect="podman")["socket_changed"]
+    assert not synced("two", inspect="podman")["socket_changed"]
+
+
+def test_a_refused_configuration_leaves_the_ports_as_they_are(synced, monkeypatch):
+    synced(inspect="podman")
+
+    def refuse(*args):
+        raise mod.EdgeError("refused")
+    monkeypatch.setattr(mod, "validate", refuse)
+    result = synced("two", inspect="podman", applied=False)
+    assert result["error"] == "refused" and "applied" not in result
+    assert not result["units_changed"] and not result["socket_changed"]
 
 
 def test_starting_under_docker_uses_compose_only(tmp_path):
