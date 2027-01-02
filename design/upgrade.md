@@ -2,7 +2,21 @@
 
 What Canasta guarantees, and why where that is not obvious. A change that breaks one of these is a bug, or needs this file changed with it.
 
-This file covers failures during `canasta upgrade`. How upgrade locks instances, and the backup before a major upgrade, are in `backup.md`.
+This file covers what `canasta upgrade` does when it succeeds, and failures during it. How upgrade locks instances, and the backup before a major upgrade, are in `backup.md`.
+
+## A successful upgrade
+
+- `upgrade` updates the CLI first, then upgrades every registered instance to the Canasta release of that CLI, one after the other. A native CLI that cannot reach GitHub stays as it is, with a warning, and the instances are upgraded to its release.
+- When it succeeds, every instance that was running is up on the new release, its wikis' databases are updated, and its wikis answer through the edge. A stopped instance is left stopped, and the summary names it.
+- It stays within the installed major release. Only `--allow-major` moves to a new one, after checks and a backup of every instance. Within a major release, `upgrade` takes no backup.
+- It never moves an instance to an older release. Going back is `canasta backup restore`.
+- An instance keeps its databases, its uploaded files, its hostnames, ports and certificates, and the files in `config/` that belong to the operator. Settings that a new release renames or moves are carried over.
+- `docker-compose.yml` and the `Caddyfile` are written anew, so an edit to them is lost. `docker-compose.override.yml`, `config/Caddyfile.site` and `config/Caddyfile.global` are for the operator's changes, and stay.
+- An image that the operator chose, such as one from another repository or the tag `latest`, stays in `.env`, so such an instance runs what that image holds. One built from source is built again, on the new release unless its build arguments name another base image. Extensions and skins that the operator installed stay too, and one that overrides a bundled one of another version is a warning.
+- The sites of an instance are down while it restarts, but not while its images are downloaded or built. An instance for which nothing changed is not restarted. A move that an instance makes only once takes its sites down too: behind the edge, from MySQL 8 to MariaDB, and of MediaWiki to its own database account.
+- At the end, the Canasta images that no instance on the host uses are removed, unless `--keep-images` is given.
+- `--dry-run` changes no instance. Not covered: with the CLI installed through Docker, it still updates the CLI.
+- Not covered: search indexes that Elasticsearch wrote, which OpenSearch cannot read. The wikis search the database until they are indexed again. An instance whose directory is missing is skipped with a message, but counted as upgraded.
 
 ## One instance that fails
 
